@@ -1,3 +1,11 @@
 {
-  "resumeFileName": "Jane_Doe_CV.pdf"
+  "resumeFileName": "Jane_Doe_CV.pdf",
+  "summary": {
+    "maxSentences": 3,
+    "hedgedSkills": true
+  },
+  "title": {
+    "candidateLevel": null,
+    "aboveLevel": "mirror"
+  }
 }

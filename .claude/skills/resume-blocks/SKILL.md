@@ -38,6 +38,28 @@ Flags: `--json`, `--limit=<n>`, `--min/--max=<n>`, `--grep=<text>`, `--csv=<path
 `skills.csv` is read-only here. If the vacancy exposes a real gap in the base, tell the user —
 do not edit the file.
 
+## The user's preferences
+
+Read `resume-config.json` before writing. Two optional blocks change the defaults below; a key that
+is missing keeps the default.
+
+```json
+{
+  "summary": { "maxSentences": 3, "hedgedSkills": true },
+  "title": { "candidateLevel": null, "aboveLevel": "mirror" }
+}
+```
+
+- `summary.maxSentences` — 2 or 3, the most sentences the Summary may have.
+- `summary.hedgedSkills` — `false` keeps rating-3 skills out of the Title and Summary entirely;
+  they stay in the Skills block.
+- `title.candidateLevel` — the user's own level (`Junior`, `Mid`, `Senior`, …), and
+  `title.aboveLevel` — what the Title does when the vacancy asks for a higher one: `mirror` keeps
+  the vacancy's word, `range` writes both, the vacancy's first (`Senior/Mid Backend Developer`).
+
+`resume-config.json` is the user's file: if a preference they state is not in it, tell them which
+key to set rather than editing it.
+
 ## Procedure
 
 1. **Read the vacancy yourself.** Pull out: the exact role title, seniority, what the product
@@ -66,7 +88,8 @@ do not edit the file.
 
 - **4–5** — write plainly, may lead sentence 1 and appear in the Title.
 - **3** — in prose (Title/Summary) only with hedged framing ("hands-on experience with",
-  "working knowledge of"), max 2 items, never in sentence 1, never in the Title. In the Skills
+  "working knowledge of"), max 2 items, never in sentence 1, never in the Title. With
+  `summary.hedgedSkills: false`, never in prose at all. In the Skills
   block a 3 needs no hedge — it is listed like any other item, just later in its line.
 - **2** — Skills block only, and only if the vacancy asks for it: it goes at the very end of its
   line, after everything stronger, so the keyword is covered without drawing attention. Never in
@@ -85,6 +108,9 @@ Mirror the vacancy's title — an ATS compares it literally — then clean it.
 - **Strip**: company name, industry/domain parenthetical `(Fintech)`, `(m/f/d)`, `(f/m/x)`,
   location, `Remote`/`Hybrid`/`On-site`, employment type, req IDs, seniority ranges (`Mid/Senior`
   → pick the higher one that fits), marketing words (`Rockstar`, `Ninja`, `Guru`, `100% remote`).
+- **Seniority above the candidate's** (`title.candidateLevel` is set and the vacancy asks for a
+  higher level): follow `title.aboveLevel` — the vacancy's word, or the range written
+  vacancy-first.
 - **Keep**: the seniority word and the role wording exactly as the vacancy writes it —
   `Developer` vs `Engineer`, `Frontend` vs `Front-end`, `Full Stack` vs `Fullstack`.
 - **Tech in the title** only if it rates 4–5. `Senior React Developer` → keep. `Senior Rust
@@ -103,7 +129,7 @@ Mirror the vacancy's title — an ATS compares it literally — then clean it.
 
 ## Summary
 
-2–3 sentences, 40–75 words, third person without pronouns, written so an ATS reads the keywords
+2–3 sentences (never more than `summary.maxSentences`), 40–75 words, third person without pronouns, written so an ATS reads the keywords
 and a human reads a person.
 
 - **Sentence 1** — seniority + the role from the Title + `specializing in` 3–4 of the highest-rated
@@ -111,7 +137,8 @@ and a human reads a person.
 - **Sentence 2** — breadth: the architecture/practice areas the posting emphasises (rating ≥4),
   grouped in comma lists of at most four items.
 - **Sentence 3** (optional) — the hedged rating-3 items, plus leadership/product/communication
-  angles if the vacancy asks for them.
+  angles if the vacancy asks for them. Dropped when `summary.maxSentences` is 2; without the
+  rating-3 items when `summary.hedgedSkills` is `false`.
 
 Rules:
 
