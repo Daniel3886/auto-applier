@@ -43,6 +43,14 @@ node lib/linkedin.mts sync-filters /tmp/onetap-filters.json
 4. Show what a sweep would cost before anyone runs one:
    `node lib/linkedin.mts search --dry-run`.
 
+Before the first sweep, show the user the synced keywords, each location and workplace
+type, the date window, and the query count from `search --dry-run`. Ask them to confirm
+the search. Call out overlapping keywords (for example, `React` and `React Native`)
+because each adds a set of queries. Apply only changes they choose. Keep an unwanted
+keyword under `exclude_keywords` with their reason so a later sync does not restore it.
+`sync-filters` copies onetap's date window each time, so if they choose a different
+window, set `defaults.timePosted` back after syncing.
+
 If they do not use onetap, fill `keywords` and `locations` by hand from the
 template and the notes in `.claude/skills/job-triage/sources/LINKEDIN.md`.
 
