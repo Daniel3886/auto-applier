@@ -11,15 +11,28 @@ floor is.
 
 1. The candidate in one line.
 2. Stack: disqualifying, explicitly fine, where "X or Y" stops.
-3. Role type: what they want, what they never want.
-4. Location: remote, hybrid and on-site, with the places each one allows.
+3. Role type: what they want, what they never want. Ask which neighboring kinds
+   of work they accept (for example, full stack or general software engineering),
+   which they reject (for example, testing or support), and whether the business
+   domain matters.
+4. Location: remote, hybrid and on-site, with the places each one allows. Ask
+   how many office days a week they accept for hybrid work and whether they would
+   relocate, and where.
 5. Salary: the floor, the target, how rates are compared.
 6. Companies: permanent bans and temporary holds.
-7. Seniority: the target and what lower levels are acceptable.
+7. Seniority: the target and what lower levels are acceptable. Ask whether they
+   would save a role one level above their target and how many required years
+   above their experience they accept.
 8. Language.
+9. Requirements asked of the person rather than the stack, such as education,
+   a driving licence, security clearance, criminal record, or right to work.
+   Record what they meet so those requirements pass without an unnecessary
+   `UNDECIDED` result.
 
-Write only what they said. An unknown stays a `<…>` placeholder and the first
-run will surface it as `UNDECIDED` with a question.
+Write only what they said, one rule at a time, and read it back before saving.
+Do not infer criteria from onetap's green/red words, its candidate profile, or
+the CV. An unknown stays a `<…>` placeholder and the first run will surface it
+as `UNDECIDED` with a question.
 
 ## The LinkedIn search
 
