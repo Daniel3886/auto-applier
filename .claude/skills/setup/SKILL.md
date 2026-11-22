@@ -86,3 +86,9 @@ git -C data remote -v                                             # empty, or a 
 Tell the user where the data repo is, that it is private, and what comes next:
 `/job-triage` for new vacancies, `resume-blocks` for a vacancy they keep,
 `apply-method-triage` (to see the queue) or `apply-to-jobs`.
+
+For resumes, agree on the `skills.csv` rating scale before rating anything. If the user asks
+for more candidates, append a few hundred unrated skills for their stack (300 to 500, grouped
+by area and taken from real postings); ratings remain the user's. Before the first tailored
+resume, have `resume-render` read `CV_Base.html` back to the user so they can correct contacts,
+links, dates, education, and languages in the base.

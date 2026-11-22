@@ -31,7 +31,9 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
 - `data/credentials.json` holds real portal passwords: never print it and never commit it to
   this repo. It is tracked on purpose in the private data repo (the user's decision), which is
   why that repo never gets a public remote.
-- Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them.
+- Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them,
+  except that when asked, the agent may append unrated skill rows to `skills.csv`. Ratings always
+  belong to the user.
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
   `lib/data-dir.mts`. Search it with an explicit `data/`:
   `grep -r X .` does not follow the symlink.

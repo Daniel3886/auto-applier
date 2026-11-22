@@ -153,6 +153,9 @@ pnpm install                       # once
 pnpm --filter career-profile dev   # → http://localhost:5173
 ```
 
+What each rating means, and what a resume does with it, is in the data repository's `README.md`
+(`templates/data-repo/README.md`, § Building `skills.csv`). Agree on that scale before rating.
+
 ### Using it
 
 - Click the stars to rate 1–5, the `0` button for zero, click the same rating again to clear it.
