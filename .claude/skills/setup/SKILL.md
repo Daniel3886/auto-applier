@@ -129,6 +129,14 @@ and `resume-config.json` (`resumeFileName`) in `data/`, replacing the `.example`
 are the user's own text. `apps/skills-rating/` is a local app for rating the skills
 (`cd apps/skills-rating && npm install && npm run dev`).
 
+Build `skills.csv` as `data/README.md` § Building `skills.csv` describes: agree on the
+rating scale first, then, when asked, append a few hundred unrated candidate skills for
+their stack (300 to 500, grouped by area, taken from real postings) for them to rate. The
+example holds seven rows, and a resume can only claim what is rated. Before the first
+tailored resume, `resume-render` reads `CV_Base.html` back to them (contacts, links, every
+job with its start and end month, education, languages), so a wrong date or an outdated
+link is fixed once in the base instead of on every resume.
+
 With this repo's own skills, `paths.resumeRepo` is `data/` itself: `resume-render` writes
 to `data/out/<Company>-<Position>/`, `organize-by-status` sorts that into
 `data/out/SAVED/…`, and the user puts their `skills.csv`, `CV_Base.html` and

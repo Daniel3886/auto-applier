@@ -49,7 +49,8 @@ Rules that follow from the split:
   corrects one. `linkedin/ledger.json` is written by `linkedin.py record`, not by hand.
   `linkedin/session.json` is a credential: never print it, never commit it.
 - Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; the skills
-  only read them.
+  only read them, with one exception: asked for more skills, the agent appends new unrated
+  rows to `skills.csv`. Ratings are always the user's.
 
 ## Related services
 
