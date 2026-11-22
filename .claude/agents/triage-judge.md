@@ -23,7 +23,8 @@ that chunk.
   "keywords": ["Node.js","TypeScript"], "workplaceType": ["REMOTE"],
   "experienceLevels": ["SENIOR"], "employmentTypes": ["FULL_TIME"]},
  {"ref": "linkedin:4464096634", "verdict": "UNDECIDED",
-  "question": "Company H, City X, perfect stack. The Location section lists City X as unresolved — accept or reject?"}
+  "question": "Company H, City X, perfect stack. The Location section lists City X as unresolved — accept or reject?",
+  "pick": "SAVED - the stack is a clean match and City X is one hour away."}
 ]
 ```
 
@@ -33,6 +34,9 @@ that chunk.
 - `reason`: required for `SAVED` and `NOT_INTERESTED`; give one for
   `UNREADABLE` too. A real note, never a stand-in such as `TBD`.
 - `question`: required for `UNDECIDED`.
+- `pick`: required for `UNDECIDED`; give the verdict you would choose (`SAVED` or
+  `NOT_INTERESTED`) and one line explaining why. The candidate can accept or
+  override it; a pick is not a new rule for `criteria.md`.
 - `keywords`, `workplaceType`, `experienceLevels`, `employmentTypes`: for a
   save, whatever the posting states.
 
