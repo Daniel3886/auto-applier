@@ -56,6 +56,13 @@ answer can be saved to the file as is.
 
 ## Procedure
 
+0. **Read the base back before its first resume.** When `out/` holds no resume yet, or
+   `CV_Base.html` is newer than every resume in it, the user has not seen what every resume is
+   about to repeat. Before rendering, show them in one message what the base says: name, e-mail,
+   phone, location, every link, every job with its title and start and end month, education and
+   languages. Ask them to confirm it or say what is wrong, and whether each link should stay (an
+   outdated portfolio is better left out). A wrong fact is fixed by the user in `CV_Base.html`,
+   never by you; render only after they confirm.
 1. **Collect the blocks.** From the previous message, from a file, or from the user. If Title,
    Summary or the skills lines are missing, stop and ask — do not fill the gap yourself.
 2. **Write them to a file** — `blocks.md` in the scratchpad directory is fine; it is an
