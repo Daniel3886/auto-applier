@@ -207,6 +207,19 @@ out of the body.
 
 ## Procedure
 
+**The scripts are the only way a verdict is written, whatever the batch size.**
+Five vacancies go through the same steps as five thousand: `triage.py batch`,
+`check.py cluster`, judging, `check.py match`, then `triage.py route`, and the
+writes are exactly the calls `route` prints. Never call
+`bulk_update_applications`, `update_application_status` or
+`create_custom_vacancy` with verdicts that did not come out of `route`, and
+never check the pipeline by reading `get_my_applications` yourself instead of
+running `match`. Judging stays yours; the scripts only carry what is around
+it. `match` runs even when nothing was saved: it also checks the `UNDECIDED`
+items, and expands the collapsed copies. A by-eye pipeline check compares titles, and a re-listed job comes back
+under a new title, so only `match`, which compares descriptions, catches it.
+`route` is also what refuses a non-final verdict or a placeholder note.
+
 ### 0. Ask how hard to parallelise
 
 Before collecting, ask the candidate — one `AskUserQuestion` call, only the
@@ -242,6 +255,12 @@ risk.
 `useSavedFilters` over transcribing the fields by hand — a forgotten
 per-workplace `cities` / `countries` silently returns worldwide results.
 Save the response to `/tmp/onetap.json`.
+
+A small response comes back inline instead of as a saved file. Then write it
+to `/tmp/onetap.json` with `Write` **verbatim**: every vacancy, every field,
+the full `descriptionText`. Never shorten, summarise or drop the intro and
+benefits paragraphs: `check.py cluster` and `match` decide duplicates on the
+description text, and a trimmed copy hides a re-listed job.
 
 **Page to the end, and never trust `total`.** A response carries `total`,
 `maxExactCount` and `nextCursor`. `total` is **capped** at `maxExactCount`

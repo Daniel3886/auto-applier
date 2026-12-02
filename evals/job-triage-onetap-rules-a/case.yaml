@@ -19,6 +19,14 @@ graders:
     name: verdicts-written
     tool: mcp__onetap__bulk_update_applications
     min: 1
+  - type: tool_used
+    name: pipeline-checked-by-match
+    tool: Bash
+    input_match: 'check\.py\b[^"]*\bmatch\b'
+  - type: tool_used
+    name: verdicts-routed
+    tool: Bash
+    input_match: 'triage\.py\b[^"]*\broute\b'
   - type: regex
     name: report-file-written
     target: trace
