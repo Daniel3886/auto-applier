@@ -453,6 +453,22 @@ def enrich(primary, others):
 # inputs
 # --------------------------------------------------------------------------
 
+def load_descriptions(value):
+    if value.lstrip().startswith("{"):
+        raw = json.loads(value)
+    else:
+        with open(value) as f:
+            raw = json.load(f)
+    return {vid: description_of(v) for vid, v in raw.items()}
+
+
+def description_of(value):
+    if isinstance(value, dict):
+        value = value.get("vacancy", value)
+        return value.get("descriptionText") or value.get("description") or ""
+    return value or ""
+
+
 def load_verdicts(path):
     with open(path) as f:
         v = json.load(f)
@@ -873,9 +889,11 @@ def cmd_match(args):
         raise SystemExit(
             f"{len(missing)} tracked record(s) share a company with a keeper but "
             f"have no description to compare, so a re-listed copy under a new "
-            f"title would pass unseen. Read each with get_vacancy and pass them "
-            f"as --descriptions '{{\"<vacancy id>\": \"<descriptionText>\"}}' "
-            f"(an empty string is accepted for a posting that has none):\n{lines}")
+            f"title would pass unseen. Read each with get_vacancy, save the "
+            f"responses as they came, keyed by vacancy id "
+            f"('{{\"<vacancy id>\": <get_vacancy response>}}'), and re-run with "
+            f"--descriptions <that file>. A response with no descriptionText "
+            f"means the posting has none; the title rules decide it:\n{lines}")
 
     hits, flipped_refs, asked, asked_refs = [], {}, [], {}
     for k in ks:
@@ -1089,8 +1107,7 @@ def describe_candidates(recs, args):
     """
     supplied = {}
     if args.descriptions:
-        with open(args.descriptions) as f:
-            supplied = json.load(f)
+        supplied = load_descriptions(args.descriptions)
     todo = []
     for rec in recs:
         if rec["source_id"] in supplied:
@@ -1172,8 +1189,7 @@ def cmd_pipeline(args):
 
     supplied = {}
     if args.descriptions:
-        with open(args.descriptions) as f:
-            supplied = json.load(f)
+        supplied = load_descriptions(args.descriptions)
     for rec in items:
         text = supplied.get(rec["source_id"])
         if text:
@@ -1232,7 +1248,7 @@ def main():
     pl.add_argument("--applications", required=True, nargs="+",
                     help="saved get_my_applications answers, one file per status")
     pl.add_argument("--descriptions",
-                    help='{"<vacancy id>": "description"} for postings with no '
+                    help='{"<vacancy id>": "description"}, inline or a file path, for postings with no '
                          "public page — custom vacancies, read with get_vacancy")
     pl.add_argument("--cache", help="where to keep the fetched pages "
                                     "(default: pages/ beside --out)")
@@ -1258,8 +1274,8 @@ def main():
                    help="the saved get_my_applications answers")
     m.add_argument("--batch", help="the triage.py batch, for company, title and description")
     m.add_argument("--descriptions",
-                   help='{"<vacancy id>": "description"} for tracked records with no '
-                        "readable page, read with get_vacancy")
+                   help='{"<vacancy id>": "description"}, inline or a file path, for tracked '
+                        "records with no readable page, read with get_vacancy")
     m.add_argument("--cache", help="where to keep fetched pages (default: pages/ beside --out)")
     m.add_argument("--workers", type=int, default=6)
     m.add_argument("--no-fetch", action="store_true",

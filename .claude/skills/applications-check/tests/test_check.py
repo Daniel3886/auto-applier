@@ -177,5 +177,23 @@ class MatchUndecidedTest(unittest.TestCase):
         self.assertEqual(v["was"], "SAVED")
 
 
+class LoadDescriptionsTest(unittest.TestCase):
+    def test_inline_json_is_read_as_is(self):
+        self.assertEqual(check.load_descriptions(' {"v1": ""}'), {"v1": ""})
+
+    def test_raw_get_vacancy_responses_are_unwrapped(self):
+        got = check.load_descriptions(
+            '{"v1": {"id": "v1", "descriptionText": "text"}, "v2": {"id": "v2", "title": "T"}, '
+            '"v3": {"vacancy": {"descriptionText": "nested"}}}')
+        self.assertEqual(got, {"v1": "text", "v2": "", "v3": "nested"})
+
+    def test_a_path_is_read_from_the_file(self):
+        import json
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"v1": "text"}, f)
+        self.assertEqual(check.load_descriptions(f.name), {"v1": "text"})
+
+
 if __name__ == "__main__":
     unittest.main()
