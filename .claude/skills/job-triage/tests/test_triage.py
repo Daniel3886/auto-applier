@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 import triage
@@ -220,6 +221,41 @@ class RouteTest(unittest.TestCase):
             {"ref": "onetap:1", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - Todoist API stack."},
         ])
         self.assertEqual(len(result["onetap_bulk_update_applications"]["items"]), 1)
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.real = os.path.join(self.tmp.name, "real-data")
+        os.makedirs(self.real)
+        self.link = os.path.join(self.tmp.name, "data")
+        os.symlink(self.real, self.link)
+        self.env = unittest.mock.patch.dict(os.environ, {triage.data_dir.ENV_VAR: self.link})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.src = os.path.join(self.tmp.name, "report.md")
+
+    def write_report(self, text):
+        with open(self.src, "w") as f:
+            f.write(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            triage.cmd_report(SimpleNamespace(source=self.src))
+        return out.getvalue().strip().removeprefix("report written to ")
+
+    def test_writes_through_the_real_path_and_numbers_a_second_run(self):
+        first = self.write_report("# Run 1")
+        second = self.write_report("# Run 2")
+        self.assertTrue(first.startswith(os.path.realpath(self.real)))
+        self.assertRegex(os.path.basename(first), r"^\d{4}-\d{2}-\d{2}-vacancies\.md$")
+        self.assertRegex(os.path.basename(second), r"^\d{4}-\d{2}-\d{2}-vacancies-2\.md$")
+        with open(second) as f:
+            self.assertEqual(f.read(), "# Run 2\n")
+
+    def test_an_empty_report_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.write_report("  \n")
 
 
 class SourcesTest(unittest.TestCase):

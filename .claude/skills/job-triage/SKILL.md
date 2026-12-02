@@ -679,6 +679,23 @@ in the stack, 12-month contract.
 
 ### 10. Report
 
+Save the report with `triage.py report`, then show it in the chat. The file is
+the record a later run and `apply-method-triage` read; a report that lives only
+in the chat is lost.
+
+```bash
+python3 $S/triage.py report <<'EOF'
+# Triage <date>
+...
+EOF
+```
+
+It picks `data/triage/<YYYY-MM-DD>-vacancies.md` (`-2`, `-3` for another run
+that day), writes through the real path when `data/` is a symlink, and prints
+`report written to <path>`. Do not write the file with `Write` or `cat >`
+yourself: a symlinked `data/` can refuse that. If the command fails, say so;
+never report a file that was not written. The report covers:
+
 - how many were seen, how many were new, saved, rejected, per source
 - for LinkedIn, how many were bookmarked on the site itself, how many
   dismissals were sent or withheld (the default), and any call that failed

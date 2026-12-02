@@ -426,6 +426,28 @@ def cmd_route(args):
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
+def report_path(day=None):
+    folder = os.path.realpath(data_dir.data_path("triage"))
+    os.makedirs(folder, exist_ok=True)
+    stem = f"{(day or datetime.now().date()).isoformat()}-vacancies"
+    path, n = os.path.join(folder, stem + ".md"), 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(folder, f"{stem}-{n}.md")
+    return path
+
+
+def cmd_report(args):
+    """Write the run report to data/triage/<date>-vacancies.md."""
+    text = sys.stdin.read() if args.source == "-" else open(args.source).read()
+    if not text.strip():
+        sys.exit("refusing to write an empty report")
+    path = report_path()
+    with open(path, "w") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+    print(f"report written to {path}")
+
+
 # --------------------------------------------------------------------------
 # parallel judging
 # --------------------------------------------------------------------------
@@ -633,6 +655,11 @@ def main():
     r.add_argument("--write-ledger", action="store_true",
                    help="commit the LinkedIn verdicts to the ledger")
     r.set_defaults(func=cmd_route)
+
+    rp = sub.add_parser("report", help="write the run report to data/triage/<date>-vacancies.md")
+    rp.add_argument("source", nargs="?", default="-",
+                    help="the Markdown report, or - (default) to read it from stdin")
+    rp.set_defaults(func=cmd_report)
 
     k = sub.add_parser("chunk", help="split a batch into files for parallel judges")
     k.add_argument("--batch", required=True, help="the clustered batch")
