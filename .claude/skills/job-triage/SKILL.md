@@ -553,6 +553,13 @@ That prints the exact arguments for each call:
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
 - `undecided` → report these to the user as questions.
+- `dropped` → verdicts that are not `SAVED`, `NOT_INTERESTED` or `UNREADABLE`.
+  They are written nowhere; fix the verdict file and route again.
+
+`route` exits non-zero, writing nothing, when a verdict it would write has an
+empty note or a placeholder one (`placeholder`, `tbd`, `todo`, `undecided`,
+`not a verdict`). An open question is `UNDECIDED` with a `question`, never a
+final status with a stand-in note.
 
 For a LinkedIn save, add to the verdict whatever the posting states —
 `keywords`, `workplaceType`, `experienceLevels`, `employmentTypes`, `salary`,

@@ -248,6 +248,11 @@ def cmd_sources(args):
     }, indent=2))
 
 
+FINAL_VERDICTS = ("SAVED", "NOT_INTERESTED", "UNREADABLE")
+PLACEHOLDER_NOTE = re.compile(r"placeholder|\btbd\b|\btodo\b|\bundecided\b|not a verdict",
+                              re.IGNORECASE)
+
+
 def cmd_route(args):
     """Turn one verdicts file into the calls each source needs."""
     with open(args.verdicts) as f:
@@ -265,6 +270,7 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
+    dropped, bad_notes = [], []
     skipped = 0
 
     for v in verdicts:
@@ -272,13 +278,23 @@ def cmd_route(args):
         if args.only and not ref.startswith(args.only + ":"):
             skipped += 1
             continue
-        verdict = v["verdict"]
+        verdict = v.get("verdict")
         reason = (v.get("reason") or "").strip()
         item = batch.get(ref, {})
 
         if verdict == "UNDECIDED":
             # Deliberately not written anywhere, so it resurfaces next run.
             undecided.append({"ref": ref, "question": v.get("question") or reason})
+            continue
+
+        if verdict not in FINAL_VERDICTS:
+            dropped.append({"ref": ref, "verdict": verdict})
+            continue
+
+        if verdict == "UNREADABLE" and not reason:
+            reason = (item.get("unreadable") or "").strip()
+        if not reason or PLACEHOLDER_NOTE.search(reason):
+            bad_notes.append({"ref": ref, "verdict": verdict, "note": reason})
             continue
 
         source, sid = ref.split(":", 1)
@@ -325,11 +341,22 @@ def cmd_route(args):
         else:
             sys.exit(f"unknown source in ref {ref!r}")
 
+    if dropped:
+        sys.stderr.write(f"NOTE: {len(dropped)} verdicts are not final and were NOT "
+                         f"written: "
+                         + ", ".join(f"{d['ref']} ({d['verdict']!r})" for d in dropped)
+                         + "\n")
+    if bad_notes:
+        sys.exit("refusing to route: a written verdict needs a real note, not an empty "
+                 "or placeholder one:\n"
+                 + "\n".join(f"  {b['ref']} {b['verdict']}: {b['note']!r}" for b in bad_notes))
+
     result = {
         "onetap_bulk_update_applications": {"items": onetap_items},
         "linkedin_create_custom_vacancy": linkedin_creates,
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
+        "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
             "linkedin_creates": len(linkedin_creates),
