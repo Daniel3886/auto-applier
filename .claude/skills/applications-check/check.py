@@ -505,14 +505,14 @@ def group_is_live(refs, verdict_by_ref):
 
 
 def keepers(verdicts, batch):
-    """The verdicts this check applies to: the ones that survived the gates.
+    """The verdicts this check applies to: keepers and open questions.
 
-    A rejection is already out, and an UNDECIDED is deliberately written
-    nowhere, so neither can be made worse by a duplicate.
+    A rejection is already out. An UNDECIDED is checked too: a question about
+    a job the pipeline already holds is one the candidate has answered.
     """
     out = []
     for v in verdicts:
-        if v.get("verdict") != "SAVED":
+        if v.get("verdict") not in ("SAVED", "UNDECIDED"):
             continue
         item = batch.get(v["ref"], {})
         source, sid = v["ref"].split(":", 1)
@@ -630,14 +630,21 @@ def match(keeper, candidates, company_of):
 def reason_for(keeper, app, matched_by):
     vac = app.get("vacancy") or {}
     when = (app.get("updatedAt") or app.get("createdAt") or "")[:10]
-    original = (keeper["verdict"].get("reason") or "").strip()
     text = (f"Duplicate - already in the pipeline as {app.get('status')}"
             f"{' since ' + when if when else ''}: "
             f"{vac.get('companyName')} / {vac.get('title')}"
             f"{' - ' + vac.get('link') if vac.get('link') else ''}. "
-            f"Matched on {matched_by}. Passed the gates on its own merits"
-            f"{' (' + original + ')' if original else ''}, "
-            f"so this is a duplicate rather than a rejection.")
+            f"Matched on {matched_by}. ")
+    if keeper["verdict"].get("verdict") == "UNDECIDED":
+        question = (keeper["verdict"].get("question") or "").strip()
+        text += (f"Its open question{' (' + question + ')' if question else ''} "
+                 f"is already settled by the tracked record, so this is a "
+                 f"duplicate rather than a rejection.")
+    else:
+        original = (keeper["verdict"].get("reason") or "").strip()
+        text += (f"Passed the gates on its own merits"
+                 f"{' (' + original + ')' if original else ''}, "
+                 f"so this is a duplicate rather than a rejection.")
     return text[:1000]
 
 
@@ -913,12 +920,13 @@ def cmd_match(args):
     for v in verdicts:
         if v.get("ref") in flipped_refs:
             v = dict(v, verdict="NOT_INTERESTED", reason=flipped_refs[v["ref"]],
-                     was="SAVED", duplicate=True)
+                     was=v.get("verdict"), duplicate=True)
         elif v.get("ref") in asked_refs:
-            # UNDECIDED is written nowhere, so the keeper waits for the
-            # candidate's answer instead of entering the pipeline twice.
-            v = dict(v, verdict="UNDECIDED", question=asked_refs[v["ref"]],
-                     was="SAVED", possible_duplicate=True)
+            question = asked_refs[v["ref"]]
+            if v.get("verdict") == "UNDECIDED" and v.get("question"):
+                question = f"{v['question']} {question}"[:1000]
+            v = dict(v, verdict="UNDECIDED", question=question,
+                     was=v.get("verdict"), possible_duplicate=True)
         out_verdicts.append(v)
 
     # Every verdict is final at this point - cluster expansion and the

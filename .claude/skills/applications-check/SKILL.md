@@ -179,8 +179,10 @@ it a month ago, or rejected it in an earlier batch.
 python3 $C/check.py queries --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json
 ```
 
-Only `SAVED` verdicts are checked — a rejection is already out, and an
-`UNDECIDED` is written nowhere, so neither can be made worse by a duplicate.
+`SAVED` and `UNDECIDED` verdicts are checked; a rejection is already out. An
+`UNDECIDED` that turns out to be tracked already becomes `NOT_INTERESTED` as a
+duplicate, with its open question in the note: the candidate has settled that
+job once, and asking again only adds a question.
 Source makes no difference: an onetap keeper and a LinkedIn keeper are checked
 the same way, against the same pipeline.
 
