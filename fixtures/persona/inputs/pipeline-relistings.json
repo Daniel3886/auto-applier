@@ -1,0 +1,8 @@
+{
+ "note": "Pipeline records that are the same job as a posting in an onetap feed fixture. build_mocks.py gives each record that posting's descriptionText in the get_vacancy mock, as onetap does for a live posting.",
+ "relistings": {
+  "cmoxmpe8msu3vabglpl2o7qrk": "cmcv383c5i6ce2n8eksni6ew6",
+  "cmvcb38xi8g4485l5j0bn4d66": "cmoxc7kv0z6sjh0jf08w6fuxr",
+  "cm209r32k963hama0acw6nmue": "cmfhfalci4q4w9zspqrv1wh8g"
+ }
+}
