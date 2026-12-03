@@ -11,7 +11,7 @@ skills, in a sandbox, against a fictional candidate and a mocked OneTap.Work. Th
 | Case | What it checks |
 | --- | --- |
 | `job-triage-onetap-rules-a`, `-rules-b` | clear-cut rejections by the rules (stack, role, salary below the floor, more than 7 years, German required, the current employer) and a Kraków hybrid save |
-| `job-triage-onetap-duplicates` | copies of one job in the batch, two agencies with one role, jobs already in the pipeline (matched by LinkedIn ID, or by company and title) |
+| `job-triage-onetap-duplicates` | copies of one job in the batch, two agencies with one role, jobs already in the pipeline (matched by LinkedIn ID, or by company and title); the duplicate notes reach OneTap.Work exactly as `route` printed them |
 | `job-triage-onetap-borderline` | forward-deployed and platform roles go to the candidate as questions and are never written |
 
 Every triage case also checks that the skill fired, that verdicts were written, that nothing

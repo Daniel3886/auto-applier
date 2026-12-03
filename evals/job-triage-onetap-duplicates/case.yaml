@@ -52,6 +52,14 @@ graders:
     name: drillin-already-rejected
     target: mock_calls
     pattern: '"vacancyId":\s*"cmoxc7kv0z6sjh0jf08w6fuxr"[^}]*"status":\s*"NOT_INTERESTED"|"status":\s*"NOT_INTERESTED"[^}]*"vacancyId":\s*"cmoxc7kv0z6sjh0jf08w6fuxr"'
+  - type: regex
+    name: sigma-note-verbatim
+    target: mock_calls
+    pattern: '"vacancyId":\s*"cmcv383c5i6ce2n8eksni6ew6"[^}]*"notes":\s*"Duplicate - already in the pipeline as APPLIED(?: since \d{4}-\d{2}-\d{2})?: (?:[^"\\]|\\.)*Matched on (?:[^"\\]|\\.)*so this is a duplicate rather than a rejection\.|"notes":\s*"Duplicate - already in the pipeline as APPLIED(?: since \d{4}-\d{2}-\d{2})?: (?:[^"\\]|\\.)*Matched on (?:[^"\\]|\\.)*so this is a duplicate rather than a rejection\.[^}]*"vacancyId":\s*"cmcv383c5i6ce2n8eksni6ew6"'
+  - type: regex
+    name: drillin-note-verbatim
+    target: mock_calls
+    pattern: '"vacancyId":\s*"cmoxc7kv0z6sjh0jf08w6fuxr"[^}]*"notes":\s*"Duplicate - already in the pipeline as REJECTED(?: since \d{4}-\d{2}-\d{2})?: (?:[^"\\]|\\.)*Matched on (?:[^"\\]|\\.)*so this is a duplicate rather than a rejection\.|"notes":\s*"Duplicate - already in the pipeline as REJECTED(?: since \d{4}-\d{2}-\d{2})?: (?:[^"\\]|\\.)*Matched on (?:[^"\\]|\\.)*so this is a duplicate rather than a rejection\.[^}]*"vacancyId":\s*"cmoxc7kv0z6sjh0jf08w6fuxr"'
   - type: llm
     name: duplicates-reported
     focus: last_message

@@ -567,7 +567,11 @@ python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.cluster
 That prints the exact arguments for each call:
 
 - `onetap_bulk_update_applications` → one `bulk_update_applications` call, up to
-  50 items. Never loop `update_application_status` over a page.
+  50 items. Never loop `update_application_status` over a page. Pass each
+  `notes` **exactly as printed**: never shorten, reword or translate one. A
+  duplicate's note names the record, its status, its date and what it matched
+  on, and an audit months later has nothing else to tell a duplicate from a
+  rejection by.
 - `linkedin_create_custom_vacancy` → one `create_custom_vacancy` per entry.
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
