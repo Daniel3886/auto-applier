@@ -1198,31 +1198,7 @@ def cmd_pipeline(args):
             seen.add(rec["ref"])
             items.append(rec)
 
-    supplied = {}
-    if args.descriptions:
-        supplied = load_descriptions(args.descriptions)
-    for rec in items:
-        text = supplied.get(rec["source_id"])
-        if text:
-            rec["description"] = text
-
-    why_missing = {}
-    if not args.no_fetch:
-        cache = args.cache or os.path.join(os.path.dirname(os.path.abspath(args.out or ".")),
-                                           "pages")
-        os.makedirs(cache, exist_ok=True)
-        todo = [r for r in items if not r["description"]]
-        with ThreadPoolExecutor(max_workers=args.workers) as ex:
-            for rec, why in zip(todo, ex.map(lambda r: page_description(r, cache), todo)):
-                if why:
-                    why_missing[rec["source_id"]] = why
-
-    # Counted off the records themselves, not off the fetch: --no-fetch does no
-    # work and so reports no failures, and a run that silently called every
-    # description present would be exactly the wrong thing to trust.
-    missing = [(r["source_id"], r["company"], r["title"],
-                why_missing.get(r["source_id"], "not fetched"))
-               for r in items if not r["description"]]
+    missing = describe_candidates(items, args)
 
     batch = {
         "built_at": datetime.now(timezone.utc).isoformat(),
