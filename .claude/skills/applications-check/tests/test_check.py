@@ -138,7 +138,7 @@ class BuildClustersTest(unittest.TestCase):
 
 
 class MatchUndecidedTest(unittest.TestCase):
-    def run_match(self, verdict):
+    def run_match(self, verdict, duplicates=(), tracked=True):
         import contextlib
         import io
         import json
@@ -149,9 +149,11 @@ class MatchUndecidedTest(unittest.TestCase):
         paths = {n: os.path.join(d, n + ".json") for n in ("verdicts", "batch", "cands", "desc", "out")}
         json.dump([verdict], open(paths["verdicts"], "w"))
         json.dump({"items": [{"ref": "onetap:new", "company": "Acme", "title": "Software Developer",
-                              "link": "https://onetap.work/job/x-new/", "description": TEXT}]},
+                              "link": "https://onetap.work/job/x-new/", "description": TEXT}],
+                   "duplicates": list(duplicates)},
                   open(paths["batch"], "w"))
-        json.dump({"Acme": {"total": 1, "applications": [{
+        json.dump({"Acme": {"total": 0, "applications": []}} if not tracked else
+                  {"Acme": {"total": 1, "applications": [{
             "id": "app1", "status": "SAVED", "vacancyId": "old",
             "updatedAt": "2026-11-01T00:00:00.000Z",
             "vacancy": {"id": "old", "companyName": "Acme", "title": "Software Developer",
@@ -162,6 +164,7 @@ class MatchUndecidedTest(unittest.TestCase):
                                cache=None, no_fetch=True, out=paths["out"])
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             check.cmd_match(args)
+        self.out_path = paths["out"]
         return json.load(open(paths["out"]))[0]
 
     def test_an_open_question_about_a_tracked_job_becomes_a_duplicate(self):
@@ -171,10 +174,38 @@ class MatchUndecidedTest(unittest.TestCase):
         self.assertEqual(v["was"], "UNDECIDED")
         self.assertIn("Python next to TS", v["reason"])
 
+    def test_a_copy_of_an_undecided_turned_duplicate_is_written_too(self):
+        import json
+        out = self.run_match({"ref": "onetap:new", "verdict": "UNDECIDED", "question": "Q?"},
+                             duplicates=[{"ref": "onetap:copy", "duplicate_of": "onetap:new"}])
+        by_ref = {v["ref"]: v for v in json.load(open(self.out_path))}
+        self.assertEqual(out["verdict"], "NOT_INTERESTED")
+        self.assertEqual(by_ref["onetap:copy"]["verdict"], "NOT_INTERESTED")
+        self.assertEqual(by_ref["onetap:copy"]["duplicate_of"], "onetap:new")
+
+    def test_a_copy_of_a_still_undecided_is_left_unwritten(self):
+        import json
+        self.run_match({"ref": "onetap:new", "verdict": "UNDECIDED", "question": "Q?"},
+                       duplicates=[{"ref": "onetap:copy", "duplicate_of": "onetap:new"}],
+                       tracked=False)
+        refs = {v["ref"] for v in json.load(open(self.out_path))}
+        self.assertNotIn("onetap:copy", refs)
+
     def test_a_keeper_is_still_flipped(self):
         v = self.run_match({"ref": "onetap:new", "verdict": "SAVED", "reason": "Fits."})
         self.assertEqual(v["verdict"], "NOT_INTERESTED")
         self.assertEqual(v["was"], "SAVED")
+
+
+class TruncatedTest(unittest.TestCase):
+    def test_one_page_of_a_longer_answer_is_refused(self):
+        _, truncated = check.flatten_candidates({"Acme": {"total": 150, "applications": []}})
+        with self.assertRaises(SystemExit):
+            check.refuse_truncated(truncated)
+
+    def test_a_complete_answer_passes(self):
+        _, truncated = check.flatten_candidates({"Acme": {"total": 0, "applications": []}})
+        check.refuse_truncated(truncated)
 
 
 class LoadDescriptionsTest(unittest.TestCase):
@@ -193,6 +224,154 @@ class LoadDescriptionsTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"v1": "text"}, f)
         self.assertEqual(check.load_descriptions(f.name), {"v1": "text"})
+
+
+OTHER = ("an entirely different body of text about warehouse logistics and forklift "
+         "certification rules for the night shift crew in the northern depot")
+
+
+def app(vid, company, title, status, description=TEXT, link=None, notes=None):
+    return {"id": "app-" + vid, "status": status, "vacancyId": vid, "notes": notes,
+            "updatedAt": "2026-11-01T00:00:00.000Z",
+            "vacancy": {"id": vid, "companyName": company, "title": title,
+                        "link": link or f"https://onetap.work/job/{vid}/"},
+            "_description": description}
+
+
+class BeforeApplyCase(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+
+    def path(self, name, payload):
+        import json
+        import os
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as f:
+            json.dump(payload, f)
+        return p
+
+    def quiet(self, fn, args):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fn(args)
+
+    def clustered(self, apps):
+        import json
+        from types import SimpleNamespace
+        listing = self.path("live.json", {"total": len(apps), "applications": apps})
+        desc = self.path("desc.json", {a["vacancyId"]: a["_description"] for a in apps})
+        built = self.path("pipeline.json", {})
+        self.quiet(check.cmd_pipeline, SimpleNamespace(
+            applications=[listing], descriptions=desc, cache=None, no_fetch=True,
+            workers=1, out=built))
+        clustered = self.path("pipeline.clustered.json", {})
+        self.quiet(check.cmd_cluster, SimpleNamespace(batch=built, out=clustered))
+        return clustered, json.load(open(clustered))
+
+    def decide(self, apps, queue_ids, config=None, targets=None, candidates=None):
+        import json
+        from types import SimpleNamespace
+        clustered, _ = self.clustered(apps)
+        queue = self.path("queue.json", {"total": len(queue_ids), "applications": [
+            a for a in apps if a["vacancyId"] in queue_ids]})
+        out = self.path("decisions.json", {})
+        self.quiet(check.cmd_companies, SimpleNamespace(
+            queue=queue, pipeline=clustered,
+            candidates=self.path("cands.json", candidates) if candidates else None,
+            apply_targets=json.dumps(targets) if targets else None,
+            config=self.path("config.json", config) if config else None, out=out))
+        return {d["vacancyId"]: d for d in json.load(open(out))["decisions"]}
+
+
+class PipelinePrimaryTest(BeforeApplyCase):
+    def test_the_most_advanced_status_is_the_primary(self):
+        _, batch = self.clustered([
+            app("saved", "Acme", "Software Developer", "SAVED", TEXT + " " + "word " * 400),
+            app("talks", "Acme", "Developer", "INTERVIEW"),
+        ])
+        self.assertEqual([i["ref"] for i in batch["items"]], ["onetap:talks"])
+        self.assertEqual(batch["duplicates"][0]["duplicate_of"], "onetap:talks")
+
+
+class NormaliseApplicationTest(unittest.TestCase):
+    def test_the_vacancy_id_falls_back_to_the_application(self):
+        a = app("v1", "Acme", "Dev", "SAVED")
+        del a["vacancy"]["id"]
+        self.assertEqual(check.normalise_application(a)["ref"], "onetap:v1")
+
+
+class CompaniesTest(BeforeApplyCase):
+    def test_a_job_already_applied_to_is_skipped_and_offered_as_a_duplicate(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("old", "Acme Ltd", "Software Developer", "APPLIED")], {"q"})["q"]
+        self.assertEqual(d["action"], "skip")
+        self.assertEqual(d["offer"][0]["status"], "NOT_INTERESTED")
+        self.assertTrue(d["offer"][0]["notes"].startswith(
+            "Duplicate - already in the pipeline as APPLIED since 2026-11-01: Acme Ltd /"))
+        self.assertIn("Matched on the description", d["offer"][0]["notes"])
+
+    def test_a_rejected_job_is_skipped_too(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("old", "Acme", "Developer", "REJECTED")], {"q"})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_two_saved_copies_apply_to_one(self):
+        got = self.decide([app("a", "Acme", "Developer", "SAVED", TEXT + " salary detail here"),
+                           app("b", "Acme", "Developer", "SAVED")], {"a", "b"})
+        self.assertEqual(sorted(d["action"] for d in got.values()), ["apply", "skip"])
+
+    def test_one_role_from_two_agencies_is_asked(self):
+        got = self.decide([app("a", "Agency One", "Developer", "SAVED"),
+                           app("b", "Agency Two", "Developer", "SAVED")], {"a"})
+        self.assertEqual(got["a"]["action"], "ask")
+        self.assertIn("two agencies", got["a"]["because"][0])
+
+    def test_another_role_during_a_process_is_asked_by_default(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "INTERVIEW", OTHER)], {"q"})["q"]
+        self.assertEqual(d["action"], "ask")
+        self.assertEqual(d["records"][0]["relation"], "other_role")
+
+    def test_another_role_after_a_rejection_is_applied_by_default(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "REJECTED", OTHER)], {"q"})["q"]
+        self.assertEqual(d["action"], "apply")
+        self.assertTrue(d["notes"])
+
+    def test_the_policy_comes_from_the_config(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "REJECTED", OTHER)], {"q"},
+                        config={"duplicateCheck": {"otherRoleAfterRejection": "skip"}})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_an_apply_link_leading_to_an_applied_posting_is_the_same_job(self):
+        d = self.decide([app("q", "Board Copy", "Developer", "SAVED", OTHER),
+                         app("old", "Acme", "Engineer", "APPLIED", TEXT,
+                             notes="Applied 2026-10-01 via Lever (https://jobs.lever.co/acme/1).")],
+                        {"q"}, targets={"q": "https://jobs.lever.co/acme/1?utm=x"})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_nothing_known_means_apply(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED")], {"q"})["q"]
+        self.assertEqual((d["action"], d["records"]), ("apply", []))
+
+    def test_a_queued_vacancy_missing_from_the_pipeline_is_refused(self):
+        from types import SimpleNamespace
+        clustered, _ = self.clustered([app("x", "Acme", "Developer", "SAVED")])
+        queue = self.path("queue.json", {"total": 1, "applications": [
+            app("q", "Acme", "Developer", "SAVED")]})
+        with self.assertRaises(SystemExit):
+            check.cmd_companies(SimpleNamespace(queue=queue, pipeline=clustered,
+                                                candidates=None, apply_targets=None,
+                                                config=None, out=None))
+
+    def test_candidates_add_records_the_pipeline_lacks(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED")], {"q"},
+                        candidates={"Acme": {"total": 1, "applications": [
+                            app("o", "Acme Group", "Data Engineer", "TEST_TASK", OTHER)]}})["q"]
+        self.assertEqual(d["action"], "ask")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ stops serving it.
 batch    -> cluster -> judge the primaries -> queries -> get_my_applications
          -> match -> route
 pipeline -> cluster -> report
+queue    -> pipeline -> cluster -> companies -> apply / ask / skip
 ```
 
 `cluster` is the whole engine and it does not care where the records came
@@ -207,8 +208,9 @@ Save every response into one JSON object keyed by the query string:
 ```
 
 If a response's `total` exceeds the number of `applications` it returned, the
-pool is truncated and a match can be missed. `match` warns about it — re-run
-that query with the distinctive words of the title added.
+pool is truncated and a match can be missed. `match` refuses such a file: fetch
+the remaining pages, or re-run that query with the distinctive words of the
+title added.
 
 ### 3. Match
 
@@ -222,7 +224,9 @@ This does three things. First it **expands the clusters**: every duplicate
 collapsed in part 1 inherits its primary's verdict as `NOT_INTERESTED`, so it
 is dismissed on its own source and stops coming back. A duplicate is
 `NOT_INTERESTED` even when its primary is saved — one job belongs in the
-pipeline once.
+pipeline once. The copies of an `UNDECIDED` primary are expanded only once the
+pipeline check below has settled it, so when it turns out to be a duplicate
+they are written with it; while it stays `UNDECIDED`, so do they.
 
 Second, now that every member of a `suspected_duplicates` group or a
 `same_job_different_company` pair has a final verdict, it **filters both
@@ -279,7 +283,8 @@ Matched on company + title. Passed the gates on its own merits (...), so this
 is a duplicate rather than a rejection.
 ```
 
-That wording matters. A future audit reading `NOT_INTERESTED` must be able to
+An apply run (Part 4) writes the same note, with "Saved again and not applied
+to" in place of the gates. That wording matters. A future audit reading `NOT_INTERESTED` must be able to
 tell a duplicate from a rejection on the merits, or the role looks twice
 rejected.
 
@@ -338,7 +343,10 @@ changing it is their call. Report, recommend, and let them answer. What the
 report should say, per pair:
 
 - which record is the one to keep — the earlier `APPLIED` over a later `SAVED`,
-  because the application is the fact and the save is the accident
+  because the application is the fact and the save is the accident. `cluster`
+  already picks it: in a pipeline batch the primary is the most advanced status
+  (`HIRED` > `OFFER_MADE` > `INTERVIEW` > `TEST_TASK` > `APPLIED` > `REJECTED` >
+  `SAVED`), and information decides only between equal statuses
 - the containment, and what the descriptions actually differ on. A pair merging
   at 0.99 on *different titles* is worth a sentence: Company I's `Node.js Developer`
   and `Senior Backend Engineering, Content Creation` shared everything but one
@@ -350,6 +358,15 @@ report should say, per pair:
 Then apply what they agree to with `update_application_status`, one note each,
 naming the record it duplicates and the containment — an audit reading
 `NOT_INTERESTED` has to be able to tell a duplicate from a rejection.
+
+---
+
+## Part 4 — before applying
+
+An apply run checks every queued vacancy against the live pipeline and against
+the candidate's other applications at the same company, before a band or a
+resume is spent on it. The procedure is in `before-apply.md`, kept apart so an
+apply run does not load this file: read that file and do what it says.
 
 ---
 
