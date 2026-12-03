@@ -177,6 +177,17 @@ class MatchUndecidedTest(unittest.TestCase):
         self.assertEqual(v["was"], "SAVED")
 
 
+class TruncatedTest(unittest.TestCase):
+    def test_one_page_of_a_longer_answer_is_refused(self):
+        _, truncated = check.flatten_candidates({"Acme": {"total": 150, "applications": []}})
+        with self.assertRaises(SystemExit):
+            check.refuse_truncated(truncated)
+
+    def test_a_complete_answer_passes(self):
+        _, truncated = check.flatten_candidates({"Acme": {"total": 0, "applications": []}})
+        check.refuse_truncated(truncated)
+
+
 class LoadDescriptionsTest(unittest.TestCase):
     def test_inline_json_is_read_as_is(self):
         self.assertEqual(check.load_descriptions(' {"v1": ""}'), {"v1": ""})

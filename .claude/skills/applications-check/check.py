@@ -581,6 +581,15 @@ def flatten_candidates(payload):
     return list(by_id.values()), truncated
 
 
+def refuse_truncated(truncated):
+    if truncated:
+        raise SystemExit(
+            "these get_my_applications answers hold only part of their matches: "
+            + json.dumps(truncated) + ". Fetch every page (page=2, 3, ... until "
+            "`total`) or narrow the query with distinctive words of the title, then "
+            "run again: a duplicate past the first page would be missed silently.")
+
+
 def company_resolver(names):
     alias = company_aliases([{"company": n} for n in names])
 
@@ -904,6 +913,7 @@ def cmd_match(args):
     with open(args.candidates) as f:
         applications, truncated = flatten_candidates(json.load(f))
 
+    refuse_truncated(truncated)
     company_of = company_resolver(
         [k.get("company") for k in ks]
         + [(a.get("vacancy") or {}).get("companyName") for a in applications])
@@ -1002,7 +1012,6 @@ def cmd_match(args):
         "suspected_duplicates_live": live_suspected,
         "same_job_different_company_total": len(cross_company),
         "same_job_different_company_live": live_cross_company,
-        "truncated_queries": truncated,
         "verdicts": out_verdicts,
     }
     if args.out:
@@ -1015,10 +1024,6 @@ def cmd_match(args):
                          f"and were set UNDECIDED - ask the candidate (ask_candidate):\n")
         for a in asked:
             sys.stderr.write(f"  {a['ref']}  {a['company']} / {a['title']}\n")
-    if truncated:
-        sys.stderr.write(f"WARNING: {len(truncated)} query(s) returned only part of "
-                         f"their matches — narrow them and re-run before trusting "
-                         f"a clean result\n")
     if suspected or cross_company:
         sys.stderr.write(f"{len(suspected)} suspected-duplicate group(s) -> "
                          f"{len(live_suspected)} still live once NOT_INTERESTED-only "
@@ -1316,9 +1321,7 @@ def cmd_companies(args):
     if args.candidates:
         with open(args.candidates) as f:
             apps, truncated = flatten_candidates(json.load(f))
-        if truncated:
-            raise SystemExit("these get_my_applications answers hold one page of a longer "
-                             "result: " + json.dumps(truncated) + ". Fetch every page first.")
+        refuse_truncated(truncated)
         for app in apps:
             rec = normalise_application(app)
             pool.setdefault(rec["ref"], rec)

@@ -208,8 +208,9 @@ Save every response into one JSON object keyed by the query string:
 ```
 
 If a response's `total` exceeds the number of `applications` it returned, the
-pool is truncated and a match can be missed. `match` warns about it — re-run
-that query with the distinctive words of the title added.
+pool is truncated and a match can be missed. `match` refuses such a file: fetch
+the remaining pages, or re-run that query with the distinctive words of the
+title added.
 
 ### 3. Match
 
