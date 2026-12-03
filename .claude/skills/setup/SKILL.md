@@ -17,15 +17,16 @@ second run it picks up where the parts are still empty.
 ## 1. Check what exists
 
 ```sh
-ls -la data/ data/criteria.md data/profile.json data/skills.csv profile.json
+ls -la data/ data/criteria.md data/profile.json data/skills.csv profile.json .data-dir
+ls -d ../*-data
 ```
 
+- An old layout (a `.data-dir`, folders `../*-data`, or a `profile.json` in this
+  repo's root) → hand over to the **`migrate-data`** skill and stop here.
 - No `data/` → § 2.
 - `data/` exists → skip to § 4 and fill only what is still empty: `criteria.md` with
   `<…>` placeholders, `profile.json` whose fields are all `null`, no `skills.csv` /
   `CV_Base.html` (only the `.example` files). Say what is already done.
-- Old single-repo layout (a `profile.json` sitting in this repo's root) → § Migrating
-  at the end.
 
 ## 2. Ask four things, in one message
 
@@ -179,13 +180,3 @@ git -C data remote -v                                             # empty, or a 
 Tell the user where the data repo is, that it is private, and what comes next:
 `/job-triage` for new vacancies, `resume-blocks` for a vacancy they keep,
 `apply-method-triage` (to see the queue) or `apply-to-jobs`.
-
-## Migrating from the old single-repo layout
-
-Before the split, the personal files sat in this repo's root and `runs/` beside them.
-If a `profile.json` is here (git-ignored now): create the data repo with step 3, then **move** (not copy) `profile.json`, `stories.json`,
-`credentials.json`, `apply-config.json`, `runs/` into `data/`, turn old
-`runs/<date>-triage.md` files into `data/triage/<date>.md` and drop the `.json` twins,
-`git init` and commit. Verify with `profile-qa.mjs list` before deleting anything
-from here, and tell the user that this repo's own git history still contains the old
-files until they rewrite it.
