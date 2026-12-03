@@ -56,7 +56,10 @@ evals/run.sh --case 'skill-choice-*' --runs 2 -j 4
 
 `run.sh` copies the repo without `node_modules`, `.git`, `.venv` and your `data/`, and runs
 `claude plugin eval` there with the flags every case needs; extra arguments go through
-(`--case`, `--runs`, `--json <file>`, `--keep-temp`). Run from the repo itself, every Bash
+(`--case`, `--runs`, `--json <file>`, `--keep-temp`). `claude plugin eval` takes one
+`--case`, so `run.sh` runs each `--case` it is given on its own, one after another, and
+writes `--json r.json` as `r-<case>.json` per case. Check `casesTotal` in the result
+against the cases you meant to run. Run from the repo itself, every Bash
 call in the sandbox fails with `E2BIG`: the sandbox adds a deny rule per path it finds, and
 `node_modules` has thousands.
 
