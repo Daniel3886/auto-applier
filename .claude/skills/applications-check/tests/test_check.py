@@ -203,6 +203,63 @@ def app(vid, company, title, status, description=TEXT, link=None, notes=None):
             "_description": description}
 
 
+class BeforeApplyCase(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+
+    def path(self, name, payload):
+        import json
+        import os
+        p = os.path.join(self.dir, name)
+        with open(p, "w") as f:
+            json.dump(payload, f)
+        return p
+
+    def quiet(self, fn, args):
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            fn(args)
+
+    def clustered(self, apps):
+        import json
+        from types import SimpleNamespace
+        listing = self.path("live.json", {"total": len(apps), "applications": apps})
+        desc = self.path("desc.json", {a["vacancyId"]: a["_description"] for a in apps})
+        built = self.path("pipeline.json", {})
+        self.quiet(check.cmd_pipeline, SimpleNamespace(
+            applications=[listing], descriptions=desc, cache=None, no_fetch=True,
+            workers=1, out=built))
+        clustered = self.path("pipeline.clustered.json", {})
+        self.quiet(check.cmd_cluster, SimpleNamespace(batch=built, out=clustered))
+        return clustered, json.load(open(clustered))
+
+    def decide(self, apps, queue_ids, config=None, targets=None, candidates=None):
+        import json
+        from types import SimpleNamespace
+        clustered, _ = self.clustered(apps)
+        queue = self.path("queue.json", {"total": len(queue_ids), "applications": [
+            a for a in apps if a["vacancyId"] in queue_ids]})
+        out = self.path("decisions.json", {})
+        self.quiet(check.cmd_companies, SimpleNamespace(
+            queue=queue, pipeline=clustered,
+            candidates=self.path("cands.json", candidates) if candidates else None,
+            apply_targets=json.dumps(targets) if targets else None,
+            config=self.path("config.json", config) if config else None, out=out))
+        return {d["vacancyId"]: d for d in json.load(open(out))["decisions"]}
+
+
+class PipelinePrimaryTest(BeforeApplyCase):
+    def test_the_most_advanced_status_is_the_primary(self):
+        _, batch = self.clustered([
+            app("saved", "Acme", "Software Developer", "SAVED", TEXT + " " + "word " * 400),
+            app("talks", "Acme", "Developer", "INTERVIEW"),
+        ])
+        self.assertEqual([i["ref"] for i in batch["items"]], ["onetap:talks"])
+        self.assertEqual(batch["duplicates"][0]["duplicate_of"], "onetap:talks")
+
+
 class NormaliseApplicationTest(unittest.TestCase):
     def test_the_vacancy_id_falls_back_to_the_application(self):
         a = app("v1", "Acme", "Dev", "SAVED")

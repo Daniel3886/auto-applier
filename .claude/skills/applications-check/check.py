@@ -668,6 +668,14 @@ def reason_for(keeper, app, matched_by):
 # commands
 # --------------------------------------------------------------------------
 
+STATUS_RANK = {"HIRED": 7, "OFFER_MADE": 6, "INTERVIEW": 5, "TEST_TASK": 4,
+               "APPLIED": 3, "REJECTED": 2, "SAVED": 1}
+
+
+def status_rank(rec):
+    return STATUS_RANK.get(rec.get("status"), 0)
+
+
 def cmd_cluster(args):
     """Collapse the duplicates inside one batch before anything is judged.
 
@@ -683,11 +691,13 @@ def cmd_cluster(args):
         batch = json.load(f)
     items = batch.get("items", [])
     clusters, suspects, agencies = build_clusters(items)
+    by_status = batch.get("source") == "pipeline"
 
     primaries, duplicates, report = [], [], []
     for members in clusters.values():
         recs = sorted((items[i] for i in members),
-                      key=lambda r: (-info_score(r), -len(r.get("description") or ""),
+                      key=lambda r: (-status_rank(r) if by_status else 0,
+                                     -info_score(r), -len(r.get("description") or ""),
                                      r["ref"]))
         primary, others = recs[0], recs[1:]
         if others:
