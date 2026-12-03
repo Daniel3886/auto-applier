@@ -352,9 +352,10 @@ not support.
    the URL that said so, exactly as in step 2. Drop it from the queue **before**
    steps 4 to 6. Only the survivors get a band and a resume.
 4. **Check the survivors for duplicates** — read
-   `.claude/skills/applications-check/before-apply.md` and do what it says. It
-   decides `apply`, `ask` or `skip` for each vacancy and changes no status: a
-   `skip` leaves the queue and its `NOT_INTERESTED` offer goes into the end-of-run
+   `.claude/skills/applications-check/before-apply.md` and do what it says,
+   running its scripts even for a short queue. `check.py companies` decides
+   `apply`, `ask` or `skip` for each vacancy and changes no status: a `skip`
+   leaves the queue and its `NOT_INTERESTED` offer goes into the end-of-run
    action list, an `ask` is parked with its question, an `apply` carries its
    `notes` into `answers.md` and the report.
 5. **Establish the salary band for each vacancy** — here, because a band under

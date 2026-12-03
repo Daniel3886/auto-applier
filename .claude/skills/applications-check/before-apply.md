@@ -6,6 +6,13 @@ candidate already have going at this company**. `check.py companies` answers bot
 and decides `apply`, `ask` or `skip` for each one. It never changes a status: a
 `skip` comes with a `NOT_INTERESTED` offer, set only after the user says yes.
 
+**The decision comes from `check.py companies`, whatever the size of the queue.**
+Never decide by reading the records yourself, even for two or three vacancies:
+the script compares descriptions, resolves company spellings and reads the user's
+policies, and a decision by eye skips all three. Saving the MCP answers and the
+script's files under `data/runs/` and `data/cache/` is part of the check, not a
+change: do it even when the user said to change nothing.
+
 Run it in Phase 1 after the liveness probe, on the survivors only. `D` is
 `data/runs/<run-id>/check/`; save every MCP answer there verbatim.
 
