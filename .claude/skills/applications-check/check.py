@@ -670,6 +670,14 @@ def reason_for(keeper, app, matched_by):
 
 STATUS_RANK = {"HIRED": 7, "OFFER_MADE": 6, "INTERVIEW": 5, "TEST_TASK": 4,
                "APPLIED": 3, "REJECTED": 2, "SAVED": 1}
+LIVE_PROCESS = {"TEST_TASK", "INTERVIEW", "OFFER_MADE", "HIRED"}
+PAST_SAVED = set(STATUS_RANK) - {"SAVED"}
+GONE = {"ARCHIVED", "NOT_INTERESTED"}
+POLICY_DEFAULTS = {"otherRoleDuringProcess": "ask",
+                   "otherRoleAfterApplied": "apply",
+                   "otherRoleAfterRejection": "apply"}
+STRICTNESS = {"apply": 0, "ask": 1, "skip": 2}
+URL = re.compile(r"https?://[^\s\"'<>)]+")
 
 
 def status_rank(rec):
@@ -805,7 +813,12 @@ def cmd_cluster(args):
 
 def cmd_queries(args):
     """The get_my_applications calls to make — one per company, not per keeper."""
-    ks = keepers(load_verdicts(args.verdicts), load_batch(args.batch))
+    if args.queue:
+        with open(args.queue) as f:
+            apps, _ = flatten_candidates(json.load(f))
+        ks = [normalise_application(a) for a in apps]
+    else:
+        ks = keepers(load_verdicts(args.verdicts), load_batch(args.batch))
 
     # Group on the normalised company, not the raw string: "Company E" from LinkedIn
     # and "Company E Ltd" from onetap are one company and deserve one call. The
@@ -829,12 +842,13 @@ def cmd_queries(args):
         g["for"].append(k["ref"])
     by_query = {g["query"]: g["for"] for g in groups.values()}
 
+    then = "companies" if args.queue else "match"
     print(json.dumps({
         "keepers": len(ks),
         "calls": len(by_query),
         "how": "get_my_applications(query=<query>, limit=100). Save every "
                "response into one JSON object keyed by the query string, then "
-               "run `check.py match --candidates <that file>`.",
+               f"run `check.py {then} --candidates <that file>`.",
         "queries": [{"query": q, "for": refs} for q, refs in sorted(by_query.items())],
     }, indent=2, ensure_ascii=False))
 
@@ -1225,6 +1239,212 @@ def cmd_pipeline(args):
             sys.stderr.write(f"  {i}  {c} / {t}  ({w})\n")
 
 
+def load_policy(path):
+    policy = dict(POLICY_DEFAULTS)
+    if path and os.path.exists(path):
+        with open(path) as f:
+            section = json.load(f).get("duplicateCheck") or {}
+        for key in POLICY_DEFAULTS:
+            if section.get(key) in STRICTNESS:
+                policy[key] = section[key]
+    return policy
+
+
+def load_json_arg(value):
+    if not value:
+        return {}
+    if value.lstrip().startswith("{"):
+        return json.loads(value)
+    with open(value) as f:
+        return json.load(f)
+
+
+def link_keys(rec):
+    keys = {link_key(rec.get("link"))}
+    keys |= {link_key(u) for u in URL.findall(rec.get("notes") or "")}
+    keys.discard("")
+    return keys
+
+
+def pipeline_groups(batch):
+    records = {r["ref"]: r for r in batch.get("items", []) + batch.get("duplicates", [])}
+    same = {}
+    for rec in batch.get("items", []):
+        refs = [rec["ref"]] + [o["ref"] for o in rec.get("also_seen_as") or []]
+        for ref in refs:
+            same[ref] = {"primary": rec["ref"], "refs": refs}
+    asks = {}
+    for g in batch.get("suspected_duplicates") or []:
+        lo, hi = g.get("containment") or [0, 0]
+        for ref in g["refs"]:
+            asks.setdefault(ref, []).append(
+                ("suspect", g["refs"], f"same company, {lo:.2f}-{hi:.2f} description containment"))
+    for g in batch.get("same_job_different_company") or []:
+        for ref in g["pair"]:
+            asks.setdefault(ref, []).append(
+                ("agency", g["pair"], f"another company, {g['containment']:.2f} description "
+                                      f"containment"))
+    return records, same, asks
+
+
+def describe(rec):
+    when = f" since {rec['applied_at']}" if rec.get("applied_at") else ""
+    link = f" - {rec['link']}" if rec.get("link") else ""
+    return f"{rec.get('company')} / {rec.get('title')} ({rec.get('status')}{when}){link}"
+
+
+def duplicate_note(of):
+    return (f"Duplicate - the same job is already in the pipeline: {describe(of)}. "
+            f"Not applied again; a duplicate, not a rejection.")[:1000]
+
+
+def cmd_companies(args):
+    with open(args.queue) as f:
+        queue_apps, _ = flatten_candidates(json.load(f))
+    queue = [normalise_application(a) for a in queue_apps]
+    queue_refs = {q["ref"] for q in queue}
+
+    with open(args.pipeline) as f:
+        batch = json.load(f)
+    if batch.get("source") != "pipeline" or "clustered_at" not in batch:
+        raise SystemExit(f"{args.pipeline}: expected the live pipeline after `check.py "
+                         f"pipeline` and `check.py cluster`.")
+    records, same, asks = pipeline_groups(batch)
+    missing = sorted(queue_refs - set(records))
+    if missing:
+        raise SystemExit("not in the pipeline batch, so nothing was compared against them: "
+                         + ", ".join(missing) + ". Rebuild the pipeline batch after the "
+                         "queue was fetched.")
+
+    pool = dict(records)
+    if args.candidates:
+        with open(args.candidates) as f:
+            apps, truncated = flatten_candidates(json.load(f))
+        if truncated:
+            raise SystemExit("these get_my_applications answers hold one page of a longer "
+                             "result: " + json.dumps(truncated) + ". Fetch every page first.")
+        for app in apps:
+            rec = normalise_application(app)
+            pool.setdefault(rec["ref"], rec)
+    pool = {ref: rec for ref, rec in pool.items() if rec.get("status") not in GONE}
+
+    alias = company_aliases(list(pool.values()))
+
+    def company_of(name):
+        key = company_key(name)
+        return alias.get(key, key)
+
+    target = {f"onetap:{vid}": link_key(url)
+              for vid, url in load_json_arg(args.apply_targets).items() if url}
+    policy = load_policy(args.config)
+
+    decisions = []
+    for q in queue:
+        related = {}
+        group = same.get(q["ref"])
+        if group:
+            for ref in group["refs"]:
+                related[ref] = ("same_job", "clustered as one job")
+        tk = target.get(q["ref"])
+        if tk:
+            for ref, rec in pool.items():
+                if ref != q["ref"] and (tk in link_keys(rec) or target.get(ref) == tk):
+                    related[ref] = ("same_job", "the Apply link leads to the same posting")
+        for kind, refs, why in asks.get(q["ref"], []):
+            for ref in refs:
+                related.setdefault(ref, (kind, why))
+        ck = company_of(q["company"])
+        if ck:
+            for ref, rec in pool.items():
+                if company_of(rec.get("company")) == ck:
+                    related.setdefault(ref, ("other_role", "same company"))
+        related.pop(q["ref"], None)
+        related = {ref: r for ref, r in related.items() if ref in pool}
+
+        outcomes, offers, notes = [], [], []
+        same_job = [pool[ref] for ref, (kind, _) in related.items() if kind == "same_job"]
+        past = [rec for rec in same_job if rec["status"] in PAST_SAVED]
+        saved = [rec for rec in same_job if rec["status"] == "SAVED"]
+        if past:
+            of = max(past, key=status_rank)
+            outcomes.append(("skip", f"the same job is already {of['status']}: {describe(of)}"))
+            offers.append({"vacancyId": q["source_id"], "status": "NOT_INTERESTED",
+                           "notes": duplicate_note(of)})
+        elif saved:
+            copies = [q] + saved
+            in_queue = [c for c in copies if c["ref"] in queue_refs]
+            primary = group["primary"] if group else None
+            chosen = next((c for c in in_queue if c["ref"] == primary), None) \
+                or max(in_queue, key=lambda c: (info_score(c), c["ref"]))
+            if chosen["ref"] != q["ref"]:
+                outcomes.append(("skip", f"the same job is queued twice; applying to "
+                                         f"{chosen['ref']} instead"))
+                offers.append({"vacancyId": q["source_id"], "status": "NOT_INTERESTED",
+                               "notes": duplicate_note(chosen)})
+            else:
+                for c in copies:
+                    if c["ref"] not in queue_refs:
+                        offers.append({"vacancyId": c["source_id"], "status": "NOT_INTERESTED",
+                                       "notes": duplicate_note(dict(q, status="SAVED"))})
+                notes.append("the same job is saved more than once; this is the copy "
+                             "applied to")
+
+        for ref, (kind, why) in related.items():
+            if kind == "suspect":
+                outcomes.append(("ask", f"is this the same job as {describe(pool[ref])}? "
+                                        f"({why})"))
+            elif kind == "agency":
+                outcomes.append(("ask", f"one role through two agencies? the other is "
+                                        f"{describe(pool[ref])} ({why}); apply through "
+                                        f"which?"))
+
+        others = [pool[ref] for ref, (kind, _) in related.items() if kind == "other_role"]
+        live = [r for r in others if r["status"] in LIVE_PROCESS]
+        rejected = [r for r in others if r["status"] == "REJECTED"]
+        applied = [r for r in others if r["status"] == "APPLIED"]
+        for recs, key, what in ((live, "otherRoleDuringProcess", "a process in progress"),
+                                (rejected, "otherRoleAfterRejection", "an earlier rejection"),
+                                (applied, "otherRoleAfterApplied", "an earlier application")):
+            if not recs:
+                continue
+            listed = "; ".join(describe(r) for r in recs)
+            outcomes.append((policy[key], f"another role at this company, {what} "
+                                          f"({key}: {policy[key]}): {listed}"))
+            notes.append(f"previously at this company: {listed}")
+
+        action = max((a for a, _ in outcomes), key=STRICTNESS.get, default="apply")
+        decisions.append({
+            "ref": q["ref"],
+            "vacancyId": q["source_id"],
+            "company": q["company"],
+            "title": q["title"],
+            "link": q["link"],
+            "action": action,
+            "because": [why for a, why in outcomes if a == action],
+            "also": [why for a, why in outcomes if a != action],
+            "notes": notes,
+            "offer": offers,
+            "records": [{"ref": ref, "relation": kind, "why": why,
+                         "status": pool[ref]["status"], "company": pool[ref]["company"],
+                         "title": pool[ref]["title"], "link": pool[ref]["link"],
+                         "since": pool[ref]["applied_at"]}
+                        for ref, (kind, why) in sorted(related.items())],
+        })
+
+    out = {
+        "checked_at": datetime.now(timezone.utc).isoformat(),
+        "policy": policy,
+        "counts": {a: sum(d["action"] == a for d in decisions) for a in STRICTNESS},
+        "decisions": decisions,
+    }
+    text = json.dumps(out, indent=2, ensure_ascii=False)
+    if args.out:
+        open(args.out, "w").write(text + "\n")
+        sys.stderr.write(f"{len(decisions)} queued -> " + ", ".join(
+            f"{n} {a}" for a, n in out["counts"].items()) + f" -> {args.out}\n")
+    print(text)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1250,10 +1470,26 @@ def main():
     c.add_argument("-o", "--out", help="write the clustered batch here")
     c.set_defaults(func=cmd_cluster)
 
-    q = sub.add_parser("queries", help="what to ask onetap for this verdicts file")
-    q.add_argument("--verdicts", required=True)
+    q = sub.add_parser("queries", help="what to ask onetap for a verdicts file or an apply queue")
+    qsrc = q.add_mutually_exclusive_group(required=True)
+    qsrc.add_argument("--verdicts")
+    qsrc.add_argument("--queue", help="the saved get_my_applications answer of an apply run's queue")
     q.add_argument("--batch", help="the triage.py batch, for company and title")
     q.set_defaults(func=cmd_queries)
+
+    co = sub.add_parser("companies",
+                        help="what to do with each queued vacancy, given what the pipeline holds")
+    co.add_argument("--queue", required=True,
+                    help="the saved get_my_applications answer of the apply queue (SAVED)")
+    co.add_argument("--pipeline", required=True,
+                    help="the live pipeline batch after `pipeline` and `cluster`")
+    co.add_argument("--candidates",
+                    help="the get_my_applications answers for `queries --queue`, keyed by query")
+    co.add_argument("--apply-targets",
+                    help='{"<vacancy id>": "<url the Apply link leads to>"}, inline or a file path')
+    co.add_argument("--config", help="apply-config.json, for the duplicateCheck policies")
+    co.add_argument("-o", "--out", help="write the decisions here")
+    co.set_defaults(func=cmd_companies)
 
     m = sub.add_parser("match", help="flip keepers that are already in the pipeline")
     m.add_argument("--verdicts", required=True)

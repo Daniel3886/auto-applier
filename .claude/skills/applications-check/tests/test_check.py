@@ -195,6 +195,10 @@ class LoadDescriptionsTest(unittest.TestCase):
         self.assertEqual(check.load_descriptions(f.name), {"v1": "text"})
 
 
+OTHER = ("an entirely different body of text about warehouse logistics and forklift "
+         "certification rules for the night shift crew in the northern depot")
+
+
 def app(vid, company, title, status, description=TEXT, link=None, notes=None):
     return {"id": "app-" + vid, "status": status, "vacancyId": vid, "notes": notes,
             "updatedAt": "2026-11-01T00:00:00.000Z",
@@ -265,6 +269,76 @@ class NormaliseApplicationTest(unittest.TestCase):
         a = app("v1", "Acme", "Dev", "SAVED")
         del a["vacancy"]["id"]
         self.assertEqual(check.normalise_application(a)["ref"], "onetap:v1")
+
+
+class CompaniesTest(BeforeApplyCase):
+    def test_a_job_already_applied_to_is_skipped_and_offered_as_a_duplicate(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("old", "Acme Ltd", "Software Developer", "APPLIED")], {"q"})["q"]
+        self.assertEqual(d["action"], "skip")
+        self.assertEqual(d["offer"][0]["status"], "NOT_INTERESTED")
+        self.assertIn("Duplicate", d["offer"][0]["notes"])
+
+    def test_a_rejected_job_is_skipped_too(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("old", "Acme", "Developer", "REJECTED")], {"q"})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_two_saved_copies_apply_to_one(self):
+        got = self.decide([app("a", "Acme", "Developer", "SAVED", TEXT + " salary detail here"),
+                           app("b", "Acme", "Developer", "SAVED")], {"a", "b"})
+        self.assertEqual(sorted(d["action"] for d in got.values()), ["apply", "skip"])
+
+    def test_one_role_from_two_agencies_is_asked(self):
+        got = self.decide([app("a", "Agency One", "Developer", "SAVED"),
+                           app("b", "Agency Two", "Developer", "SAVED")], {"a"})
+        self.assertEqual(got["a"]["action"], "ask")
+        self.assertIn("two agencies", got["a"]["because"][0])
+
+    def test_another_role_during_a_process_is_asked_by_default(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "INTERVIEW", OTHER)], {"q"})["q"]
+        self.assertEqual(d["action"], "ask")
+        self.assertEqual(d["records"][0]["relation"], "other_role")
+
+    def test_another_role_after_a_rejection_is_applied_by_default(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "REJECTED", OTHER)], {"q"})["q"]
+        self.assertEqual(d["action"], "apply")
+        self.assertTrue(d["notes"])
+
+    def test_the_policy_comes_from_the_config(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED"),
+                         app("o", "Acme", "Data Engineer", "REJECTED", OTHER)], {"q"},
+                        config={"duplicateCheck": {"otherRoleAfterRejection": "skip"}})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_an_apply_link_leading_to_an_applied_posting_is_the_same_job(self):
+        d = self.decide([app("q", "Board Copy", "Developer", "SAVED", OTHER),
+                         app("old", "Acme", "Engineer", "APPLIED", TEXT,
+                             notes="Applied 2026-10-01 via Lever (https://jobs.lever.co/acme/1).")],
+                        {"q"}, targets={"q": "https://jobs.lever.co/acme/1?utm=x"})["q"]
+        self.assertEqual(d["action"], "skip")
+
+    def test_nothing_known_means_apply(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED")], {"q"})["q"]
+        self.assertEqual((d["action"], d["records"]), ("apply", []))
+
+    def test_a_queued_vacancy_missing_from_the_pipeline_is_refused(self):
+        from types import SimpleNamespace
+        clustered, _ = self.clustered([app("x", "Acme", "Developer", "SAVED")])
+        queue = self.path("queue.json", {"total": 1, "applications": [
+            app("q", "Acme", "Developer", "SAVED")]})
+        with self.assertRaises(SystemExit):
+            check.cmd_companies(SimpleNamespace(queue=queue, pipeline=clustered,
+                                                candidates=None, apply_targets=None,
+                                                config=None, out=None))
+
+    def test_candidates_add_records_the_pipeline_lacks(self):
+        d = self.decide([app("q", "Acme", "Developer", "SAVED")], {"q"},
+                        candidates={"Acme": {"total": 1, "applications": [
+                            app("o", "Acme Group", "Data Engineer", "TEST_TASK", OTHER)]}})["q"]
+        self.assertEqual(d["action"], "ask")
 
 
 if __name__ == "__main__":
