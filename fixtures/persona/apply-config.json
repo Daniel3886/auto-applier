@@ -13,5 +13,11 @@
     "guards": {},
     "topics": {},
     "languageAliases": {}
+  },
+  "duplicateCheck": {
+    "note": "What an apply run does with a vacancy at a company where you already have another application. Each is apply, ask or skip. The same job already applied to, or rejected, is always skipped, whatever is set here.",
+    "otherRoleDuringProcess": "ask",
+    "otherRoleAfterApplied": "apply",
+    "otherRoleAfterRejection": "apply"
   }
 }
