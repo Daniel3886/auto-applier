@@ -26,6 +26,7 @@ stops serving it.
 batch    -> cluster -> judge the primaries -> queries -> get_my_applications
          -> match -> route
 pipeline -> cluster -> report
+queue    -> pipeline -> cluster -> companies -> apply / ask / skip
 ```
 
 `cluster` is the whole engine and it does not care where the records came
@@ -338,7 +339,10 @@ changing it is their call. Report, recommend, and let them answer. What the
 report should say, per pair:
 
 - which record is the one to keep — the earlier `APPLIED` over a later `SAVED`,
-  because the application is the fact and the save is the accident
+  because the application is the fact and the save is the accident. `cluster`
+  already picks it: in a pipeline batch the primary is the most advanced status
+  (`HIRED` > `OFFER_MADE` > `INTERVIEW` > `TEST_TASK` > `APPLIED` > `REJECTED` >
+  `SAVED`), and information decides only between equal statuses
 - the containment, and what the descriptions actually differ on. A pair merging
   at 0.99 on *different titles* is worth a sentence: Company I's `Node.js Developer`
   and `Senior Backend Engineering, Content Creation` shared everything but one
@@ -350,6 +354,15 @@ report should say, per pair:
 Then apply what they agree to with `update_application_status`, one note each,
 naming the record it duplicates and the containment — an audit reading
 `NOT_INTERESTED` has to be able to tell a duplicate from a rejection.
+
+---
+
+## Part 4 — before applying
+
+An apply run checks every queued vacancy against the live pipeline and against
+the candidate's other applications at the same company, before a band or a
+resume is spent on it. The procedure is in `before-apply.md`, kept apart so an
+apply run does not load this file: read that file and do what it says.
 
 ---
 

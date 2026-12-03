@@ -92,6 +92,9 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which 
   by the pipeline itself (`check.py pipeline` builds a batch out of `SAVED` and
   `APPLIED` and clusters that — same engine, no writes, a report to act on).
   Invoke with `/applications-check`; the triage run calls it at steps 3 and 7.
+  An apply run uses it too, through `before-apply.md`: `check.py companies`
+  decides `apply`, `ask` or `skip` for each queued vacancy from the live pipeline
+  and the user's `duplicateCheck` policies in `apply-config.json`.
   The measured thresholds live in that file — re-measure before changing one.
 - `.claude/skills/job-triage/sources/` — one adapter per source, split into a
   read half and a write half. `linkedin.py` pulls postings from LinkedIn's

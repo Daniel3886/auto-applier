@@ -58,7 +58,7 @@ non-English vocabulary of the local job market — lives in **`data/apply-config
 never in this skill. Read it at the start of a run.
 
 ```
-config.paths.resumeRepo          where tailored resumes are built: data/ itself, or another repo (Phase 1 step 5)
+config.paths.resumeRepo          where tailored resumes are built: data/ itself, or another repo (Phase 1 step 6)
 config.paths.baseResume          ONE finished resume PDF, used when there is no resume repo
 config.resumeFileName            what to name the PDF copied into runs/
 config.formVocabulary            locale phrasings, merged by lib/field-labels.mjs
@@ -350,8 +350,14 @@ not support.
 
    Expired, or no apply control anywhere → `NOT_INTERESTED` with the reason and
    the URL that said so, exactly as in step 2. Drop it from the queue **before**
-   steps 4 and 5. Only the survivors get a band and a resume.
-4. **Establish the salary band for each vacancy** — here, because a band under
+   steps 4 to 6. Only the survivors get a band and a resume.
+4. **Check the survivors for duplicates** — read
+   `.claude/skills/applications-check/before-apply.md` and do what it says. It
+   decides `apply`, `ask` or `skip` for each vacancy and changes no status: a
+   `skip` leaves the queue and its `NOT_INTERESTED` offer goes into the end-of-run
+   action list, an `ask` is parked with its question, an `apply` carries its
+   `notes` into `answers.md` and the report.
+5. **Establish the salary band for each vacancy** — here, because a band under
    the floor becomes a Phase 3 question. Stop at the first source that names a
    figure, and record which one it was:
 
@@ -377,7 +383,7 @@ not support.
    at all?", never straight into Phase 4. A figure from source 3 or 4 is passed
    as the band but named honestly in `--source`; never present it as the
    employer's own.
-5. For each surviving vacancy, get the resume.
+6. For each surviving vacancy, get the resume.
    - **No `resumeRepo`, but `paths.baseResume`:** nothing to build — every vacancy uses
      that one PDF (copy it per vacancy as below; the resume "folder name" in the OneTap
      note is `base resume`). Skip the rest of this step's tailoring.
@@ -513,6 +519,7 @@ After the last vacancy has been worked — not before — give the user one list
   • <question as the form words it> — <what you need: a fact, a choice, yes/no>
   • <manual step, e.g. "the CAPTCHA asks for pictures — solve it and press Submit in the open tab" / "the portal rejected the generated password twice — set one yourself">
   • <salary: band X from <source>, floor Y — apply at that money? yes/no>
+  • <duplicate check: its question, or "set NOT_INTERESTED: duplicate of <record>? yes/no">
 ```
 
 Keep it to actions and questions; no narration. Put the applied/parked/dead
