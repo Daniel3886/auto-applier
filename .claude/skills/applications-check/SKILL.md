@@ -280,7 +280,8 @@ Matched on company + title. Passed the gates on its own merits (...), so this
 is a duplicate rather than a rejection.
 ```
 
-That wording matters. A future audit reading `NOT_INTERESTED` must be able to
+An apply run (Part 4) writes the same note, with "Saved again and not applied
+to" in place of the gates. That wording matters. A future audit reading `NOT_INTERESTED` must be able to
 tell a duplicate from a rejection on the merits, or the role looks twice
 rejected.
 

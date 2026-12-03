@@ -656,25 +656,23 @@ def match(keeper, candidates, company_of):
     return (ask, None) if ask else (None, None)
 
 
+def duplicate_note(of, matched_by, why_kept):
+    since = f" since {of['applied_at']}" if of.get("applied_at") else ""
+    link = f" - {of['link']}" if of.get("link") else ""
+    return (f"Duplicate - already in the pipeline as {of.get('status')}{since}: "
+            f"{of.get('company')} / {of.get('title')}{link}. Matched on {matched_by}. "
+            f"{why_kept}, so this is a duplicate rather than a rejection.")[:1000]
+
+
 def reason_for(keeper, app, matched_by):
-    vac = app.get("vacancy") or {}
-    when = (app.get("updatedAt") or app.get("createdAt") or "")[:10]
-    text = (f"Duplicate - already in the pipeline as {app.get('status')}"
-            f"{' since ' + when if when else ''}: "
-            f"{vac.get('companyName')} / {vac.get('title')}"
-            f"{' - ' + vac.get('link') if vac.get('link') else ''}. "
-            f"Matched on {matched_by}. ")
     if keeper["verdict"].get("verdict") == "UNDECIDED":
         question = (keeper["verdict"].get("question") or "").strip()
-        text += (f"Its open question{' (' + question + ')' if question else ''} "
-                 f"is already settled by the tracked record, so this is a "
-                 f"duplicate rather than a rejection.")
+        why = (f"Its open question{' (' + question + ')' if question else ''} "
+               f"is already settled by the tracked record")
     else:
         original = (keeper["verdict"].get("reason") or "").strip()
-        text += (f"Passed the gates on its own merits"
-                 f"{' (' + original + ')' if original else ''}, "
-                 f"so this is a duplicate rather than a rejection.")
-    return text[:1000]
+        why = f"Passed the gates on its own merits{' (' + original + ')' if original else ''}"
+    return duplicate_note(normalise_application(app), matched_by, why)
 
 
 # --------------------------------------------------------------------------
@@ -1293,9 +1291,7 @@ def describe(rec):
     return f"{rec.get('company')} / {rec.get('title')} ({rec.get('status')}{when}){link}"
 
 
-def duplicate_note(of):
-    return (f"Duplicate - the same job is already in the pipeline: {describe(of)}. "
-            f"Not applied again; a duplicate, not a rejection.")[:1000]
+NOT_APPLIED = "Saved again and not applied to"
 
 
 def cmd_companies(args):
@@ -1340,12 +1336,12 @@ def cmd_companies(args):
         group = same.get(q["ref"])
         if group:
             for ref in group["refs"]:
-                related[ref] = ("same_job", "clustered as one job")
+                related[ref] = ("same_job", "the description (clustered as one job)")
         tk = target.get(q["ref"])
         if tk:
             for ref, rec in pool.items():
                 if ref != q["ref"] and (tk in link_keys(rec) or target.get(ref) == tk):
-                    related[ref] = ("same_job", "the Apply link leads to the same posting")
+                    related[ref] = ("same_job", "the Apply link (it leads to the same posting)")
         for kind, refs, why in asks.get(q["ref"], []):
             for ref in refs:
                 related.setdefault(ref, (kind, why))
@@ -1359,13 +1355,14 @@ def cmd_companies(args):
 
         outcomes, offers, notes = [], [], []
         same_job = [pool[ref] for ref, (kind, _) in related.items() if kind == "same_job"]
+        matched_on = {ref: why for ref, (kind, why) in related.items() if kind == "same_job"}
         past = [rec for rec in same_job if rec["status"] in PAST_SAVED]
         saved = [rec for rec in same_job if rec["status"] == "SAVED"]
         if past:
             of = max(past, key=status_rank)
             outcomes.append(("skip", f"the same job is already {of['status']}: {describe(of)}"))
             offers.append({"vacancyId": q["source_id"], "status": "NOT_INTERESTED",
-                           "notes": duplicate_note(of)})
+                           "notes": duplicate_note(of, matched_on[of["ref"]], NOT_APPLIED)})
         elif saved:
             copies = [q] + saved
             in_queue = [c for c in copies if c["ref"] in queue_refs]
@@ -1376,12 +1373,15 @@ def cmd_companies(args):
                 outcomes.append(("skip", f"the same job is queued twice; applying to "
                                          f"{chosen['ref']} instead"))
                 offers.append({"vacancyId": q["source_id"], "status": "NOT_INTERESTED",
-                               "notes": duplicate_note(chosen)})
+                               "notes": duplicate_note(chosen, matched_on[chosen["ref"]],
+                                                       NOT_APPLIED)})
             else:
                 for c in copies:
                     if c["ref"] not in queue_refs:
                         offers.append({"vacancyId": c["source_id"], "status": "NOT_INTERESTED",
-                                       "notes": duplicate_note(dict(q, status="SAVED"))})
+                                       "notes": duplicate_note(dict(q, status="SAVED"),
+                                                               matched_on[c["ref"]],
+                                                               NOT_APPLIED)})
                 notes.append("the same job is saved more than once; this is the copy "
                              "applied to")
 

@@ -277,7 +277,9 @@ class CompaniesTest(BeforeApplyCase):
                          app("old", "Acme Ltd", "Software Developer", "APPLIED")], {"q"})["q"]
         self.assertEqual(d["action"], "skip")
         self.assertEqual(d["offer"][0]["status"], "NOT_INTERESTED")
-        self.assertIn("Duplicate", d["offer"][0]["notes"])
+        self.assertTrue(d["offer"][0]["notes"].startswith(
+            "Duplicate - already in the pipeline as APPLIED since 2026-11-01: Acme Ltd /"))
+        self.assertIn("Matched on the description", d["offer"][0]["notes"])
 
     def test_a_rejected_job_is_skipped_too(self):
         d = self.decide([app("q", "Acme", "Developer", "SAVED"),
