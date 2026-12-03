@@ -577,6 +577,15 @@ def flatten_candidates(payload):
     return list(by_id.values()), truncated
 
 
+def company_resolver(names):
+    alias = company_aliases([{"company": n} for n in names])
+
+    def company_of(name):
+        key = company_key(name)
+        return alias.get(key, key)
+    return company_of
+
+
 # --------------------------------------------------------------------------
 # matching
 # --------------------------------------------------------------------------
@@ -893,13 +902,9 @@ def cmd_match(args):
     with open(args.candidates) as f:
         applications, truncated = flatten_candidates(json.load(f))
 
-    names = [{"company": k.get("company")} for k in ks] + \
-            [{"company": (a.get("vacancy") or {}).get("companyName")} for a in applications]
-    alias = company_aliases(names)
-
-    def company_of(name):
-        key = company_key(name)
-        return alias.get(key, key)
+    company_of = company_resolver(
+        [k.get("company") for k in ks]
+        + [(a.get("vacancy") or {}).get("companyName") for a in applications])
 
     # Descriptions are read only for the records that share a company with a
     # keeper — the only ones match() compares text against.
@@ -1328,11 +1333,7 @@ def cmd_companies(args):
             pool.setdefault(rec["ref"], rec)
     pool = {ref: rec for ref, rec in pool.items() if rec.get("status") not in GONE}
 
-    alias = company_aliases(list(pool.values()))
-
-    def company_of(name):
-        key = company_key(name)
-        return alias.get(key, key)
+    company_of = company_resolver([r.get("company") for r in pool.values()])
 
     target = {f"onetap:{vid}": link_key(url)
               for vid, url in load_json_arg(args.apply_targets).items() if url}
