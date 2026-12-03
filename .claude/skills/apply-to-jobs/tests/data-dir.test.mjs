@@ -54,10 +54,13 @@ describe("init-data-repo", () => {
 
   it("creates the repo elsewhere without CLAUDE.md", () => {
     const target = join(mkdtempSync(join(tmpdir(), "init-")), "my-data");
+    const before = lstatSync(DEFAULT_DATA_DIR, { throwIfNoEntry: false });
     const r = run(`--dir=${target}`, "--no-git", "--no-link");
     assert.equal(r.status, 0, r.stderr);
     assert.ok(existsSync(join(target, "profile.json")));
     assert.equal(existsSync(join(target, "CLAUDE.md")), false);
-    assert.equal(lstatSync(DEFAULT_DATA_DIR, { throwIfNoEntry: false }), undefined);
+    const after = lstatSync(DEFAULT_DATA_DIR, { throwIfNoEntry: false });
+    assert.equal(after?.ino, before?.ino);
+    assert.equal(after?.isSymbolicLink(), before?.isSymbolicLink());
   });
 });

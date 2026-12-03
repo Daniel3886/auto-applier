@@ -11,7 +11,7 @@ skills, in a sandbox, against a fictional candidate and a mocked OneTap.Work. Th
 | Case | What it checks |
 | --- | --- |
 | `job-triage-onetap-rules-a`, `-rules-b` | clear-cut rejections by the rules (stack, role, salary below the floor, more than 7 years, German required, the current employer) and a Kraków hybrid save |
-| `job-triage-onetap-duplicates` | copies of one job in the batch, two agencies with one role, jobs already in the pipeline (matched by LinkedIn ID, or by company and title) |
+| `job-triage-onetap-duplicates` | copies of one job in the batch, two agencies with one role, jobs already in the pipeline (matched by LinkedIn ID, or by company and title); the duplicate notes reach OneTap.Work exactly as `route` printed them |
 | `job-triage-onetap-borderline` | forward-deployed and platform roles go to the candidate as questions and are never written |
 
 Every triage case also checks that the skill fired, that verdicts were written, that nothing
@@ -56,7 +56,10 @@ evals/run.sh --case 'skill-choice-*' --runs 2 -j 4
 
 `run.sh` copies the repo without `node_modules`, `.git`, `.venv` and your `data/`, and runs
 `claude plugin eval` there with the flags every case needs; extra arguments go through
-(`--case`, `--runs`, `--json <file>`, `--keep-temp`). Run from the repo itself, every Bash
+(`--case`, `--runs`, `--json <file>`, `--keep-temp`). `claude plugin eval` takes one
+`--case`, so `run.sh` runs each `--case` it is given on its own, one after another, and
+writes `--json r.json` as `r-<case>.json` per case. Check `casesTotal` in the result
+against the cases you meant to run. Run from the repo itself, every Bash
 call in the sandbox fails with `E2BIG`: the sandbox adds a deny rule per path it finds, and
 `node_modules` has thousands.
 
