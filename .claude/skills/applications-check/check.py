@@ -453,13 +453,17 @@ def enrich(primary, others):
 # inputs
 # --------------------------------------------------------------------------
 
-def load_descriptions(value):
+def load_json_arg(value):
+    if not value:
+        return {}
     if value.lstrip().startswith("{"):
-        raw = json.loads(value)
-    else:
-        with open(value) as f:
-            raw = json.load(f)
-    return {vid: description_of(v) for vid, v in raw.items()}
+        return json.loads(value)
+    with open(value) as f:
+        return json.load(f)
+
+
+def load_descriptions(value):
+    return {vid: description_of(v) for vid, v in load_json_arg(value).items()}
 
 
 def description_of(value):
@@ -1253,15 +1257,6 @@ def load_policy(path):
             if section.get(key) in STRICTNESS:
                 policy[key] = section[key]
     return policy
-
-
-def load_json_arg(value):
-    if not value:
-        return {}
-    if value.lstrip().startswith("{"):
-        return json.loads(value)
-    with open(value) as f:
-        return json.load(f)
 
 
 def link_keys(rec):
