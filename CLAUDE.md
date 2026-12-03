@@ -71,7 +71,7 @@ names tools: a browser-specific detail belongs there, never in the phases.
 The skills run in one pipeline: `job-triage` (with `applications-check`) keeps or rejects
 vacancies → `resume-blocks` → `resume-render` → `resume-pdf` tailor a resume for each one
 kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which hands over to
-`profile-interview` and `import-stories`.
+`profile-interview` and `import-stories`, or to `migrate-data` for an old layout.
 
 ### Triage
 
@@ -123,6 +123,10 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which 
   from `templates/data-repo/` (`apply-to-jobs/scripts/init-data-repo.mjs`), or links `data/`
   to one elsewhere, then fills the parts the user will use: `criteria.md` and the LinkedIn
   search, the resume files, and hands over to `profile-interview` and `import-stories`.
+- `.claude/skills/migrate-data/` — moves a user of the old layout (three data repos
+  beside the code, a `.data-dir`, symlinks, or files in this repo's root) onto one data
+  repo at `data/`, with history; every merge, move and deletion after its own yes.
+  `setup` hands over to it when it finds an old layout.
 - `.claude/skills/profile-interview/` — fills/updates `profile.json` via a structured
   interview. Run before the first real apply run.
 - `.claude/skills/import-stories/` — builds/updates `stories.json` from whatever the
