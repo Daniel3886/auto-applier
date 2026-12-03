@@ -453,6 +453,22 @@ def enrich(primary, others):
 # inputs
 # --------------------------------------------------------------------------
 
+def load_descriptions(value):
+    if value.lstrip().startswith("{"):
+        raw = json.loads(value)
+    else:
+        with open(value) as f:
+            raw = json.load(f)
+    return {vid: description_of(v) for vid, v in raw.items()}
+
+
+def description_of(value):
+    if isinstance(value, dict):
+        value = value.get("vacancy", value)
+        return value.get("descriptionText") or value.get("description") or ""
+    return value or ""
+
+
 def load_verdicts(path):
     with open(path) as f:
         v = json.load(f)
@@ -505,14 +521,14 @@ def group_is_live(refs, verdict_by_ref):
 
 
 def keepers(verdicts, batch):
-    """The verdicts this check applies to: the ones that survived the gates.
+    """The verdicts this check applies to: keepers and open questions.
 
-    A rejection is already out, and an UNDECIDED is deliberately written
-    nowhere, so neither can be made worse by a duplicate.
+    A rejection is already out. An UNDECIDED is checked too: a question about
+    a job the pipeline already holds is one the candidate has answered.
     """
     out = []
     for v in verdicts:
-        if v.get("verdict") != "SAVED":
+        if v.get("verdict") not in ("SAVED", "UNDECIDED"):
             continue
         item = batch.get(v["ref"], {})
         source, sid = v["ref"].split(":", 1)
@@ -630,14 +646,21 @@ def match(keeper, candidates, company_of):
 def reason_for(keeper, app, matched_by):
     vac = app.get("vacancy") or {}
     when = (app.get("updatedAt") or app.get("createdAt") or "")[:10]
-    original = (keeper["verdict"].get("reason") or "").strip()
     text = (f"Duplicate - already in the pipeline as {app.get('status')}"
             f"{' since ' + when if when else ''}: "
             f"{vac.get('companyName')} / {vac.get('title')}"
             f"{' - ' + vac.get('link') if vac.get('link') else ''}. "
-            f"Matched on {matched_by}. Passed the gates on its own merits"
-            f"{' (' + original + ')' if original else ''}, "
-            f"so this is a duplicate rather than a rejection.")
+            f"Matched on {matched_by}. ")
+    if keeper["verdict"].get("verdict") == "UNDECIDED":
+        question = (keeper["verdict"].get("question") or "").strip()
+        text += (f"Its open question{' (' + question + ')' if question else ''} "
+                 f"is already settled by the tracked record, so this is a "
+                 f"duplicate rather than a rejection.")
+    else:
+        original = (keeper["verdict"].get("reason") or "").strip()
+        text += (f"Passed the gates on its own merits"
+                 f"{' (' + original + ')' if original else ''}, "
+                 f"so this is a duplicate rather than a rejection.")
     return text[:1000]
 
 
@@ -866,9 +889,11 @@ def cmd_match(args):
         raise SystemExit(
             f"{len(missing)} tracked record(s) share a company with a keeper but "
             f"have no description to compare, so a re-listed copy under a new "
-            f"title would pass unseen. Read each with get_vacancy and pass them "
-            f"as --descriptions '{{\"<vacancy id>\": \"<descriptionText>\"}}' "
-            f"(an empty string is accepted for a posting that has none):\n{lines}")
+            f"title would pass unseen. Read each with get_vacancy, save the "
+            f"responses as they came, keyed by vacancy id "
+            f"('{{\"<vacancy id>\": <get_vacancy response>}}'), and re-run with "
+            f"--descriptions <that file>. A response with no descriptionText "
+            f"means the posting has none; the title rules decide it:\n{lines}")
 
     hits, flipped_refs, asked, asked_refs = [], {}, [], {}
     for k in ks:
@@ -913,12 +938,13 @@ def cmd_match(args):
     for v in verdicts:
         if v.get("ref") in flipped_refs:
             v = dict(v, verdict="NOT_INTERESTED", reason=flipped_refs[v["ref"]],
-                     was="SAVED", duplicate=True)
+                     was=v.get("verdict"), duplicate=True)
         elif v.get("ref") in asked_refs:
-            # UNDECIDED is written nowhere, so the keeper waits for the
-            # candidate's answer instead of entering the pipeline twice.
-            v = dict(v, verdict="UNDECIDED", question=asked_refs[v["ref"]],
-                     was="SAVED", possible_duplicate=True)
+            question = asked_refs[v["ref"]]
+            if v.get("verdict") == "UNDECIDED" and v.get("question"):
+                question = f"{v['question']} {question}"[:1000]
+            v = dict(v, verdict="UNDECIDED", question=question,
+                     was=v.get("verdict"), possible_duplicate=True)
         out_verdicts.append(v)
 
     # Every verdict is final at this point - cluster expansion and the
@@ -1081,8 +1107,7 @@ def describe_candidates(recs, args):
     """
     supplied = {}
     if args.descriptions:
-        with open(args.descriptions) as f:
-            supplied = json.load(f)
+        supplied = load_descriptions(args.descriptions)
     todo = []
     for rec in recs:
         if rec["source_id"] in supplied:
@@ -1164,8 +1189,7 @@ def cmd_pipeline(args):
 
     supplied = {}
     if args.descriptions:
-        with open(args.descriptions) as f:
-            supplied = json.load(f)
+        supplied = load_descriptions(args.descriptions)
     for rec in items:
         text = supplied.get(rec["source_id"])
         if text:
@@ -1224,7 +1248,7 @@ def main():
     pl.add_argument("--applications", required=True, nargs="+",
                     help="saved get_my_applications answers, one file per status")
     pl.add_argument("--descriptions",
-                    help='{"<vacancy id>": "description"} for postings with no '
+                    help='{"<vacancy id>": "description"}, inline or a file path, for postings with no '
                          "public page — custom vacancies, read with get_vacancy")
     pl.add_argument("--cache", help="where to keep the fetched pages "
                                     "(default: pages/ beside --out)")
@@ -1250,8 +1274,8 @@ def main():
                    help="the saved get_my_applications answers")
     m.add_argument("--batch", help="the triage.py batch, for company, title and description")
     m.add_argument("--descriptions",
-                   help='{"<vacancy id>": "description"} for tracked records with no '
-                        "readable page, read with get_vacancy")
+                   help='{"<vacancy id>": "description"}, inline or a file path, for tracked '
+                        "records with no readable page, read with get_vacancy")
     m.add_argument("--cache", help="where to keep fetched pages (default: pages/ beside --out)")
     m.add_argument("--workers", type=int, default=6)
     m.add_argument("--no-fetch", action="store_true",

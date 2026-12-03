@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 import triage
@@ -157,6 +158,104 @@ class MergeTest(unittest.TestCase):
             {"ref": "onetap:2", "verdict": "SAVED", "reason": "Fits."},
         ])
         self.assertEqual(self.run_merge()["recheck"], [])
+
+
+class RouteTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.verdicts = os.path.join(self.tmp.name, "verdicts.json")
+        self.batch = os.path.join(self.tmp.name, "batch.json")
+        with open(self.batch, "w") as f:
+            json.dump({"items": [{"ref": "onetap:9", "unreadable": "posting removed"}]}, f)
+
+    def run_route(self, verdicts):
+        with open(self.verdicts, "w") as f:
+            json.dump(verdicts, f)
+        args = SimpleNamespace(verdicts=self.verdicts, batch=self.batch, only=None,
+                               apply_linkedin=False, dry_run=False,
+                               dismiss_rejections=False, write_ledger=False)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            triage.cmd_route(args)
+        return json.loads(out.getvalue()), err.getvalue()
+
+    def test_final_verdicts_are_written(self):
+        result, _ = self.run_route([
+            {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
+            {"ref": "onetap:2", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - Java only."},
+            {"ref": "onetap:9", "verdict": "UNREADABLE"},
+        ])
+        items = result["onetap_bulk_update_applications"]["items"]
+        self.assertEqual([i["vacancyId"] for i in items], ["1", "2", "9"])
+        self.assertEqual(items[2]["notes"], "posting removed")
+        self.assertEqual(result["dropped"], [])
+
+    def test_undecided_and_unknown_verdicts_are_never_written(self):
+        result, err = self.run_route([
+            {"ref": "onetap:1", "verdict": "UNDECIDED", "question": "Is hybrid in Gdansk ok?"},
+            {"ref": "onetap:2", "verdict": "MAYBE", "reason": "Unsure."},
+            {"ref": "linkedin:3", "verdict": None, "reason": "Unsure."},
+        ])
+        self.assertEqual(result["onetap_bulk_update_applications"]["items"], [])
+        self.assertEqual(result["linkedin_create_custom_vacancy"], [])
+        self.assertNotIn("ledger_pending", result)
+        self.assertEqual([u["ref"] for u in result["undecided"]], ["onetap:1"])
+        self.assertEqual([d["ref"] for d in result["dropped"]], ["onetap:2", "linkedin:3"])
+        self.assertIn("onetap:2", err)
+        self.assertIn("linkedin:3", err)
+
+    def test_an_empty_or_placeholder_note_stops_the_route(self):
+        for note in ("", "   ", "PLACEHOLDER", "tbd", "TODO: check", "undecided for now",
+                     "not a verdict"):
+            with self.subTest(note=note):
+                with self.assertRaises(SystemExit) as stop:
+                    self.run_route([
+                        {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
+                        {"ref": "onetap:2", "verdict": "NOT_INTERESTED", "reason": note},
+                    ])
+                self.assertIn("onetap:2", str(stop.exception))
+
+    def test_a_note_is_not_refused_for_a_word_that_only_contains_a_marker(self):
+        result, _ = self.run_route([
+            {"ref": "onetap:1", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - Todoist API stack."},
+        ])
+        self.assertEqual(len(result["onetap_bulk_update_applications"]["items"]), 1)
+
+
+class ReportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.real = os.path.join(self.tmp.name, "real-data")
+        os.makedirs(self.real)
+        self.link = os.path.join(self.tmp.name, "data")
+        os.symlink(self.real, self.link)
+        self.env = unittest.mock.patch.dict(os.environ, {triage.data_dir.ENV_VAR: self.link})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.src = os.path.join(self.tmp.name, "report.md")
+
+    def write_report(self, text):
+        with open(self.src, "w") as f:
+            f.write(text)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            triage.cmd_report(SimpleNamespace(source=self.src))
+        return out.getvalue().strip().removeprefix("report written to ")
+
+    def test_writes_through_the_real_path_and_numbers_a_second_run(self):
+        first = self.write_report("# Run 1")
+        second = self.write_report("# Run 2")
+        self.assertTrue(first.startswith(os.path.realpath(self.real)))
+        self.assertRegex(os.path.basename(first), r"^\d{4}-\d{2}-\d{2}-vacancies\.md$")
+        self.assertRegex(os.path.basename(second), r"^\d{4}-\d{2}-\d{2}-vacancies-2\.md$")
+        with open(second) as f:
+            self.assertEqual(f.read(), "# Run 2\n")
+
+    def test_an_empty_report_is_refused(self):
+        with self.assertRaises(SystemExit):
+            self.write_report("  \n")
 
 
 class SourcesTest(unittest.TestCase):

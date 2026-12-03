@@ -179,8 +179,10 @@ it a month ago, or rejected it in an earlier batch.
 python3 $C/check.py queries --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json
 ```
 
-Only `SAVED` verdicts are checked — a rejection is already out, and an
-`UNDECIDED` is written nowhere, so neither can be made worse by a duplicate.
+`SAVED` and `UNDECIDED` verdicts are checked; a rejection is already out. An
+`UNDECIDED` that turns out to be tracked already becomes `NOT_INTERESTED` as a
+duplicate, with its open question in the note: the candidate has settled that
+job once, and asking again only adds a question.
 Source makes no difference: an onetap keeper and a LinkedIn keeper are checked
 the same way, against the same pipeline.
 
@@ -254,9 +256,13 @@ So `match` needs a description for every tracked record of a keeper's company.
 It reads the onetap page (cached under `--cache`), and for a custom vacancy, which
 has no public page, it reads LinkedIn's guest endpoint by the job id found in the
 notes or in `linkedin/ledger.json`. Anything still blank stops the run with
-the ids listed. **Do not work around that.** Read each one with `get_vacancy` and
-pass `--descriptions '{"<vacancy id>": "<descriptionText>"}'`. An empty string
-is accepted for a posting that genuinely has none, and it falls back to the title rules.
+the ids listed. **Do not work around that.** Read each one with `get_vacancy`, save the
+responses exactly as they came into one JSON object keyed by vacancy id
+(`{"<vacancy id>": <get_vacancy response>}`), and re-run with
+`--descriptions <that file>`. The script takes the text out of each response
+itself. A response with no `descriptionText` means the posting has none, and
+the title rules decide it; that is the intended path, so run `match` rather
+than stopping, which would leave every verdict unwritten.
 
 An `UNDECIDED` from this step is listed under `ask_candidate` and is written
 nowhere by `route`. Put the question to the candidate. On "same job", set it

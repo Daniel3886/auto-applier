@@ -207,6 +207,19 @@ out of the body.
 
 ## Procedure
 
+**The scripts are the only way a verdict is written, whatever the batch size.**
+Five vacancies go through the same steps as five thousand: `triage.py batch`,
+`check.py cluster`, judging, `check.py match`, then `triage.py route`, and the
+writes are exactly the calls `route` prints. Never call
+`bulk_update_applications`, `update_application_status` or
+`create_custom_vacancy` with verdicts that did not come out of `route`, and
+never check the pipeline by reading `get_my_applications` yourself instead of
+running `match`. Judging stays yours; the scripts only carry what is around
+it. `match` runs even when nothing was saved: it also checks the `UNDECIDED`
+items, and expands the collapsed copies. A by-eye pipeline check compares titles, and a re-listed job comes back
+under a new title, so only `match`, which compares descriptions, catches it.
+`route` is also what refuses a non-final verdict or a placeholder note.
+
 ### 0. Ask how hard to parallelise
 
 Before collecting, ask the candidate — one `AskUserQuestion` call, only the
@@ -242,6 +255,12 @@ risk.
 `useSavedFilters` over transcribing the fields by hand — a forgotten
 per-workplace `cities` / `countries` silently returns worldwide results.
 Save the response to `/tmp/onetap.json`.
+
+A small response comes back inline instead of as a saved file. Then write it
+to `/tmp/onetap.json` with `Write` **verbatim**: every vacancy, every field,
+the full `descriptionText`. Never shorten, summarise or drop the intro and
+benefits paragraphs: `check.py cluster` and `match` decide duplicates on the
+description text, and a trimmed copy hides a re-listed job.
 
 **Page to the end, and never trust `total`.** A response carries `total`,
 `maxExactCount` and `nextCursor`. `total` is **capped** at `maxExactCount`
@@ -553,6 +572,13 @@ That prints the exact arguments for each call:
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
 - `undecided` → report these to the user as questions.
+- `dropped` → verdicts that are not `SAVED`, `NOT_INTERESTED` or `UNREADABLE`.
+  They are written nowhere; fix the verdict file and route again.
+
+`route` exits non-zero, writing nothing, when a verdict it would write has an
+empty note or a placeholder one (`placeholder`, `tbd`, `todo`, `undecided`,
+`not a verdict`). An open question is `UNDECIDED` with a `question`, never a
+final status with a stand-in note.
 
 For a LinkedIn save, add to the verdict whatever the posting states —
 `keywords`, `workplaceType`, `experienceLevels`, `employmentTypes`, `salary`,
@@ -671,6 +697,23 @@ in the stack, 12-month contract.
 ```
 
 ### 10. Report
+
+Save the report with `triage.py report`, then show it in the chat. The file is
+the record a later run and `apply-method-triage` read; a report that lives only
+in the chat is lost.
+
+```bash
+python3 $S/triage.py report <<'EOF'
+# Triage <date>
+...
+EOF
+```
+
+It picks `data/triage/<YYYY-MM-DD>-vacancies.md` (`-2`, `-3` for another run
+that day), writes through the real path when `data/` is a symlink, and prints
+`report written to <path>`. Do not write the file with `Write` or `cat >`
+yourself: a symlinked `data/` can refuse that. If the command fails, say so;
+never report a file that was not written. The report covers:
 
 - how many were seen, how many were new, saved, rejected, per source
 - for LinkedIn, how many were bookmarked on the site itself, how many

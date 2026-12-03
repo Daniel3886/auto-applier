@@ -137,5 +137,63 @@ class BuildClustersTest(unittest.TestCase):
         self.assertEqual(agencies, [])
 
 
+class MatchUndecidedTest(unittest.TestCase):
+    def run_match(self, verdict):
+        import contextlib
+        import io
+        import json
+        import os
+        import tempfile
+        from types import SimpleNamespace
+        d = tempfile.mkdtemp()
+        paths = {n: os.path.join(d, n + ".json") for n in ("verdicts", "batch", "cands", "desc", "out")}
+        json.dump([verdict], open(paths["verdicts"], "w"))
+        json.dump({"items": [{"ref": "onetap:new", "company": "Acme", "title": "Software Developer",
+                              "link": "https://onetap.work/job/x-new/", "description": TEXT}]},
+                  open(paths["batch"], "w"))
+        json.dump({"Acme": {"total": 1, "applications": [{
+            "id": "app1", "status": "SAVED", "vacancyId": "old",
+            "updatedAt": "2026-11-01T00:00:00.000Z",
+            "vacancy": {"id": "old", "companyName": "Acme", "title": "Software Developer",
+                        "link": "https://onetap.work/job/x-old/"}}]}}, open(paths["cands"], "w"))
+        json.dump({"old": ""}, open(paths["desc"], "w"))
+        args = SimpleNamespace(verdicts=paths["verdicts"], batch=paths["batch"],
+                               candidates=paths["cands"], descriptions=paths["desc"],
+                               cache=None, no_fetch=True, out=paths["out"])
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            check.cmd_match(args)
+        return json.load(open(paths["out"]))[0]
+
+    def test_an_open_question_about_a_tracked_job_becomes_a_duplicate(self):
+        v = self.run_match({"ref": "onetap:new", "verdict": "UNDECIDED",
+                            "question": "Python next to TS - take it?"})
+        self.assertEqual(v["verdict"], "NOT_INTERESTED")
+        self.assertEqual(v["was"], "UNDECIDED")
+        self.assertIn("Python next to TS", v["reason"])
+
+    def test_a_keeper_is_still_flipped(self):
+        v = self.run_match({"ref": "onetap:new", "verdict": "SAVED", "reason": "Fits."})
+        self.assertEqual(v["verdict"], "NOT_INTERESTED")
+        self.assertEqual(v["was"], "SAVED")
+
+
+class LoadDescriptionsTest(unittest.TestCase):
+    def test_inline_json_is_read_as_is(self):
+        self.assertEqual(check.load_descriptions(' {"v1": ""}'), {"v1": ""})
+
+    def test_raw_get_vacancy_responses_are_unwrapped(self):
+        got = check.load_descriptions(
+            '{"v1": {"id": "v1", "descriptionText": "text"}, "v2": {"id": "v2", "title": "T"}, '
+            '"v3": {"vacancy": {"descriptionText": "nested"}}}')
+        self.assertEqual(got, {"v1": "text", "v2": "", "v3": "nested"})
+
+    def test_a_path_is_read_from_the_file(self):
+        import json
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"v1": "text"}, f)
+        self.assertEqual(check.load_descriptions(f.name), {"v1": "text"})
+
+
 if __name__ == "__main__":
     unittest.main()

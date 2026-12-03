@@ -248,6 +248,11 @@ def cmd_sources(args):
     }, indent=2))
 
 
+FINAL_VERDICTS = ("SAVED", "NOT_INTERESTED", "UNREADABLE")
+PLACEHOLDER_NOTE = re.compile(r"placeholder|\btbd\b|\btodo\b|\bundecided\b|not a verdict",
+                              re.IGNORECASE)
+
+
 def cmd_route(args):
     """Turn one verdicts file into the calls each source needs."""
     with open(args.verdicts) as f:
@@ -265,6 +270,7 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
+    dropped, bad_notes = [], []
     skipped = 0
 
     for v in verdicts:
@@ -272,13 +278,23 @@ def cmd_route(args):
         if args.only and not ref.startswith(args.only + ":"):
             skipped += 1
             continue
-        verdict = v["verdict"]
+        verdict = v.get("verdict")
         reason = (v.get("reason") or "").strip()
         item = batch.get(ref, {})
 
         if verdict == "UNDECIDED":
             # Deliberately not written anywhere, so it resurfaces next run.
             undecided.append({"ref": ref, "question": v.get("question") or reason})
+            continue
+
+        if verdict not in FINAL_VERDICTS:
+            dropped.append({"ref": ref, "verdict": verdict})
+            continue
+
+        if verdict == "UNREADABLE" and not reason:
+            reason = (item.get("unreadable") or "").strip()
+        if not reason or PLACEHOLDER_NOTE.search(reason):
+            bad_notes.append({"ref": ref, "verdict": verdict, "note": reason})
             continue
 
         source, sid = ref.split(":", 1)
@@ -325,11 +341,22 @@ def cmd_route(args):
         else:
             sys.exit(f"unknown source in ref {ref!r}")
 
+    if dropped:
+        sys.stderr.write(f"NOTE: {len(dropped)} verdicts are not final and were NOT "
+                         f"written: "
+                         + ", ".join(f"{d['ref']} ({d['verdict']!r})" for d in dropped)
+                         + "\n")
+    if bad_notes:
+        sys.exit("refusing to route: a written verdict needs a real note, not an empty "
+                 "or placeholder one:\n"
+                 + "\n".join(f"  {b['ref']} {b['verdict']}: {b['note']!r}" for b in bad_notes))
+
     result = {
         "onetap_bulk_update_applications": {"items": onetap_items},
         "linkedin_create_custom_vacancy": linkedin_creates,
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
+        "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
             "linkedin_creates": len(linkedin_creates),
@@ -397,6 +424,28 @@ def cmd_route(args):
                          f"have gone through)\n")
 
     print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def report_path(day=None):
+    folder = os.path.realpath(data_dir.data_path("triage"))
+    os.makedirs(folder, exist_ok=True)
+    stem = f"{(day or datetime.now().date()).isoformat()}-vacancies"
+    path, n = os.path.join(folder, stem + ".md"), 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(folder, f"{stem}-{n}.md")
+    return path
+
+
+def cmd_report(args):
+    """Write the run report to data/triage/<date>-vacancies.md."""
+    text = sys.stdin.read() if args.source == "-" else open(args.source).read()
+    if not text.strip():
+        sys.exit("refusing to write an empty report")
+    path = report_path()
+    with open(path, "w") as f:
+        f.write(text if text.endswith("\n") else text + "\n")
+    print(f"report written to {path}")
 
 
 # --------------------------------------------------------------------------
@@ -606,6 +655,11 @@ def main():
     r.add_argument("--write-ledger", action="store_true",
                    help="commit the LinkedIn verdicts to the ledger")
     r.set_defaults(func=cmd_route)
+
+    rp = sub.add_parser("report", help="write the run report to data/triage/<date>-vacancies.md")
+    rp.add_argument("source", nargs="?", default="-",
+                    help="the Markdown report, or - (default) to read it from stdin")
+    rp.set_defaults(func=cmd_report)
 
     k = sub.add_parser("chunk", help="split a batch into files for parallel judges")
     k.add_argument("--batch", required=True, help="the clustered batch")
