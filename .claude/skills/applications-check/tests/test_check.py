@@ -195,5 +195,20 @@ class LoadDescriptionsTest(unittest.TestCase):
         self.assertEqual(check.load_descriptions(f.name), {"v1": "text"})
 
 
+def app(vid, company, title, status, description=TEXT, link=None, notes=None):
+    return {"id": "app-" + vid, "status": status, "vacancyId": vid, "notes": notes,
+            "updatedAt": "2026-11-01T00:00:00.000Z",
+            "vacancy": {"id": vid, "companyName": company, "title": title,
+                        "link": link or f"https://onetap.work/job/{vid}/"},
+            "_description": description}
+
+
+class NormaliseApplicationTest(unittest.TestCase):
+    def test_the_vacancy_id_falls_back_to_the_application(self):
+        a = app("v1", "Acme", "Dev", "SAVED")
+        del a["vacancy"]["id"]
+        self.assertEqual(check.normalise_application(a)["ref"], "onetap:v1")
+
+
 if __name__ == "__main__":
     unittest.main()

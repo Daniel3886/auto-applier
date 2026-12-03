@@ -881,7 +881,7 @@ def cmd_match(args):
     # keeper — the only ones match() compares text against.
     wanted = {company_of(k.get("company")) for k in ks} - {""}
     candidates = [(a, normalise_application(a)) for a in applications
-                  if a.get("vacancy", {}).get("id")]
+                  if (a.get("vacancy") or {}).get("id") or a.get("vacancyId")]
     to_read = [rec for a, rec in candidates if company_of(rec["company"]) in wanted]
     missing = describe_candidates(to_read, args)
     if missing:
@@ -1021,11 +1021,12 @@ def untag(s):
 def normalise_application(app):
     """One get_my_applications record -> the batch shape cluster() reads."""
     v = app.get("vacancy") or {}
+    vid = v.get("id") or app["vacancyId"]
     sal = v.get("salary") or None
     return {
-        "ref": f"onetap:{v['id']}",
+        "ref": f"onetap:{vid}",
         "source": "onetap",
-        "source_id": v["id"],
+        "source_id": vid,
         "title": v.get("title"),
         "company": v.get("companyName"),
         "location": None,
