@@ -224,7 +224,9 @@ This does three things. First it **expands the clusters**: every duplicate
 collapsed in part 1 inherits its primary's verdict as `NOT_INTERESTED`, so it
 is dismissed on its own source and stops coming back. A duplicate is
 `NOT_INTERESTED` even when its primary is saved — one job belongs in the
-pipeline once.
+pipeline once. The copies of an `UNDECIDED` primary are expanded only once the
+pipeline check below has settled it, so when it turns out to be a duplicate
+they are written with it; while it stays `UNDECIDED`, so do they.
 
 Second, now that every member of a `suspected_duplicates` group or a
 `same_job_different_company` pair has a final verdict, it **filters both

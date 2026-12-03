@@ -138,7 +138,7 @@ class BuildClustersTest(unittest.TestCase):
 
 
 class MatchUndecidedTest(unittest.TestCase):
-    def run_match(self, verdict):
+    def run_match(self, verdict, duplicates=(), tracked=True):
         import contextlib
         import io
         import json
@@ -149,9 +149,11 @@ class MatchUndecidedTest(unittest.TestCase):
         paths = {n: os.path.join(d, n + ".json") for n in ("verdicts", "batch", "cands", "desc", "out")}
         json.dump([verdict], open(paths["verdicts"], "w"))
         json.dump({"items": [{"ref": "onetap:new", "company": "Acme", "title": "Software Developer",
-                              "link": "https://onetap.work/job/x-new/", "description": TEXT}]},
+                              "link": "https://onetap.work/job/x-new/", "description": TEXT}],
+                   "duplicates": list(duplicates)},
                   open(paths["batch"], "w"))
-        json.dump({"Acme": {"total": 1, "applications": [{
+        json.dump({"Acme": {"total": 0, "applications": []}} if not tracked else
+                  {"Acme": {"total": 1, "applications": [{
             "id": "app1", "status": "SAVED", "vacancyId": "old",
             "updatedAt": "2026-11-01T00:00:00.000Z",
             "vacancy": {"id": "old", "companyName": "Acme", "title": "Software Developer",
@@ -162,6 +164,7 @@ class MatchUndecidedTest(unittest.TestCase):
                                cache=None, no_fetch=True, out=paths["out"])
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             check.cmd_match(args)
+        self.out_path = paths["out"]
         return json.load(open(paths["out"]))[0]
 
     def test_an_open_question_about_a_tracked_job_becomes_a_duplicate(self):
@@ -170,6 +173,23 @@ class MatchUndecidedTest(unittest.TestCase):
         self.assertEqual(v["verdict"], "NOT_INTERESTED")
         self.assertEqual(v["was"], "UNDECIDED")
         self.assertIn("Python next to TS", v["reason"])
+
+    def test_a_copy_of_an_undecided_turned_duplicate_is_written_too(self):
+        import json
+        out = self.run_match({"ref": "onetap:new", "verdict": "UNDECIDED", "question": "Q?"},
+                             duplicates=[{"ref": "onetap:copy", "duplicate_of": "onetap:new"}])
+        by_ref = {v["ref"]: v for v in json.load(open(self.out_path))}
+        self.assertEqual(out["verdict"], "NOT_INTERESTED")
+        self.assertEqual(by_ref["onetap:copy"]["verdict"], "NOT_INTERESTED")
+        self.assertEqual(by_ref["onetap:copy"]["duplicate_of"], "onetap:new")
+
+    def test_a_copy_of_a_still_undecided_is_left_unwritten(self):
+        import json
+        self.run_match({"ref": "onetap:new", "verdict": "UNDECIDED", "question": "Q?"},
+                       duplicates=[{"ref": "onetap:copy", "duplicate_of": "onetap:new"}],
+                       tracked=False)
+        refs = {v["ref"] for v in json.load(open(self.out_path))}
+        self.assertNotIn("onetap:copy", refs)
 
     def test_a_keeper_is_still_flipped(self):
         v = self.run_match({"ref": "onetap:new", "verdict": "SAVED", "reason": "Fits."})

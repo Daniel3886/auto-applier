@@ -906,9 +906,6 @@ def cmd_match(args):
     verdicts = load_verdicts(args.verdicts)
     batch = load_batch(args.batch)
 
-    expanded = expand_clusters(verdicts, load_duplicates(args.batch))
-    verdicts = verdicts + expanded
-
     ks = keepers(verdicts, batch)
     with open(args.candidates) as f:
         applications, truncated = flatten_candidates(json.load(f))
@@ -987,6 +984,8 @@ def cmd_match(args):
             v = dict(v, verdict="UNDECIDED", question=question,
                      was=v.get("verdict"), possible_duplicate=True)
         out_verdicts.append(v)
+    expanded = expand_clusters(out_verdicts, load_duplicates(args.batch))
+    out_verdicts += expanded
 
     # Every verdict is final at this point - cluster expansion and the
     # pipeline flips above are both applied - so this is the one place that
