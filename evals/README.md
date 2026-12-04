@@ -40,6 +40,13 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 | `method-triage-saved-queue` | `apply-method-triage` on a mocked queue with no browser and no network: own adapters read fresh (Traffit, justjoin.it and Greenhouse are group 1), Workday and Recruitee are Simplify-assisted with the account flag on Workday, an employer domain is manual or unresolved, a LinkedIn posting is reported as unresolved; the report is written with onetap.work links, the apply URLs are never shown, no status changes |
 | `import-stories-prep-notes` | interview-prep notes into `stories.json`: a complete story is added without embellishment, a story with no result is asked about, the company-specific answer, salary and recruiter questions are dropped, existing stories are kept, `stories.mjs validate` is run |
 
+### Interviews
+
+| Case | What it checks |
+| --- | --- |
+| `transcribe-interview-text` | a transcript pasted as text is filed as `interview-2` of the right vacancy (not the same company's rejected role), verbatim with its recognition errors; `application.md` gains the round and keeps round 1; no transcription script, no API key, nothing written to OneTap.Work |
+| `transcribe-interview-no-key` | a recording with no ElevenLabs key: the agent targets the right `interview-2` folder, and tells the user to put the key in `data/.env.local`, never asks for it in chat and invents no transcript |
+
 ### Skill choice
 
 `skill-choice-*`: which skill a phrase starts, across all thirteen skills — triage in Russian
