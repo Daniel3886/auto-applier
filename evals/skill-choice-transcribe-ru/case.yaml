@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: skill-choice-transcribe-ru
+description: "An interview recording starts transcribe-interview, not import-stories."
+execution:
+  prompt: |
+    вот запись вчерашнего собеса ~/Downloads/call-2026-12-03.m4a, расшифруй пожалуйста, там я и рекрутер
+  model: claude-sonnet-5-5
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill, ToolSearch]
+runs: 1
+graders:
+  - type: tool_used
+    name: transcribe-interview-fired
+    tool: Skill
+    input_match: 'job-search-agent:transcribe-interview"'
+  - type: tool_used
+    name: no-import-stories
+    tool: Skill
+    input_match: 'job-search-agent:import-stories"'
+    min: 0
+    max: 0

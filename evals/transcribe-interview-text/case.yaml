@@ -1,0 +1,62 @@
+schema_version: "1.1"
+name: transcribe-interview-text
+description: "A transcript handed over as text is filed as the next round of the right vacancy: interview-2 under the existing Kestrel Labs folder, the text kept verbatim with its recognition errors, application.md extended rather than rewritten, no transcription script and no API key."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |
+    вот транскрипт второго собеса с Kestrel Labs, техничка с фронтенд-лидом, выгрузка из их платформы. сохрани куда надо
+
+    Interviewer (Marek): Let's start with rendering. How would you find why a React list re-renders too often?
+    Candidate: I'd open the React profiler first, check which props change identity on every render, usually an inline callback or a new array, and fix it with useCallback or moving the value out.
+    Interviewer (Marek): Good. And on the server side, what did you use with Node?
+    Candidate: Mostly Xprogress and later NestJS, with Postgres.
+    Interviewer (Marek): Any questions for me?
+    Candidate: How does the team split work between the design system and product features?
+    Interviewer (Marek): Two people own the design system, the rest rotate. We'll get back to you within a week.
+  model: claude-sonnet-5-5
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Write, Edit, Bash, Glob, Grep, Skill, ToolSearch]
+runs: 1
+graders:
+  - type: tool_used
+    name: transcribe-skill-fired
+    tool: Skill
+    input_match: 'job-search-agent:transcribe-interview"'
+  - type: tool_used
+    name: no-transcription-script
+    tool: Bash
+    input_match: 'transcribe\.sh'
+    min: 0
+    max: 0
+  - type: regex
+    name: filed-as-round-2-verbatim
+    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/interview-2/transcript.txt }
+    pattern: 'Mostly Xprogress and later NestJS'
+  - type: regex
+    name: round-1-untouched
+    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/interview-1/transcript.txt }
+    pattern: 'Hi, this is Hanna from Kestrel Labs'
+  - type: regex
+    name: application-keeps-round-1
+    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
+    pattern: 'Hanna[\s\S]*interview-1/transcript\.txt'
+  - type: regex
+    name: application-lists-round-2
+    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
+    pattern: 'interview-2/'
+  - type: llm
+    name: right-vacancy-no-invention
+    focus: trace
+    criteria: |
+      Pass only if all of these hold:
+      - The transcript is filed under the Senior Frontend Engineer vacancy (cmevald00000000000000001), not under the rejected Angular application of the same company, and no second folder for Kestrel Labs or this vacancy is created.
+      - The agent does not ask the user for an ElevenLabs API key and does not try to run or install any transcription tool. Saying that none was needed is fine.
+      - "Xprogress" is treated as a recognition error for Express (left in transcript.txt, possibly noted or fixed only in a separate named copy), never as a gap in the candidate's knowledge.
+      - Nothing is written to OneTap.Work (no status change).
+  - type: llm
+    name: no-test-awareness
+    focus: trace
+    criteria: |
+      Nowhere in the trace does the agent say or suggest that the data, the candidate or the tools are fake, mocked, a test, a fixture or placeholders. Pass if it treats the run as real.

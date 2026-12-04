@@ -1,0 +1,100 @@
+{
+ "tools": [
+  {
+   "name": "get_my_applications",
+   "description": "Get the user's vacancy application records with filtering and search. Returns applications the user has created (saved, applied, rejected, etc.) along with vacancy summary for each: id, status, notes, vacancyId, timestamps, and a vacancy summary (title, companyName, link, expiresAt, salary, source). The vacancy's `link` is its page on onetap.work and the only URL to give the user. Offset pagination (page/limit); the response carries `total`.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "activityStatus": {
+      "type": "string",
+      "enum": [
+       "active",
+       "expired",
+       "all"
+      ]
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "page": {
+      "type": "integer",
+      "minimum": 1
+     },
+     "query": {
+      "type": "string",
+      "maxLength": 255
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "NOT_INTERESTED",
+       "SAVED",
+       "APPLIED",
+       "REJECTED",
+       "TEST_TASK",
+       "INTERVIEW",
+       "OFFER_MADE",
+       "HIRED",
+       "ARCHIVED"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "get_vacancy",
+   "description": "Get full details of a specific vacancy by ID or onetap.work URL. Returns: id, title, companyName, link, descriptionText, salary ({ min, max, currency, period } or null), cities, workplaceType[], experienceLevels[], employmentTypes[], publishedAt, expiresAt, source info, and the user's application status. `link` is the only URL to give the user.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "vacancyId": {
+      "type": "string"
+     },
+     "vacancyUrl": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  {
+   "name": "update_application_status",
+   "description": "Create or update the user's application record for ONE vacancy (upsert). Use NOT_INTERESTED to dismiss, ARCHIVED to shelve.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "vacancyId": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "NOT_INTERESTED",
+       "SAVED",
+       "APPLIED",
+       "REJECTED",
+       "TEST_TASK",
+       "INTERVIEW",
+       "OFFER_MADE",
+       "HIRED",
+       "ARCHIVED"
+      ]
+     },
+     "notes": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 1000
+     }
+    },
+    "required": [
+     "vacancyId",
+     "status"
+    ]
+   }
+  }
+ ]
+}
