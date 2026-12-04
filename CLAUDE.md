@@ -25,7 +25,7 @@ this repo (a clone, or a symlink; git-ignored):
 | `triage/` | `<date>-vacancies.md` per job-triage run, `<date>.md` per apply-method-triage of the SAVED queue |
 | `runs/<date>-<slug>/` | audit trail of each apply run — per vacancy `answers.md`, `salary.json`, the CV sent, screen recordings; plus `summary.md` |
 | `interviews/` | `principles.md`, `questions.md`, `mock/`; per company `company.md`, per vacancy `<Company>/<Position>-<vacancyId>/` with `application.md` and `interview-N/` (transcripts, analysis, a relative `recording.m4a` link) |
-| `recordings` | symlink to the user's cloud folder (Google Drive `My Drive/Interviews`) holding the compressed interview audio and `_inbox/` (git-ignored) |
+| `recordings` | symlink to a local folder (`~/Interviews` by default) that a cloud client backs up, holding the compressed interview audio and `_inbox/` (git-ignored) |
 | `.env.local` | `ELEVENLABS_API_KEY` for `transcribe-interview` (git-ignored) |
 
 Open Claude Code at the root of this repo. Skills name data files by their literal
@@ -212,7 +212,7 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which 
 
 - `.claude/skills/transcribe-interview/` — an interview recording (a path, or
   `data/recordings/_inbox/`) into `data/interviews/<Company>/<Position>-<vacancyId>/interview-N/`
-  through ElevenLabs Scribe (`transcribe.sh`), the audio compressed into the cloud folder
+  through ElevenLabs Scribe (`transcribe.sh`), the audio compressed into the folder
   behind `data/recordings` with a relative link beside the transcript (`store-recording.sh`).
   `link-recordings.sh` links `data/recordings` once per machine. A transcript that is
   already text is filed the same way, without the script.

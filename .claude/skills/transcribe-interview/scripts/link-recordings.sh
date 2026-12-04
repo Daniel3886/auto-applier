@@ -4,24 +4,10 @@ set -euo pipefail
 . "$(dirname "$0")/data-dir.sh"
 
 link="$data_dir/recordings"
-
-if [ $# -ge 1 ]; then
-  folder="$1"
-else
-  drives=("$HOME"/Library/CloudStorage/GoogleDrive-*)
-  [ -e "${drives[0]}" ] || {
-    echo "Google Drive for desktop not found in ~/Library/CloudStorage. Install it, or pass the folder: link-recordings.sh <folder>" >&2
-    exit 1
-  }
-  [ ${#drives[@]} -eq 1 ] || {
-    echo "Several Google Drive accounts found; pass the folder: link-recordings.sh <folder>" >&2
-    printf '  %s\n' "${drives[@]}" >&2
-    exit 1
-  }
-  folder="${drives[0]}/My Drive/Interviews"
-fi
+folder="${1:-$HOME/Interviews}"
 
 mkdir -p "$folder/_inbox"
+folder="$(cd "$folder" && pwd -P)"
 
 if [ -L "$link" ]; then
   current="$(readlink "$link")"

@@ -9,7 +9,7 @@ One interview → one folder in the data repo, text and audio side by side:
 
 ```
 data/
-  recordings  →  <Google Drive>/My Drive/Interviews        symlink, git-ignored
+  recordings  →  ~/Interviews                               symlink, git-ignored
     _inbox/                                                 new recordings land here
     <Company>/<Position>-<vacancyId>/interview-N.m4a        compressed audio
   interviews/
@@ -26,7 +26,8 @@ data/
 ```
 
 The text lives in git (the private data repo). The audio does not: it is large and carries
-other people's voices, so it sits in the user's cloud folder, and each interview folder holds
+other people's voices, so it sits in a plain local folder that a cloud client backs up,
+and each interview folder holds
 a **relative** symlink to it. Only `data/recordings` itself is machine-specific; the
 per-interview links are committed and come alive on any machine where `data/recordings`
 is linked.
@@ -39,17 +40,23 @@ is linked.
 .claude/skills/transcribe-interview/scripts/link-recordings.sh [<folder>]
 ```
 
-Without an argument it finds Google Drive for desktop and uses `My Drive/Interviews`,
-creating it and `_inbox/` inside. With a folder it links that (another cloud, another
-account). It refuses to replace a link that already points elsewhere. "Operation not
-permitted" on `~/Library/CloudStorage` means macOS has not let this app into the cloud
-folder: the user grants it in System Settings → Privacy & Security → Full Disk Access.
+Without an argument it uses `~/Interviews`, creating it and `_inbox/` inside; with a
+folder it links that. It refuses to replace a link that already points elsewhere.
+
+The backup is the cloud client's job, not the skill's: in Google Drive for desktop,
+Settings → My Mac → Add folder → `~/Interviews` → Sync with Google Drive (Dropbox,
+iCloud or any other client that syncs an outside folder works the same). Tell the user
+this once, when the link is first made.
+
+Do not point the link into `~/Library/CloudStorage/…` (Google Drive's "My Drive",
+OneDrive, Dropbox's File Provider folder): macOS guards those per app, and Claude Code
+gets "Operation not permitted" there with no prompt to grant it.
 
 ## 1. Find the recording
 
 - A path the user gives, anywhere on disk.
-- Or `data/recordings/_inbox/`: the user uploads from the phone. List it; several files →
-  ask which is which.
+- Or `data/recordings/_inbox/`: the user drops it there (AirDrop, a download). List it;
+  several files → ask which is which.
 
 Never ask the user to rename or convert the file.
 
@@ -99,8 +106,8 @@ Compresses to speech quality (mono, 16 kHz, AAC 32 kbps: about 15 MB per hour) i
 `recording.m4a` link in the interview folder. It refuses to overwrite a stored recording.
 
 After it succeeds:
-- A file from `_inbox/` → delete the inbox original (Drive keeps it in its trash for 30
-  days). Say so.
+- A file from `_inbox/` → move the inbox original to the macOS Trash
+  (`mv <file> ~/.Trash/`), not `rm`. Say so.
 - A file from anywhere else → leave it where it was.
 
 ## 5. Check and name
