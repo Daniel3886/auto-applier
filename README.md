@@ -9,7 +9,7 @@ It is a set of Claude Code skills plus two small tools:
 
 | | |
 | --- | --- |
-| `.claude/skills/` | setup: `setup`; triage: `job-triage`, `applications-check` ([guide](docs/job-triage.md)); resumes: `resume-blocks`, `resume-render`, `resume-pdf`, `organize-by-status` ([guide](docs/resume.md)); applying: `profile-interview`, `import-stories`, `apply-method-triage`, `apply-to-jobs` |
+| `.claude/skills/` | setup: `setup`; triage: `job-triage`, `applications-check` ([guide](docs/job-triage.md)); resumes: `resume-blocks`, `resume-render`, `resume-pdf`, `organize-by-status` ([guide](docs/resume.md)); applying: `profile-interview`, `import-stories`, `apply-method-triage`, `apply-to-jobs`; interviews: `transcribe-interview` |
 | `.claude/skills/apply-to-jobs/ats/` | per-ATS notes: quirks that cost a failed submit to learn |
 | `apps/autofill/` | a browser extension + loopback server that prefill forms Simplify does not cover ([README](apps/autofill/README.md)) |
 | `apps/skills-rating/` | a local app for rating your skills |
