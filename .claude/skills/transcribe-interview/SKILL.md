@@ -1,0 +1,136 @@
+---
+name: transcribe-interview
+description: Transcribe the recording of a job interview (phone dictaphone, Meet/Zoom/Teams export; m4a, mp3, wav, mp4) into text with speakers and timestamps through ElevenLabs Scribe (en, pl, uk, ru and 90+ more), file it under the vacancy in data/interviews/ and keep a compressed copy of the audio in the recordings folder. Also files a transcript the user already has as text. Use when the user hands over an interview recording or says "transcribe", "расшифруй запись", "who said what", "there's a new recording in the inbox".
+---
+
+# Transcribe interview
+
+One interview → one folder in the data repo, text and audio side by side:
+
+```
+data/
+  recordings  →  <Google Drive>/My Drive/Interviews        symlink, git-ignored
+    _inbox/                                                 new recordings land here
+    <Company>/<Position>-<vacancyId>/interview-N.m4a        compressed audio
+  interviews/
+    principles.md, questions.md, mock/
+    <Company>/
+      company.md                                            research, contacts, hooks for questions
+      <Position>-<vacancyId>/
+        application.md                                      OneTap ids, band, CV sent, rounds
+        interview-N/
+          recording.m4a  →  ../../../../recordings/<Company>/<Position>-<vacancyId>/interview-N.m4a
+          transcript.json                                   raw Scribe response
+          transcript.txt                                    readable, Speaker 1/2
+          transcript.named.txt                              names and recognition errors fixed
+```
+
+The text lives in git (the private data repo). The audio does not: it is large and carries
+other people's voices, so it sits in the user's cloud folder, and each interview folder holds
+a **relative** symlink to it. Only `data/recordings` itself is machine-specific; the
+per-interview links are committed and come alive on any machine where `data/recordings`
+is linked.
+
+## 0. The recordings folder
+
+`data/recordings` missing → link it once:
+
+```bash
+.claude/skills/transcribe-interview/scripts/link-recordings.sh [<folder>]
+```
+
+Without an argument it finds Google Drive for desktop and uses `My Drive/Interviews`,
+creating it and `_inbox/` inside. With a folder it links that (another cloud, another
+account). It refuses to replace a link that already points elsewhere. "Operation not
+permitted" on `~/Library/CloudStorage` means macOS has not let this app into the cloud
+folder: the user grants it in System Settings → Privacy & Security → Full Disk Access.
+
+## 1. Find the recording
+
+- A path the user gives, anywhere on disk.
+- Or `data/recordings/_inbox/`: the user uploads from the phone. List it; several files →
+  ask which is which.
+
+Never ask the user to rename or convert the file.
+
+## 2. Find the vacancy folder
+
+1. Which company and role: from the user, the file name, or the calendar. Look the
+   application up in OneTap.Work (`get_my_applications` with `query` = company) and take
+   its `vacancyId` and title.
+2. The folder is `data/interviews/<Company>/<Position>-<vacancyId>/`. `<Company>` and
+   `<Position>` follow the same spelling as the resume folder in `data/out/` for that
+   `vacancyId` (`<Company>_<vacancyId>-<Position>`), with the company as its own folder.
+   An existing folder for the company or the vacancy wins over a new spelling.
+3. `interview-N`: the next number after the ones in the vacancy folder. The user may name
+   the round (a round that was not recorded still takes its number).
+4. No `application.md` yet → create it from the OneTap application: vacancy link,
+   application and vacancy ids, status, how and when it was submitted, the band, the
+   resume folder in `data/out/`, and an empty table of rounds. Only what OneTap and
+   `data/runs/` hold; nothing invented.
+5. Two applications fit, or none → ask.
+
+## 3. Transcribe
+
+```bash
+.claude/skills/transcribe-interview/scripts/transcribe.sh <file> --out <interview-dir> [--lang CODE] [--speakers N]
+```
+
+- `--speakers N` — the most speakers in the recording. Pass it when known (2 for most
+  interviews): diarization gets much better.
+- `--lang CODE` — ISO code (`en`, `pl`, `uk`, `ru`). Without it the language is
+  detected. One language throughout → set it, especially for ru/uk. Mixed → leave it out.
+- Writes `transcript.txt` and `transcript.json` into the interview folder and prints the
+  path. An API error leaves an earlier result untouched.
+- About $0.22 per hour of audio: before a batch of dozens, tell the user the rough sum.
+
+The key is `ELEVENLABS_API_KEY`, from the environment or `data/.env.local`
+(git-ignored). Never ask for the key in chat and never print it: if it is missing, tell
+the user to put it in that file.
+
+## 4. Store the audio
+
+```bash
+.claude/skills/transcribe-interview/scripts/store-recording.sh <file> <interview-dir>
+```
+
+Compresses to speech quality (mono, 16 kHz, AAC 32 kbps: about 15 MB per hour) into
+`data/recordings/<Company>/<Position>-<vacancyId>/interview-N.m4a` and puts the relative
+`recording.m4a` link in the interview folder. It refuses to overwrite a stored recording.
+
+After it succeeds:
+- A file from `_inbox/` → delete the inbox original (Drive keeps it in its trash for 30
+  days). Say so.
+- A file from anywhere else → leave it where it was.
+
+## 5. Check and name
+
+- The speaker count matches the people on the call. More speakers than people → rerun
+  with `--speakers`.
+- Proper nouns and language switches are where Scribe errs most (CloudFight → Cloudfide,
+  Cloud Code → Claude Code, "BAN" → Bun).
+- Ask who is who (or confirm your guess), then write `transcript.named.txt`: names
+  instead of `Speaker N`, recognition errors fixed. **The candidate's own answers are not
+  rewritten** — only words the recognizer got wrong. `transcript.txt` stays raw.
+- Add the round to the table in `application.md`.
+
+## A transcript that is already text
+
+A platform export, a Meet transcript, text pasted in chat: no audio, no script, no key.
+
+1. Steps 2 and 5 as above; put the text as `transcript.txt` without editing it. Its
+   format may differ (other speaker labels, no timestamps): read it, do not rewrite it.
+2. Settle who is the candidate and who the interviewer (an AI agent, a recruiter, an
+   engineer); ask if it is unclear.
+3. Recognition errors ("Xprogress" for Express, "AOS" for AWS) are not the candidate's
+   ignorance: list them separately in any analysis.
+
+## Output format
+
+```
+# language: ukr | duration: 41:07 | speakers: 2
+
+[00:00] Speaker 1: ...
+
+[00:14] Speaker 2: ...
+```
