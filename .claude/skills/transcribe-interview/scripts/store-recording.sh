@@ -11,7 +11,6 @@ input="$1"
 interview_dir="$2"
 
 [ -f "$input" ] || { echo "file not found: $input" >&2; exit 1; }
-command -v ffmpeg >/dev/null || { echo "ffmpeg missing: brew install ffmpeg" >&2; exit 1; }
 
 . "$(dirname "$0")/data-dir.sh"
 
@@ -31,18 +30,21 @@ esac
 rel="${interview_dir#"$data_dir"/interviews/}"
 vacancy="$(dirname "$rel")"
 name="$(basename "$rel")"
-target="$recordings/$vacancy/$name.m4a"
+ext="${input##*.}"
+ext="$(printf '%s' "$ext" | tr '[:upper:]' '[:lower:]')"
+target="$recordings/$vacancy/$name.$ext"
 
 [ -e "$target" ] && { echo "already stored: $target" >&2; exit 1; }
 mkdir -p "$(dirname "$target")"
 
-tmp="$target.tmp.m4a"
+tmp="$target.tmp"
 trap 'rm -f "$tmp"' EXIT
-ffmpeg -nostdin -loglevel error -y -i "$input" -vn -ac 1 -ar 16000 -c:a aac -b:a 32k "$tmp"
+cp -p "$input" "$tmp"
+cmp -s "$input" "$tmp" || { echo "copy differs from $input" >&2; exit 1; }
 mv "$tmp" "$target"
 
-link="$interview_dir/recording.m4a"
+link="$interview_dir/recording.$ext"
 [ -e "$link" ] || [ -L "$link" ] && rm "$link"
-ln -s "../../../../recordings/$vacancy/$name.m4a" "$link"
+ln -s "../../../../recordings/$vacancy/$name.$ext" "$link"
 
 echo "$target"
