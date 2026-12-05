@@ -1,6 +1,6 @@
 ---
 name: transcribe-interview
-description: Transcribe the recording of a job interview (phone dictaphone, Meet/Zoom/Teams export; m4a, mp3, wav, mp4) into text with speakers and timestamps through ElevenLabs Scribe (en, pl, uk, ru and 90+ more), file it under the vacancy in data/interviews/ and keep a compressed copy of the audio in the recordings folder. Also files a transcript the user already has as text. Use when the user hands over an interview recording or says "transcribe", "расшифруй запись", "who said what", "there's a new recording in the inbox".
+description: Transcribe the recording of a job interview (phone dictaphone, Meet/Zoom/Teams export; m4a, mp3, wav, mp4) into text with speakers and timestamps through ElevenLabs Scribe (en, pl, uk, ru and 90+ more), file it under the vacancy in data/interviews/ and keep the original audio in the recordings folder. Also files a transcript the user already has as text. Use when the user hands over an interview recording or says "transcribe", "расшифруй запись", "who said what", "there's a new recording in the inbox".
 ---
 
 # Transcribe interview
@@ -11,7 +11,7 @@ One interview → one folder in the data repo, text and audio side by side:
 data/
   recordings  →  ~/Interviews                               symlink, git-ignored
     _inbox/                                                 new recordings land here
-    <Company>/<Position>-<vacancyId>/interview-N.m4a        compressed audio
+    <Company>/<Position>-<vacancyId>/interview-N.<ext>       original audio
   interviews/
     principles.md, questions.md, mock/
     <Company>/
@@ -19,7 +19,7 @@ data/
       <Position>-<vacancyId>/
         application.md                                      OneTap ids, band, CV sent, rounds
         interview-N/
-          recording.m4a  →  ../../../../recordings/<Company>/<Position>-<vacancyId>/interview-N.m4a
+          recording.<ext>  →  ../../../../recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>
           transcript.json                                   raw Scribe response
           transcript.txt                                    readable, Speaker 1/2
           transcript.named.txt                              names and recognition errors fixed
@@ -101,9 +101,9 @@ the user to put it in that file.
 .claude/skills/transcribe-interview/scripts/store-recording.sh <file> <interview-dir>
 ```
 
-Compresses to speech quality (mono, 16 kHz, AAC 32 kbps: about 15 MB per hour) into
-`data/recordings/<Company>/<Position>-<vacancyId>/interview-N.m4a` and puts the relative
-`recording.m4a` link in the interview folder. It refuses to overwrite a stored recording.
+Copies the file unchanged (no re-encoding, the copy is verified byte for byte) to
+`data/recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>` and puts the relative
+`recording.<ext>` link in the interview folder. It refuses to overwrite a stored recording.
 
 After it succeeds:
 - A file from `_inbox/` → move the inbox original to the macOS Trash
