@@ -1,6 +1,6 @@
 ---
 name: apply-to-jobs
-description: Pull SAVED vacancies from OneTap.Work, get a tailored resume for each from the user's resume repo, apply in a real browser, and mark the vacancy APPLIED. Never invents an answer to a factual/personal application-form question — always matches against profile.json or stops and asks. Use when the user says "apply to my saved jobs" / "run the job applier", including phrasings in other languages.
+description: Pull SAVED vacancies from OneTap.Work, get a tailored resume for each from the user's resume repo, apply in a real browser, and mark the vacancy APPLIED. Never invents an answer to a factual/personal application-form question — always matches against profile.json or stops and asks. Use when the user says "apply to my saved jobs" / "run the job applier", or asks what earlier apply runs left waiting on them ("what is still pending from my runs", "what did the last run park"), including phrasings in other languages.
 ---
 
 # Apply to jobs
@@ -82,6 +82,7 @@ RESOLVE_FIELDS  = .claude/skills/apply-to-jobs/scripts/resolve-fields.mjs
 STORIES         = .claude/skills/apply-to-jobs/scripts/stories.mjs
 SALARY_QUOTE    = .claude/skills/apply-to-jobs/scripts/salary-quote.mjs
 CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mjs
+PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mjs
 EXTRACT_FORM    = .claude/skills/apply-to-jobs/browser/extract-form.js
 BROWSER_GUIDE   = .claude/skills/apply-to-jobs/browser/README.md
 ATS_REGISTRY    = .claude/skills/apply-to-jobs/ats/
@@ -209,7 +210,9 @@ never the whole form:
    required — draft it then, do not park the vacancy on it blank.
 
 Parking means: **do not submit**; leave the vacancy `SAVED`; record in its note
-(and in `data/runs/<run-id>/<Company>_<vacancyId>/pending.md`) exactly what is needed —
+(and in `data/runs/<run-id>/<Company>_<vacancyId>/pending.md`, whose first line under the
+heading is `Blocker: <account | captcha | consent | upload | salary | question>`, the one
+thing the user has to do first, for `$PARKED` to group it by) exactly what is needed —
 the question worded as the form words it, or the action, plus every value already
 prepared so the user finishes in one pass; leave a filled tab open only where the
 form cannot be rebuilt (a CAPTCHA challenge), and say so. Then carry on with the next vacancy.
@@ -315,6 +318,24 @@ Ask the user which SAVED vacancies to process after listing what's available —
 and, in the same message, which **approval mode** (§ Approval mode: every /
 first N / none) — then run Phase 1.
 
+**Vacancies parked by an earlier run come first.** Before that question, save the
+SAVED queue — `get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`,
+every page — to a file in the scratchpad, and run `node $PARKED --saved <file>`
+(one `--saved` per page). It reads every `data/runs/*/<Company>_<vacancyId>/pending.md`,
+keeps the newest run's per vacancy, and splits them into those OneTap.Work still holds
+as SAVED and those it does not. Then:
+
+- **Still SAVED.** Mark each in the list you show the user with what blocks it and
+  the run that parked it. Its questions are already in its `pending.md`, with their
+  options: put them into the start-of-run `AskUserQuestion` round, so the user
+  answers them once, now, not at the end of another run. One the user picks goes
+  through the phases like any other vacancy, with those answers as prepared values
+  (Phase 2 reads the form again: it may have changed since). One that waits on
+  something only the user can do in a browser — a sign-in, a picture CAPTCHA — is
+  listed with that step, and queued again only when the user says it is done.
+- **No longer SAVED.** OneTap.Work has settled it. Say how many, change nothing,
+  and never delete a run folder: it is the audit trail.
+
 **Where the repo's own Applier extension has an adapter for the vacancy's site
 (today justjoin.it) and its MCP tools are available, Phases 2–4 collapse into one
 or two tool calls with no browser tool at all** — see § Applier MCP fast path.
@@ -327,8 +348,8 @@ not support.
 
 ### Phase 1 — queue and resumes (parallel, no browser)
 
-1. `get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`,
-   filtered per what the user chose.
+1. The SAVED queue saved before the start-of-run question, filtered per what the
+   user chose.
 2. `get_vacancy({vacancyId})` for each → `descriptionText`, `link`, `expiresAt`.
    Anything already expired is closed out, not silently skipped:
    `update_application_status({vacancyId, status: "NOT_INTERESTED", notes:
@@ -531,7 +552,8 @@ counts and the run folder above the list. The link is the vacancy's OneTap.Work
 ones never reached (the queue was cut short, a limit was hit, the user stopped the
 run), each with why and what happens next. Write the same list to
 `data/runs/<run-id>/remaining.md`, so the user never has to ask which vacancies are
-still open.
+still open. Each parked vacancy keeps its own `pending.md`: that is what the next run's
+`$PARKED` finds, so copy it nowhere else.
 
 **Every question to the user goes through `AskUserQuestion`, never as prose** —
 parked vacancies, the salary floor, the start-of-run choices, approval pauses. If they
@@ -1111,7 +1133,8 @@ capture is missing or incomplete.
 List the figure quoted for each application and where its band came from, list
 every new `qa[]` entry and alias learned, and add any newly discovered ATS
 quirk to `$ATS_REGISTRY` — a quirk left in a run log gets rediscovered the
-expensive way.
+expensive way. Name any helper you wrote more than once this run as a proposed
+script (`CLAUDE.md` § Scripts do the repeatable work).
 
 ## MCP timeouts
 
@@ -1168,4 +1191,6 @@ first. `data/runs/<run-id>/` holds only an audit trail —
 screenshots, the answer sheet, the resume sent, a short summary — useful for
 seeing afterwards what an employer was told. Nothing in this skill's logic ever reads
 `data/runs/` to decide what's already been applied to; it always asks
-OneTap.Work.
+OneTap.Work. `$PARKED` reads `data/runs/` only to find answers an earlier run
+prepared; whether that vacancy is still open is the SAVED queue's answer, passed
+in with `--saved`.
