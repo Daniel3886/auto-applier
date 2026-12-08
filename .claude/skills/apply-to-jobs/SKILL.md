@@ -83,6 +83,9 @@ STORIES         = .claude/skills/apply-to-jobs/scripts/stories.mjs
 SALARY_QUOTE    = .claude/skills/apply-to-jobs/scripts/salary-quote.mjs
 CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mjs
 PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mjs
+RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mjs
+APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mjs
+REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mjs
 EXTRACT_FORM    = .claude/skills/apply-to-jobs/browser/extract-form.js
 BROWSER_GUIDE   = .claude/skills/apply-to-jobs/browser/README.md
 ATS_REGISTRY    = .claude/skills/apply-to-jobs/ats/
@@ -390,14 +393,19 @@ not support.
    | 3 | the company's other live postings — `search_vacancies({keywords: ["<company>"], limit: 20})` | only exact `companyName` matches, nearest seniority. Say it is from another posting. **Best effort, one shot**: issue every company's search in a single message so they run in parallel, and never retry one — this server has hung until the MCP timeout and returned nothing (see § MCP timeouts). If it does not come back, go straight to source 4 |
    | 4 | web: levels.fyi for the company, then Glassdoor / justjoin.it / No Fluff Jobs for the same role, level and city | prefer this company at this level over a market average; keep the URL |
 
-   Write the result — including "nothing" — to
-   `data/runs/<run-id>/<Company>_<vacancyId>/salary.json`, then:
+   Make the vacancy's run folder with `node $RUN_FOLDER --run <run-id> --company
+   "<companyName>" --vacancy <vacancyId>`: it prints the folder every later step
+   writes to, named the same way every time. Write the result — including
+   "nothing" — to `salary.json` in it, then:
 
    ```bash
    node $SALARY_QUOTE --min=<n> --max=<n> --period=month|hour|year \
         --basis=b2b-net|uop-gross --currency=<code> [--rate=<PLN per unit>] \
         [--tier=premium] --source="<source 1-4 above, with URL>" --json
    ```
+
+   Save that output as `quote.json` in the same folder: Phase 4's note reads its
+   salary line from there.
 
    No band found anywhere → omit `--min`/`--max` (the script has a rule for
    it). Staff / Lead / Principal or fully US-remote → `--tier=premium`. **Exit
@@ -423,12 +431,16 @@ not support.
    `cd` into that repo.
    - Note the resume's folder name in that repo: it identifies the resume later
      (every PDF has the same filename) and goes into the OneTap note in Phase 4.
-   - Copy the PDF to `data/runs/<run-id>/<Company>_<vacancyId>/<config.resumeFileName>`.
+   - Copy the PDF in with `node $RUN_FOLDER --run <run-id> --company "<companyName>"
+     --vacancy <vacancyId> --cv <pdf>`: it lands as `<config.resumeFileName>` in the
+     vacancy's folder.
      **This copy is not optional**: it is the run's audit trail, and under
      Claude in Chrome it is also where the upload tool reads from (§ Configuration,
      `$BROWSER_GUIDE`).
-     Every copy has the same filename, so check the path you copied from before
-     uploading.
+     Every copy has the same filename, so the script refuses a different PDF already
+     in the folder rather than overwrite it, and warns when the resume's path does not
+     name the vacancy. For the base resume that is expected; otherwise check which PDF
+     you passed before uploading anything.
 
 ### Phase 2 — read every form (serial browser, read-only)
 
@@ -552,7 +564,11 @@ counts and the run folder above the list. The link is the vacancy's OneTap.Work
 ones never reached (the queue was cut short, a limit was hit, the user stopped the
 run), each with why and what happens next. Write the same list to
 `data/runs/<run-id>/remaining.md`, so the user never has to ask which vacancies are
-still open. Each parked vacancy keeps its own `pending.md`: that is what the next run's
+still open: save the SAVED queue again after the run's last status write and run
+`node $REMAINING --run <run-id> --saved <file> --write`. It lists every vacancy with a
+folder in the run that is still SAVED, with its `pending.md`, and counts the rest.
+A vacancy that left the queue before it had a folder (a duplicate `skip` from Phase 1
+step 4) is not in it: add its offer yourself. Each parked vacancy keeps its own `pending.md`: that is what the next run's
 `$PARKED` finds, so copy it nowhere else.
 
 **Every question to the user goes through `AskUserQuestion`, never as prose** —
@@ -880,6 +896,12 @@ Per vacancy, following its ATS file:
    Details: runs/<run-id>/<Company>_<vacancyId>/ — answers.md (every question
    and answer), filled-form.gif, submitted.gif.
    ```
+
+   Build it with `node $APPLIED_NOTE --dir runs/<run-id>/<Company>_<vacancyId> --ats
+   "<ATS>" --signal "<success signal>" --resume "<resume folder name>" --quote
+   <the folder's quote.json>`, or `--salary "<line>"` instead of `--quote` when the form
+   asked no salary or the user approved a figure. Pass its output as `notes`
+   unchanged. It refuses without `answers.md` (write that first) and over the cap.
 
    Everything else — the per-field answers, the consents, the gaps against the
    posting — lives in `answers.md`, which has no length limit. The note used to

@@ -190,6 +190,14 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which 
     the newest run per vacancy), grouped by what blocks it; with `--saved <file>` (a saved
     SAVED-queue response) it splits them into still SAVED and settled. Read-only: OneTap.Work
     decides status, the script only finds the prepared work.
+  - `scripts/run-folder.mjs` — makes `data/runs/<run-id>/<Company>_<vacancyId>/`, named the
+    same way at every step, and copies the resume in as `resumeFileName`; a different PDF
+    already there is refused, never overwritten.
+  - `scripts/applied-note.mjs` — the APPLIED note from the run folder: date and ATS, the
+    success signal, the resume folder, `salary-quote.mjs`'s salary line, the evidence that
+    exists. Refuses without `answers.md`, over the 1000-character cap, or a below-floor quote.
+  - `scripts/remaining.mjs` — the end-of-run list for one run, from its folders and the SAVED
+    queue; `--write` saves it as `remaining.md`.
   - `scripts/check-server.mjs` — is the autofill plan server up (any HTTP answer = up; it only
     talks to the extension)? Down means no CV list and no "Save password?"; the apply run
     checks it before the first browser step.
@@ -253,7 +261,8 @@ answer on every run. The agent keeps the judgment: verdicts, answers, what to su
 is a lookup, like `skills.mjs`, never a decision-maker.
 
 - Save a large MCP response to a file and let a script read it, rather than reading it in the
-  conversation (`parked.mjs --saved`, `triage.py batch`, `check.py companies`).
+  conversation (`parked.mjs --saved`, `remaining.mjs --saved`, `triage.py batch`,
+  `check.py companies`).
 - During a run, a one-off helper goes in the session's scratch directory, never in `data/` or
   this repo.
 - A helper written a second time, or one every run would need, is named in the end-of-run
