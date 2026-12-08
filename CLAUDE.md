@@ -186,6 +186,10 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. Setup: `setup`, which 
     password, saved before the submit); the agent presses the portal's own buttons and
     never reads or types a password. `credentials.mjs status` answers "is there an
     account?" without a secret.
+  - `scripts/parked.mjs` — every vacancy an earlier run parked (`data/runs/*/*/pending.md`,
+    the newest run per vacancy), grouped by what blocks it; with `--saved <file>` (a saved
+    SAVED-queue response) it splits them into still SAVED and settled. Read-only: OneTap.Work
+    decides status, the script only finds the prepared work.
   - `scripts/check-server.mjs` — is the autofill plan server up (any HTTP answer = up; it only
     talks to the extension)? Down means no CV list and no "Save password?"; the apply run
     checks it before the first browser step.
@@ -240,6 +244,21 @@ story (an event — project, problem, conflict, "tell us about a time") lives in
 `stories.json`, whoever supplied it. An answer the user gives that tells an event is
 written there through `import-stories`, never into `qa[]` (`profile-qa.mjs add` refuses
 a long narrative).
+
+## Scripts do the repeatable work
+
+A step that runs the same way for every vacancy (fetch, parse, compare, list) belongs in a
+script, not in the agent's reasoning: a script costs no tokens per vacancy and gives the same
+answer on every run. The agent keeps the judgment: verdicts, answers, what to submit. A script
+is a lookup, like `skills.mjs`, never a decision-maker.
+
+- Save a large MCP response to a file and let a script read it, rather than reading it in the
+  conversation (`parked.mjs --saved`, `triage.py batch`, `check.py companies`).
+- During a run, a one-off helper goes in the session's scratch directory, never in `data/` or
+  this repo.
+- A helper written a second time, or one every run would need, is named in the end-of-run
+  report as a proposed script: what it reads, what it prints, which step it replaces. Adding
+  it here is its own change, with tests in the skill's `tests/`, stdlib only.
 
 ## Working on triage
 
