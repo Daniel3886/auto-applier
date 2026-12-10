@@ -99,6 +99,15 @@ below.
   OneTap.Work and records every result there, so there is nothing to do without it. Name
   the fix — add the OneTap.Work connector in Claude Code's settings. Never fall back to
   applying without recording the status.
+- **Run `scripts/preflight.mjs` first, and stop on the first red line.** One list covers the
+  data repo, `paths.resumeRepo` (a moved repo leaves it pointing at a folder that is gone),
+  the plan server **and the folder it was started from** (a server left over from an old
+  checkout answers 500 while the extension still reports "connected"), the built extension,
+  and the `applier-autofill` MCP registration. Every red line carries the command that fixes
+  it; do not start applying around one. Then call `autofill_status`: `extensionConnected`
+  must be `true` (Chrome open, extension loaded). Skipping this and discovering the same
+  failures one by one cost a whole run (2026-12-09). The three checks below are what it runs
+  for the resume and the server.
 - **A resume is configured.** Run `scripts/check-resume.mjs`; exit 1 means stop and
   point the user at `setup` (resume step).
 - **The autofill plan server is running.** Run `scripts/check-server.mjs`; exit 1 means start
