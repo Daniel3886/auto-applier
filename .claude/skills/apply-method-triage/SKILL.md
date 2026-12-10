@@ -137,7 +137,11 @@ never build it from the id; it is what every report row links to (step 5).
 This is where the run is won or lost on speed. Four rungs; stop as soon as one
 answers.
 
-**Rung 1 — `get_apply_target({vacancyId})`.** Free, no network of ours.
+**Rung 1 — the apply target.** Free, no network of ours. Every vacancy from
+`get_my_applications` / `search_vacancies` / `get_vacancy` carries
+`applyTarget { url, kind }`: read it from the record, no call. Call
+`get_apply_target({vacancyId})` only when a record has no `applyTarget` (an older
+MCP answer); it returns the same `{url, kind}`.
 - `kind: "direct"` → this *is* the application URL. Take its host and go
   straight to step 4. No page is opened. (A `direct` host an own adapter matches —
   Traffit, eRecruiter — is group 1.)
@@ -226,7 +230,7 @@ Layout:
   link to the vacancy's `link`** (`[Senior Frontend](https://onetap.work/job/…)`).
   Every row, every group — unresolved and expired ones included. A row the user
   cannot click through is a row they have to go and look up by hand. The link is
-  always `vacancy.link`, never the `get_apply_target` URL;
+  always `vacancy.link`, never the apply-target URL (`applyTarget.url` or `get_apply_target`);
 - flag ⚠️ on any group-3 row whose ATS needs a candidate account before it will
   accept an application (Workday, Avature, and SuccessFactors whenever the apply link
   carries `loginFlowRequired=true`);

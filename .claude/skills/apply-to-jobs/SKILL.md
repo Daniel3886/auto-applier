@@ -1055,7 +1055,7 @@ robot" | ticked by autofill_captcha (solved)` — or `challenge — left to the 
 
 A vacancy parked by an earlier run is not dead. Before leaving one parked again, work this list in order:
 
-1. **Find the real form.** `get_apply_target({vacancyId})` returns the source posting URL. An aggregator copy
+1. **Find the real form.** The vacancy's `applyTarget` (or `get_apply_target({vacancyId})` when the record has none) gives the source posting URL. An aggregator copy
    (Himalayas, HexJobs, Indeed "apply on company site") is not the form: follow it to the employer's own
    career site or ATS (Exclusive Networks → its Workday tenant found via the employer's `/kariera` page).
 2. **Gates that clear on their own.** A Cloudflare interstitial on Indeed / Himalayas goes away after ~10 s;

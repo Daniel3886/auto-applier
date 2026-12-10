@@ -223,6 +223,91 @@ class RouteTest(unittest.TestCase):
         self.assertEqual(len(result["onetap_bulk_update_applications"]["items"]), 1)
 
 
+class GatewayTest(unittest.TestCase):
+    JOBLEADS = {"id": "jl", "title": "Dev", "companyName": "Acme",
+                "applyTarget": {"url": "https://www.jobleads.com/pl/job/x", "kind": "source"}}
+    DIRECT = {"id": "dr", "title": "Dev", "companyName": "Acme",
+              "applyTarget": {"url": "https://acme.example/apply", "kind": "direct"}}
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def run_batch(self, vacancies):
+        src = os.path.join(self.tmp.name, "onetap.json")
+        out = os.path.join(self.tmp.name, "batch.json")
+        with open(src, "w") as f:
+            json.dump({"vacancies": vacancies}, f)
+        args = SimpleNamespace(onetap=src, linkedin=None, out=out)
+        with contextlib.redirect_stderr(io.StringIO()):
+            triage.cmd_batch(args)
+        with open(out) as f:
+            return json.load(f), out
+
+    def test_host_of(self):
+        for url, host in [
+            ("https://www.JobLeads.com/pl/job/x?y=1", "jobleads.com"),
+            ("https://jobleads.com:8443/a", "jobleads.com"),
+            ("jobleads.com/a", "jobleads.com"),
+            ("https://de.jobleads.com/a", "de.jobleads.com"),
+            ("", None), (None, None), ("http://[bad", None),
+        ]:
+            with self.subTest(url=url):
+                self.assertEqual(triage.host_of(url), host)
+
+    def test_shipped_gateways_file_is_valid_and_lists_jobleads(self):
+        self.assertIn("jobleads.com", [g["host"] for g in triage.load_gateways()])
+
+    def test_a_broken_gateways_file_stops_the_run(self):
+        path = os.path.join(self.tmp.name, "g.json")
+        for text in ("not json", '{"host": "x"}', '[{"host": "x", "action": "skip"}]'):
+            with self.subTest(text=text):
+                with open(path, "w") as f:
+                    f.write(text)
+                with self.assertRaises(SystemExit):
+                    triage.load_gateways(path)
+
+    def test_normalise_carries_the_apply_target_and_tolerates_its_absence(self):
+        [rec] = triage.normalise_onetap([self.JOBLEADS])
+        self.assertEqual((rec["apply_url"], rec["apply_kind"]),
+                         ("https://www.jobleads.com/pl/job/x", "source"))
+        [old] = triage.normalise_onetap([{"id": "old"}])
+        self.assertIsNone(old["apply_url"])
+
+    def test_a_subdomain_matches_its_parent_but_a_lookalike_does_not(self):
+        gws = triage.load_gateways()
+        sub = {"apply_url": "https://de.jobleads.com/x"}
+        fake = {"apply_url": "https://notjobleads.com/x"}
+        self.assertIsNotNone(triage.gateway_for(sub, gws))
+        self.assertIsNone(triage.gateway_for(fake, gws))
+
+    def test_batch_moves_gateways_aside_and_keeps_the_direct_copy(self):
+        batch, _ = self.run_batch([self.JOBLEADS, self.DIRECT, {"id": "old"}])
+        self.assertEqual([i["source_id"] for i in batch["items"]], ["dr", "old"])
+        self.assertEqual(batch["to_judge"], 2)
+        [g] = batch["gateway_skipped"]
+        self.assertEqual((g["ref"], g["gateway"], g["host"]),
+                         ("onetap:jl", "jobleads.com", "jobleads.com"))
+
+    def test_route_archives_gateway_skips_with_a_note(self):
+        _, batch_path = self.run_batch([self.JOBLEADS, self.DIRECT])
+        verdicts = os.path.join(self.tmp.name, "v.json")
+        with open(verdicts, "w") as f:
+            json.dump([{"ref": "onetap:dr", "verdict": "SAVED", "reason": "Fits."}], f)
+        args = SimpleNamespace(verdicts=verdicts, batch=batch_path, only=None,
+                               apply_linkedin=False, dry_run=False,
+                               dismiss_rejections=False, write_ledger=False)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            triage.cmd_route(args)
+        result = json.loads(out.getvalue())
+        items = {i["vacancyId"]: i for i in result["onetap_bulk_update_applications"]["items"]}
+        self.assertEqual(items["jl"]["status"], "ARCHIVED")
+        self.assertIn("gateway: jobleads.com, skipped by policy", items["jl"]["notes"])
+        self.assertEqual(items["dr"]["status"], "SAVED")
+        self.assertEqual(result["counts"]["gateway_archived"], 1)
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
