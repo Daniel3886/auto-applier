@@ -22,6 +22,6 @@ employers. Then follow the board's own Apply control to the real ATS.
 **The board, not OneTap, is the authority on expiry and on band units** — OneTap
 normalises hourly B2B rates to monthly, so quote in the units the board printed.
 
-**Shortcut:** the OneTap MCP `get_apply_target({vacancyId})` returns the source posting URL directly
+**Shortcut:** the vacancy's `applyTarget` (or the OneTap MCP `get_apply_target({vacancyId})` when the record has none) returns the source posting URL directly
 (`kind: "source"`, e.g. the LinkedIn or Indeed link), so the inline-script extraction above is a
 fallback only.

@@ -60,8 +60,10 @@ Rules that follow from the split:
   verdict and the final status is written (`bulk_update_applications`,
   `update_application_status`). It is the single source of truth for what has been
   applied to — this system keeps no separate application ledger. `vacancy.link` is the
-  only field used for browser navigation; `vacancy.applyLink` is an internal server
-  field, never used directly.
+  only field shown to the user. `vacancy.applyTarget { url, kind }` (the same value `get_apply_target`
+  returns) is where the application is really submitted: used for navigation and for
+  skipping gateway hosts (`job-triage/gateways.json`), never shown. `applyLink` is an
+  internal server field, never used directly.
 
 ## Browser
 

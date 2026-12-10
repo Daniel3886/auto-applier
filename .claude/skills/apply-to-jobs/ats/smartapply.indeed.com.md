@@ -70,7 +70,7 @@ the named company, plus a confirmation e-mail. Match on the URL.
 
 ## Update 2026-10-08
 
-- `get_apply_target({vacancyId})` (OneTap MCP) returns the exact Indeed `viewjob?jk=…` URL — no
+- The vacancy's `applyTarget` (or `get_apply_target({vacancyId})` in the OneTap MCP) returns the exact Indeed `viewjob?jk=…` URL — no
   need to search Indeed for a posting.
 - A posting that Indeed marks as expired (the Ukrainian UI says the posting's validity period on Indeed has ended) is dead: close it
   as `NOT_INTERESTED`. The Cloudflare gate on `pl.indeed.com` cleared by itself after ~10 s on the
