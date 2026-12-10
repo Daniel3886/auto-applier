@@ -81,6 +81,19 @@ test("check-server: reports a stopped server and says how to start it", () => {
   assert.match(r.stdout, /pnpm dev:server/);
 });
 
+test("preflight: flags a resumeRepo that no longer exists and a stopped server, with the fix", () => {
+  const original = readFileSync(join(data, "apply-config.json"), "utf8");
+  const cfg = JSON.parse(original);
+  cfg.paths = { resumeRepo: "/nonexistent/old-checkout/data" };
+  writeFileSync(join(data, "apply-config.json"), JSON.stringify(cfg));
+  const r = run("preflight.mjs", "--port=1", "--no-mcp");
+  writeFileSync(join(data, "apply-config.json"), original);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL paths\.resumeRepo does not exist/);
+  assert.match(r.stdout, /FAIL plan server is not running/);
+  assert.match(r.stdout, /pnpm dev:server/);
+});
+
 test("init-data-repo: --resume-file fills paths.baseResume and refuses a non-pdf", () => {
   const target = join(mkdtempSync(join(tmpdir(), "applier-init-")), "data");
   const bad = run("init-data-repo.mjs", `--dir=${target}`, "--no-git", "--no-link", `--resume-file=${join(data, "form.json")}`);

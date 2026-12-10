@@ -40,6 +40,7 @@ import subprocess
 import sys
 import unicodedata
 from datetime import datetime, timezone
+from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -53,6 +54,55 @@ SOURCES = ("linkedin", "onetap")
 
 
 # --------------------------------------------------------------------------
+# gateways: apply hosts that are skipped before anything is judged
+# --------------------------------------------------------------------------
+
+GATEWAYS = os.path.join(HERE, "gateways.json")
+
+
+def load_gateways(path=None):
+    """The list in gateways.json, validated. A broken file stops the run:
+    a silent empty list would let a paywalled host through unnoticed."""
+    path = path or GATEWAYS
+    try:
+        with open(path) as f:
+            rows = json.load(f)
+    except (OSError, json.JSONDecodeError) as e:
+        sys.exit(f"cannot read {path}: {e}")
+    if not isinstance(rows, list):
+        sys.exit(f"{path}: expected a list of {{host, action, reason}}")
+    for r in rows:
+        if not (isinstance(r, dict) and r.get("host") and r.get("action") == "skip"
+                and r.get("reason")):
+            sys.exit(f"{path}: every entry needs host, action 'skip' and reason: {r!r}")
+    return [{**r, "host": r["host"].lower().removeprefix("www.")} for r in rows]
+
+
+def host_of(url):
+    """Bare lowercase hostname of a URL: no scheme, port, path or leading www.
+    None when there is no usable host."""
+    if not isinstance(url, str) or not url.strip():
+        return None
+    try:
+        host = urlparse(url.strip() if "//" in url else "//" + url.strip()).hostname
+    except ValueError:
+        return None
+    return host.lower().removeprefix("www.") if host else None
+
+
+def gateway_for(record, gateways):
+    """The gateways.json entry matching the host a record applies on, else None.
+    A subdomain (de.example.com) matches its parent (example.com)."""
+    host = host_of(record.get("apply_url"))
+    if not host:
+        return None
+    for g in gateways:
+        if host == g["host"] or host.endswith("." + g["host"]):
+            return {**g, "matched_host": host}
+    return None
+
+
+# --------------------------------------------------------------------------
 # normalising
 # --------------------------------------------------------------------------
 
@@ -62,6 +112,7 @@ def normalise_onetap(payload):
     out = []
     for v in rows:
         sal = v.get("salary") or None
+        target = v.get("applyTarget") or {}
         out.append({
             "ref": f"onetap:{v['id']}",
             "source": "onetap",
@@ -79,8 +130,13 @@ def normalise_onetap(payload):
             "description": v.get("descriptionText"),
             # The onetap page, per the link policy — this is what the user is shown.
             "link": v.get("link"),
+            # Where the application is really submitted (MCP `applyTarget`). Used to
+            # skip gateways and to navigate — never shown to the user. Absent in
+            # older MCP responses, in which case nothing is filtered.
+            "apply_url": target.get("url"),
+            "apply_kind": target.get("kind"),
             "status": v.get("status"),
-            "board": ((v.get("source") or {}).get("sitemapJobPostingIndexingSourceData") or {}).get("name"),
+            "board":((v.get("source") or {}).get("sitemapJobPostingIndexingSourceData") or {}).get("name"),
         })
     return out
 
@@ -160,6 +216,23 @@ def cmd_batch(args):
     if not records:
         sys.exit("nothing to batch — pass --onetap and/or --linkedin")
 
+    # Gateways come out before judging and before the duplicate check, so the
+    # copy of a job with a real form is never outranked by a paywalled one. They
+    # are not dropped: each keeps its ref, host and reason, and `route` archives
+    # it with a note so the feed stops serving it.
+    gateways = load_gateways()
+    kept, gateway_skipped = [], []
+    for r in records:
+        g = gateway_for(r, gateways)
+        if g:
+            gateway_skipped.append({
+                "ref": r["ref"], "title": r.get("title"), "company": r.get("company"),
+                "host": g["matched_host"], "gateway": g["host"], "reason": g["reason"],
+            })
+        else:
+            kept.append(r)
+    records = kept
+
     by_source = {}
     for r in records:
         by_source[r["source"]] = by_source.get(r["source"], 0) + 1
@@ -169,8 +242,16 @@ def cmd_batch(args):
         "to_judge": len(records),
         "by_source": by_source,
         "unreadable": [r["ref"] for r in records if r.get("unreadable")],
+        "gateway_skipped": gateway_skipped,
         "items": records,
     }
+    if gateway_skipped:
+        counts = {}
+        for g in gateway_skipped:
+            counts[g["gateway"]] = counts.get(g["gateway"], 0) + 1
+        sys.stderr.write(f"{len(gateway_skipped)} skipped as gateways "
+                         f"({', '.join(f'{k}: {v}' for k, v in sorted(counts.items()))}) "
+                         f"— `route` archives them\n")
     out = json.dumps(batch, indent=2, ensure_ascii=False)
     if args.out:
         open(args.out, "w").write(out + "\n")
@@ -341,6 +422,23 @@ def cmd_route(args):
         else:
             sys.exit(f"unknown source in ref {ref!r}")
 
+    # Gateway skips carry no verdict from a judge: they were filtered out of the
+    # batch by policy. They are written as ARCHIVED, not NOT_INTERESTED — nobody
+    # judged the job, it is just unreachable. Only onetap has a place to write it.
+    gateway_archived = []
+    for g in (b.get("gateway_skipped") or []) if args.batch else []:
+        if args.only and not g["ref"].startswith(args.only + ":"):
+            continue
+        source, sid = g["ref"].split(":", 1)
+        if source != "onetap":
+            continue
+        onetap_items.append({
+            "vacancyId": sid,
+            "status": "ARCHIVED",
+            "notes": f"gateway: {g['gateway']}, skipped by policy ({g['reason']})"[:1000],
+        })
+        gateway_archived.append(g["ref"])
+
     if dropped:
         sys.stderr.write(f"NOTE: {len(dropped)} verdicts are not final and were NOT "
                          f"written: "
@@ -364,6 +462,7 @@ def cmd_route(args):
             "linkedin_dismissals": sum(1 for a in linkedin_actions if a["action"] == "dismiss"),
             "linkedin_ledger": len(ledger),
             "undecided": len(undecided),
+            "gateway_archived": len(gateway_archived),
         },
     }
     if args.only:

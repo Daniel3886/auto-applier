@@ -25,8 +25,10 @@ CACHE=data/cache/applications-check
 
 1. **The queue.** The `get_my_applications` answer the queue came from, cut down to
    the vacancies the user chose → `$D/queue.json`.
-2. **Where each Apply link leads.** `get_apply_target({vacancyId})` per queued
-   vacancy, every call in one message. Add each `url` to `$CACHE/targets.json`,
+2. **Where each Apply link leads.** The queue records already carry
+   `applyTarget { url, kind }` (the same destination `get_apply_target` resolves):
+   use its `url`. Call `get_apply_target({vacancyId})` only for a record without
+   `applyTarget` (an older MCP answer), every call in one message. Add each `url` to `$CACHE/targets.json`,
    `{"<vacancyId>": "<url>"}` (create it as `{}` the first time), and keep the old
    entries: that is how a later run sees that a new record leads to a posting
    applied to before. No `url` is fine; leave that vacancy out. The file is for

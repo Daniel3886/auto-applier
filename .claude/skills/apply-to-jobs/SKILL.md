@@ -99,6 +99,15 @@ below.
   OneTap.Work and records every result there, so there is nothing to do without it. Name
   the fix — add the OneTap.Work connector in Claude Code's settings. Never fall back to
   applying without recording the status.
+- **Run `scripts/preflight.mjs` first, and stop on the first red line.** One list covers the
+  data repo, `paths.resumeRepo` (a moved repo leaves it pointing at a folder that is gone),
+  the plan server **and the folder it was started from** (a server left over from an old
+  checkout answers 500 while the extension still reports "connected"), the built extension,
+  and the `applier-autofill` MCP registration. Every red line carries the command that fixes
+  it; do not start applying around one. Then call `autofill_status`: `extensionConnected`
+  must be `true` (Chrome open, extension loaded). Skipping this and discovering the same
+  failures one by one cost a whole run (2026-12-09). The three checks below are what it runs
+  for the resume and the server.
 - **A resume is configured.** Run `scripts/check-resume.mjs`; exit 1 means stop and
   point the user at `setup` (resume step).
 - **The autofill plan server is running.** Run `scripts/check-server.mjs`; exit 1 means start
@@ -1046,7 +1055,7 @@ robot" | ticked by autofill_captcha (solved)` — or `challenge — left to the 
 
 A vacancy parked by an earlier run is not dead. Before leaving one parked again, work this list in order:
 
-1. **Find the real form.** `get_apply_target({vacancyId})` returns the source posting URL. An aggregator copy
+1. **Find the real form.** The vacancy's `applyTarget` (or `get_apply_target({vacancyId})` when the record has none) gives the source posting URL. An aggregator copy
    (Himalayas, HexJobs, Indeed "apply on company site") is not the form: follow it to the employer's own
    career site or ATS (Exclusive Networks → its Workday tenant found via the employer's `/kariera` page).
 2. **Gates that clear on their own.** A Cloudflare interstitial on Indeed / Himalayas goes away after ~10 s;

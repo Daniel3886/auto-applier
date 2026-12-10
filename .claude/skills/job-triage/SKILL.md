@@ -371,9 +371,19 @@ trust `posted_at` over position.
 python3 $S/triage.py batch --onetap /tmp/onetap.json --linkedin /tmp/linkedin.json -o /tmp/batch.json
 ```
 
-This normalises both shapes into one record type. That is all it does:
-everything that came back is judged, including postings that look like each
-other.
+This normalises both shapes into one record type. Everything that came back is
+judged, including postings that look like each other, with one exception:
+**gateways**. A onetap vacancy whose apply destination (`applyTarget.url`, from
+the MCP) is on a host listed in `gateways.json` (today `jobleads.com`, whose
+Apply is behind a paid Premium paywall) is moved out of `items` into
+`gateway_skipped` before judging and before the duplicate check, so the copy of
+the same job that has a real form is the one that survives. Nothing is lost
+silently: each skip keeps its ref, host and reason, `batch` prints the count,
+and `route` writes them as `ARCHIVED` with the note `gateway: <host>, skipped by
+policy (<reason>)`. **Report the count and hosts to the candidate** in the run
+report. A vacancy with no `applyTarget` (an older MCP answer) is never
+filtered. To add a gateway, add an entry to `gateways.json`; the URL is used
+for the filter only and is never shown to the user.
 
 **Duplicates are not resolved here** — step 3 does that, on the evidence of the
 full descriptions this step has just assembled.
@@ -572,6 +582,9 @@ That prints the exact arguments for each call:
   duplicate's note names the record, its status, its date and what it matched
   on, and an audit months later has nothing else to tell a duplicate from a
   rejection by.
+  The same list also carries the batch's `gateway_skipped` entries as
+  `ARCHIVED` (`counts.gateway_archived` says how many); `cluster` passes that
+  key through, so route the clustered batch.
 - `linkedin_create_custom_vacancy` → one `create_custom_vacancy` per entry.
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
