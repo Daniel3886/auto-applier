@@ -369,5 +369,43 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(set(triage.SOURCES), {"linkedin", "onetap"})
 
 
+class BatchLinkedInDefaultTest(unittest.TestCase):
+    """`batch --linkedin` with no path reads the snapshot of the last collect."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = unittest.mock.patch.dict(os.environ, {triage.data_dir.ENV_VAR: self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def batch(self, *argv):
+        out = os.path.join(self.tmp.name, "batch.json")
+        code = 0
+        with unittest.mock.patch.object(triage.sys, "argv",
+                                        ["triage.py", "batch", *argv, "-o", out]), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                triage.main()
+            except SystemExit as e:
+                code = e.code
+        return code, out
+
+    def test_reads_the_collect_snapshot(self):
+        d = os.path.join(self.tmp.name, "cache", "linkedin-collect")
+        os.makedirs(d)
+        with open(os.path.join(d, "linkedin.json"), "w") as f:
+            json.dump({"jobs": [{"job_id": "7", "ok": True, "title": "Dev",
+                                 "company": "Acme", "description": "x"}]}, f)
+        code, out = self.batch("--linkedin")
+        self.assertEqual(code, 0)
+        with open(out) as f:
+            self.assertEqual([i["ref"] for i in json.load(f)["items"]], ["linkedin:7"])
+
+    def test_no_snapshot_points_at_collect_status(self):
+        code, _ = self.batch("--linkedin")
+        self.assertIn("collect-status", code)
+
+
 if __name__ == "__main__":
     unittest.main()

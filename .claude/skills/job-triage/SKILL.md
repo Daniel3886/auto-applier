@@ -58,8 +58,9 @@ python3 $S/triage.py sources          # what exists, its state, its filters
 **LinkedIn only:**
 
 ```bash
-python3 $S/triage.py collect --source linkedin --workers 2 -o /tmp/linkedin.json
-python3 $S/triage.py batch --linkedin /tmp/linkedin.json -o /tmp/batch.json
+python3 $S/triage.py collect-status          # step 1: is a run there already?
+python3 $S/triage.py collect --source linkedin --workers 2   # returns at once
+python3 $S/triage.py batch --linkedin -o /tmp/batch.json      # once it is done
 python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 # ... judge, then check the keepers against the pipeline ...
 python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
@@ -222,8 +223,10 @@ under a new title, so only `match`, which compares descriptions, catches it.
 
 ### 0. Ask the window and how hard to parallelise
 
-Before collecting, ask the candidate — one `AskUserQuestion` call, only the
-questions that apply to this run's sources:
+Before collecting, run `triage.py collect-status` (step 1, LinkedIn): a run
+that is going, finished but not judged, or interrupted comes first, and asks
+none of these questions. Otherwise ask the candidate — one `AskUserQuestion`
+call, only the questions that apply to this run's sources:
 
 0. **LinkedIn window.** Read it first: `python3 $S/sources/linkedin.py ledger`
    gives `last_judged_at` (the last run) and `default_window`. Offer
@@ -301,9 +304,61 @@ never the `total`.
 **LinkedIn.** No login, no cookies — `sources/linkedin.py` uses LinkedIn's
 public `jobs-guest` endpoints. (Only the *writes* in step 5 need a session.)
 
+A collect runs an hour or more, so it lives on its own: it is a separate
+process, not a task of this session, and its whole state sits in
+`data/cache/linkedin-collect/` (git-ignored): the snapshot `linkedin.json`,
+the checkpoint `state.json` + `jobs.jsonl`, `collect.log` and `status.json`.
+Closing Claude or the terminal does not end it. **Always start with the
+status**, before step 0's questions and before starting anything:
+
 ```bash
-python3 $S/triage.py collect --source linkedin --workers 2 -o /tmp/linkedin.json
+python3 $S/triage.py collect-status          # --json for the same, as data
 ```
+
+It says the state, how far the run got (query N of M, postings new and
+fetched, how many are not judged yet), the time elapsed with a rough estimate
+of what is left, the window and any gap, and ends with the commands to run
+next. Go by the state:
+
+- **`running`** — tell the candidate how far it is and roughly how long is
+  left. Do not start another (`collect` would only print this status again).
+  The snapshot is valid at any moment: `batch --linkedin` it and judge what is
+  in while the rest comes in. Put a watcher on it (below) if this session has
+  none yet.
+- **`done`** with postings not yet judged — judge them first, however old the
+  run is: `batch --linkedin`, then the usual steps. `collect` refuses to start
+  over them (`--fresh` would throw them away — only on the candidate's say-so).
+- **`done`** with nothing left to judge, or **`none`** — ask step 0's
+  questions and start a new run. The new run clears the folder itself and
+  keeps the last log once, as `collect.log.1`.
+- **`stopped`** (by hand), **`no_network`**, **`crashed`** or **`vanished`**
+  (the process is gone with no recorded end: a reboot, a `kill -9`) — carry it
+  on: `collect --source linkedin` **with no flags** resumes it with the flags
+  it was started with. For `crashed` the status shows the end of the log: read
+  it before resuming. `--fresh` throws the run away and starts over.
+
+Starting a run:
+
+```bash
+python3 $S/triage.py collect --source linkedin --workers 2
+```
+
+It returns at once with `{"started": "new" | "resume", "pid": …}`; the run
+goes on in the background, kept awake by `caffeinate -i` (macOS) or
+`systemd-inhibit` (Linux) where there is one — the status says when there is
+none. Then, in this session, **always set a watcher**: one background task
+that waits for that pid to end and wakes you, for example
+
+```bash
+while kill -0 <pid> 2>/dev/null; do sleep 60; done; python3 $S/triage.py collect-status
+```
+
+and go on with other work (onetap, judging the snapshot). When it fires, read
+the status and carry on from the state it names. The candidate gets one
+desktop notification when the run ends or stops (`osascript` /
+`notify-send`); that is for the person only — you learn of the end through
+the watcher, or in a new session through `collect-status`. Nothing restarts a
+run by itself after a reboot or a stop: the next `collect` or the agent does.
 
 Add `--max-age-days N` when the candidate picked N days in step 0; with no
 flag the window runs since the last run. Either way the window is applied at
@@ -323,10 +378,10 @@ LinkedIn itself:
   resumed run collects the same window, however much was judged in between.
 - **A gap warning.** When the window starts after the last run — an explicit
   one shorter than the time since, or the default capped at the configured
-  window — stderr
-  prints `WARNING: the window leaves a gap…` with the dates, and the summary
-  carries `window_gap: {from, to}`. The run goes on — the choice was the
-  candidate's — but the gap goes in the report (step 10).
+  window — the log
+  prints `WARNING: the window leaves a gap…` with the dates, the status shows
+  it, and the snapshot carries `window_gap: {from, to}`. The run goes on — the
+  choice was the candidate's — but the gap goes in the report (step 10).
 
 `--dry-run` on `sources/linkedin.py search` shows the `f_TPR` each query will
 send before anything is spent.
@@ -340,31 +395,35 @@ the search itself stays one request at a time.
 was 4283 postings, ~3800 new, on 2026-09-11 — an hour or more; a 30-day one
 on 2026-12-12 ran over two hours — so this is built in, not an afterthought:
 
-- `/tmp/linkedin.json` is rewritten after every query and every 25
-  descriptions. At any moment it is a valid snapshot of complete, judgeable
+- The snapshot `linkedin.json` is rewritten after every query and every 25
+  descriptions. At any moment it is a valid file of complete, judgeable
   records: `"complete"`, `queries_done`/`queries_total`, `queries_pending` and
-  `not_yet_fetched` say how far it got. `batch` it and start judging while the
-  rest is still coming in.
-- `/tmp/linkedin.json.run/` is the checkpoint: `state.json` after every search
-  page, `jobs.jsonl` a line per description.
-- **Ctrl-C / SIGTERM** (`kill -INT <pid>`, or stopping the background task)
-  finishes the requests in flight, writes the snapshot with
-  `"complete": false` and exits **130** — not a failure. A second Ctrl-C
-  aborts at once; even a `kill -9` loses only the request in flight.
-- **The same command again resumes**: finished queries are not searched again,
-  fetched postings are not fetched again. It refuses a checkpoint started with
-  different flags; `--fresh` discards one. `--since-days` is the exception —
-  see "Cutting down a run under way" below.
+  `not_yet_fetched` say how far it got. `batch --linkedin` takes it with no
+  path.
+- The checkpoint is `state.json` after every search page and `jobs.jsonl` a
+  line per description.
+- **`kill -INT <pid>`** (the status prints it) finishes the requests in
+  flight, writes the snapshot with `"complete": false` and records `stopped`.
+  A second one aborts at once; even a `kill -9` loses only the request in
+  flight.
+- **The network.** A failure below HTTP (DNS, refused, reset, timeout) does
+  not end the run: the request is retried with growing pauses, ten minutes in
+  all, and the run carries on from the same request. Past that it stops as if
+  by hand and records `no_network`. HTTP answers are not network failures:
+  429 and 5xx are retried four times as before.
+- **`collect` again resumes**, with the flags the run started with: finished
+  queries are not searched again, fetched postings are not fetched again.
+  Other flags are refused, with the way out (no flags, or `--fresh`).
+  `--since-days` is the exception — see "Cutting down a run under way" below.
 - Postings judged into the ledger off an earlier snapshot are left out of the
   output on resume (`judged_since_snapshot` counts them), so nothing is judged
   twice.
 
-Progress streams live on stderr, the JSON summary goes to stdout — a line per
-page, a summary per query (`[7/21] … done: 68 postings, 12 new | so far 340
-seen, 120 new, 118 fetched | 9m14s | snapshot -> …`), and per description a
-percentage, the unreadable count and an ETA. Run it in the background with
-stderr sent to a log (`2> collect.log`) and `tail` that to report progress.
-The search has no ETA: a query's page count is unknown until it runs dry.
+Progress goes to `collect.log` — a line per page, a summary per query
+(`[7/21] … done: 68 postings, 12 new | so far 340 seen, 120 new, 118 fetched |
+9m14s | snapshot -> …`), and per description a percentage, the unreadable
+count and an ETA. `collect-status` sums it up; read the log only for detail.
+`--foreground` runs the collect in the current process instead, for debugging.
 
 **Rare: a window to the hour.** For an ask like "published since Saturday
 14:00", `--since-days X` sends LinkedIn an exact `f_TPR` of X days (fractional
@@ -372,12 +431,13 @@ ok) and applies no date cutoff. With `--max-age-days` as well, `f_TPR` comes
 from `--since-days` and the cutoff from `--max-age-days`.
 
 ```bash
-python3 $S/triage.py collect --source linkedin --since-days 2.5 --workers 2 -o /tmp/linkedin.json
+python3 $S/triage.py collect --source linkedin --since-days 2.5 --workers 2
 ```
 
 **Cutting down a run under way.** A run that is taking too long can be
-narrowed without losing anything: stop it (Ctrl-C / `kill -INT <pid>`), then
-run the same command with a narrower `--since-days` added. The checkpoint is
+narrowed without losing anything: stop it (`kill -INT <pid>`), wait for
+`collect-status` to say `stopped`, then run `collect` with only a narrower
+`--since-days`. The checkpoint is
 accepted — `--since-days` is not part of its fingerprint — queries already
 searched and descriptions already fetched are kept, the query that was cut off
 carries on from its page in the new window, and the rest run with it. The cutoff stays the one
@@ -408,7 +468,7 @@ trust `posted_at` over position.
 ### 2. Batch
 
 ```bash
-python3 $S/triage.py batch --onetap /tmp/onetap.json --linkedin /tmp/linkedin.json -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /tmp/onetap.json --linkedin -o /tmp/batch.json
 ```
 
 This normalises both shapes into one record type. Everything that came back is
@@ -832,8 +892,10 @@ Undocumented HTML endpoints, changed without notice.
   changed (`show-more-less-html__markup`) or the guest view went behind an auth
   wall. Re-derive the selector from live HTML before touching anything else.
 - **Sustained HTTP 429** — the script backs off and retries four times. Beyond
-  that, stop the collect (Ctrl-C) and come back later: the same command resumes
-  from the checkpoint. Leave the ledger unwritten so nothing is lost.
+  that the run ends `crashed`; come back later and run `collect` again: it
+  resumes from the checkpoint. Leave the ledger unwritten so nothing is lost.
+- **`no_network`** — the network was gone for ten minutes. Once it is back,
+  `collect` with no flags carries the run on. Leave the ledger unwritten so nothing is lost.
 - **`--apply-linkedin` exits on 401/403/999** — the session died. `li_at`
   expires and `JSESSIONID` rotates on every logout, so re-copy both cookies.
   Judgements are unaffected: re-run `route` once the session is back.

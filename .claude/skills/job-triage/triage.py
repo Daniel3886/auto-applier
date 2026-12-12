@@ -9,9 +9,12 @@ verdict. This script absorbs both differences so a triage run is always:
 
 Sources
   onetap    a search_vacancies response, saved to a file by the agent
-  linkedin  the output of sources/linkedin.py fetch
+  linkedin  the snapshot of sources/linkedin.py collect (or fetch)
 
 Subcommands
+  collect run a source's own fetcher (LinkedIn), detached by default
+  collect-status
+          where the LinkedIn collect stands and what to run next
   batch   normalise every source into one list of records to judge
   route   split a verdicts file into the calls each source needs
   chunk   split a batch into files for parallel judges
@@ -48,6 +51,16 @@ import data_dir
 
 LINKEDIN = os.path.join(HERE, "sources", "linkedin.py")
 LINKEDIN_ACTIONS = os.path.join(HERE, "sources", "linkedin_actions.py")
+
+# `batch --linkedin` with no path: the snapshot of the last collect.
+DEFAULT_SNAPSHOT = "<last collect>"
+
+
+def linkedin_snapshot():
+    sys.path.insert(0, os.path.join(HERE, "sources"))
+    import linkedin
+    return linkedin.collect_paths()["out"]
+
 
 # Every source a ref can name. `route` dispatches on the prefix of each ref.
 SOURCES = ("linkedin", "onetap")
@@ -207,6 +220,11 @@ def cmd_batch(args):
     than a guess, and at that point one extra read is all a duplicate has cost.
     """
     records = []
+    if args.linkedin == DEFAULT_SNAPSHOT:
+        args.linkedin = linkedin_snapshot()
+        if not os.path.exists(args.linkedin):
+            sys.exit(f"no LinkedIn snapshot at {args.linkedin} — "
+                     f"see `collect-status`")
     if args.onetap:
         with open(args.onetap) as f:
             records += normalise_onetap(json.load(f))
@@ -265,9 +283,9 @@ def cmd_batch(args):
 def cmd_collect(args):
     """Run a source's own fetch end to end, so a single-source run is one call.
 
-    For LinkedIn that is `linkedin.py collect`: interruptible, checkpointed and
-    resumable — see its docstring. Running this again with the same flags
-    carries on where a stopped run left off.
+    For LinkedIn that is `linkedin.py collect`: detached from the session by
+    default, interruptible, checkpointed and resumable — see its docstrings.
+    Running this again with no flags carries on where a stopped run left off.
 
     Only sources with a local fetcher can be collected this way. onetap comes
     through MCP tools the agent calls itself, so it has nothing to run here —
@@ -276,8 +294,15 @@ def cmd_collect(args):
     if args.source != "linkedin":
         sys.exit(f"'{args.source}' has no local fetcher — see `batch --help`")
 
-    cmd = [sys.executable, LINKEDIN, "collect", "-o", args.out,
-           "--workers", str(args.workers)]
+    cmd = [sys.executable, LINKEDIN, "collect"]
+    if args.out:
+        cmd += ["-o", args.out]
+    if args.state:
+        cmd += ["--state", args.state]
+    if args.workers is not None:
+        cmd += ["--workers", str(args.workers)]
+    if args.foreground:
+        cmd += ["--foreground"]
     # No age flag at all: linkedin.py picks the default window itself (since
     # the last run, capped at filters.json's window).
     if args.max_age_days is not None:
@@ -297,6 +322,19 @@ def cmd_collect(args):
 
     # exec, not a subprocess: the run is linkedin.py's own, so Ctrl-C and
     # SIGTERM reach it directly and it can checkpoint before it exits.
+    sys.stdout.flush()
+    os.execv(sys.executable, cmd)
+
+
+def cmd_collect_status(args):
+    """Where the LinkedIn collect stands — `linkedin.py collect-status`."""
+    cmd = [sys.executable, LINKEDIN, "collect-status"]
+    if args.out:
+        cmd += ["-o", args.out]
+    if args.state:
+        cmd += ["--state", args.state]
+    if args.json:
+        cmd += ["--json"]
     sys.stdout.flush()
     os.execv(sys.executable, cmd)
 
@@ -729,13 +767,21 @@ def main():
 
     b = sub.add_parser("batch", help="normalise every source into one batch to judge")
     b.add_argument("--onetap", help="a saved search_vacancies response")
-    b.add_argument("--linkedin", help="a sources/linkedin.py fetch response")
+    b.add_argument("--linkedin", nargs="?", const=DEFAULT_SNAPSHOT,
+                   help="a sources/linkedin.py collect or fetch output; with no "
+                        "path, the snapshot of the last collect")
     b.add_argument("-o", "--out", help="write the batch here instead of stdout")
     b.set_defaults(func=cmd_batch)
 
     c = sub.add_parser("collect", help="run one source's fetch end to end")
     c.add_argument("--source", required=True, choices=["linkedin"])
-    c.add_argument("-o", "--out", required=True, help="where to write the fetched jobs")
+    c.add_argument("-o", "--out", default=None,
+                   help="where to write the fetched jobs (default: the collect "
+                        "folder in data/cache/, which collect-status and "
+                        "`batch --linkedin` read)")
+    c.add_argument("--state", default=None, help="the run's folder — see linkedin.py collect")
+    c.add_argument("--foreground", action="store_true",
+                   help="run in this process instead of detached — for debugging")
     c.add_argument("--max-age-days", type=int, default=None,
                    help="search the last N days (narrowed at LinkedIn itself). "
                         "Default: since the last run, capped at filters.json's window "
@@ -749,10 +795,17 @@ def main():
     c.add_argument("--location", action="append", help="run only this location group (repeatable)")
     c.add_argument("--keyword", action="append", help="run only this keyword (repeatable)")
     c.add_argument("--fresh", action="store_true",
-                   help="discard an unfinished run instead of resuming it")
-    c.add_argument("--workers", type=int, default=1,
+                   help="throw away the run there is — interrupted, or finished and "
+                        "not yet judged — and start a new one")
+    c.add_argument("--workers", type=int, default=None,
                    help="parallel description fetches (SKILL.md step 0; capped at 4)")
     c.set_defaults(func=cmd_collect)
+
+    cs = sub.add_parser("collect-status", help="where the LinkedIn collect stands")
+    cs.add_argument("-o", "--out", default=None)
+    cs.add_argument("--state", default=None)
+    cs.add_argument("--json", action="store_true", help="the same, as JSON")
+    cs.set_defaults(func=cmd_collect_status)
 
     sub.add_parser("sources", help="list sources, their state and their filters"
                    ).set_defaults(func=cmd_sources)
