@@ -95,7 +95,7 @@ and every case you have already settled. Start from the template and keep it hon
 ## Where things are found
 
 Your data is always `data/` at the root of this repo. Without it, scripts stop and say
-how to create it. See `CLAUDE.md` for the full map.
+how to create it. `data/README.md` maps every file in it; the repo map is in the root `README.md`.
 
 ## Limits worth knowing
 

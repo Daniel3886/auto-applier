@@ -1,6 +1,6 @@
 ---
 name: job-triage
-description: Triage vacancies from every source — the onetap.work feed and LinkedIn — against the candidate's calibrated criteria. Collects new postings, reads each full description, and records SAVED or NOT_INTERESTED with a reason. Use whenever the user asks to check, filter, review or sort through job postings, to pull jobs from LinkedIn, or to re-check earlier decisions.
+description: Triage vacancies from every source — the onetap.work feed and LinkedIn — against the candidate's calibrated criteria. Collects new postings, reads each full description, and records SAVED or NOT_INTERESTED with a reason. Use whenever the user asks to check, filter, review or sort through job postings, to pull jobs from LinkedIn, or to re-check earlier decisions — including a one-off question about whether a single posting fits, and whenever the candidate corrects a verdict.
 ---
 
 # Job triage
@@ -700,7 +700,8 @@ Application → Cookies on `linkedin.com` while logged in:
 
 Both cookies are needed — `JSESSIONID` *is* the csrf token, so a session with
 only `li_at` gets a 403. `$LINKEDIN_COOKIE` holding a whole `Cookie:` header
-works too and wins over the file.
+works too and wins over the file. The file is a credential: never print it,
+never commit it.
 
 Single jobs, outside a triage run:
 
@@ -723,7 +724,9 @@ dismiss stays visible instead of looking done.
 
 #### Then the ledger
 
-Once the writes have gone through, commit the LinkedIn verdicts to the ledger:
+Once the writes have gone through, commit the LinkedIn verdicts to the ledger.
+The ledger is written only by `route --write-ledger` or `linkedin.py record`,
+never by hand:
 
 ```bash
 python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
@@ -771,7 +774,8 @@ EOF
 
 It picks `data/triage/<YYYY-MM-DD>-vacancies.md` (`-2`, `-3` for another run
 that day), writes through the real path when `data/` is a symlink, and prints
-`report written to <path>`. Do not write the file with `Write` or `cat >`
+`report written to <path>`. This Markdown file is the run's only output on
+disk — nothing goes into `data/runs/`, which belongs to apply runs. Do not write the file with `Write` or `cat >`
 yourself: a symlinked `data/` can refuse that. If the command fails, say so;
 never report a file that was not written. The report covers:
 
