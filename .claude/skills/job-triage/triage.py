@@ -9,9 +9,12 @@ verdict. This script absorbs both differences so a triage run is always:
 
 Sources
   onetap    a search_vacancies response, saved to a file by the agent
-  linkedin  the output of sources/linkedin.py fetch
+  linkedin  the snapshot of sources/linkedin.py collect (or fetch)
 
 Subcommands
+  collect run a source's own fetcher (LinkedIn), detached by default
+  collect-status
+          where the LinkedIn collect stands and what to run next
   batch   normalise every source into one list of records to judge
   route   split a verdicts file into the calls each source needs
   chunk   split a batch into files for parallel judges
@@ -48,6 +51,16 @@ import data_dir
 
 LINKEDIN = os.path.join(HERE, "sources", "linkedin.py")
 LINKEDIN_ACTIONS = os.path.join(HERE, "sources", "linkedin_actions.py")
+
+# `batch --linkedin` with no path: the snapshot of the last collect.
+DEFAULT_SNAPSHOT = "<last collect>"
+
+
+def linkedin_snapshot():
+    sys.path.insert(0, os.path.join(HERE, "sources"))
+    import linkedin
+    return linkedin.collect_paths()["out"]
+
 
 # Every source a ref can name. `route` dispatches on the prefix of each ref.
 SOURCES = ("linkedin", "onetap")
@@ -232,6 +245,11 @@ def cmd_batch(args):
     than a guess, and at that point one extra read is all a duplicate has cost.
     """
     records = []
+    if args.linkedin == DEFAULT_SNAPSHOT:
+        args.linkedin = linkedin_snapshot()
+        if not os.path.exists(args.linkedin):
+            sys.exit(f"no LinkedIn snapshot at {args.linkedin} — "
+                     f"see `collect-status`")
     if args.onetap:
         records += onetap_pages(args.onetap)
     if args.linkedin:
@@ -289,9 +307,9 @@ def cmd_batch(args):
 def cmd_collect(args):
     """Run a source's own fetch end to end, so a single-source run is one call.
 
-    For LinkedIn that is `linkedin.py collect`: interruptible, checkpointed and
-    resumable — see its docstring. Running this again with the same flags
-    carries on where a stopped run left off.
+    For LinkedIn that is `linkedin.py collect`: detached from the session by
+    default, interruptible, checkpointed and resumable — see its docstrings.
+    Running this again with no flags carries on where a stopped run left off.
 
     Only sources with a local fetcher can be collected this way. onetap comes
     through MCP tools the agent calls itself, so it has nothing to run here —
@@ -300,11 +318,20 @@ def cmd_collect(args):
     if args.source != "linkedin":
         sys.exit(f"'{args.source}' has no local fetcher — see `batch --help`")
 
-    cmd = [sys.executable, LINKEDIN, "collect", "-o", args.out,
-           "--workers", str(args.workers)]
-    if args.max_age_days:
+    cmd = [sys.executable, LINKEDIN, "collect"]
+    if args.out:
+        cmd += ["-o", args.out]
+    if args.state:
+        cmd += ["--state", args.state]
+    if args.workers is not None:
+        cmd += ["--workers", str(args.workers)]
+    if args.foreground:
+        cmd += ["--foreground"]
+    # No age flag at all: linkedin.py picks the default window itself (since
+    # the last run, capped at filters.json's window).
+    if args.max_age_days is not None:
         cmd += ["--max-age-days", str(args.max_age_days)]
-    if args.since_days:
+    if args.since_days is not None:
         cmd += ["--since-days", str(args.since_days)]
     if args.max_pages:
         cmd += ["--max-pages", str(args.max_pages)]
@@ -319,6 +346,19 @@ def cmd_collect(args):
 
     # exec, not a subprocess: the run is linkedin.py's own, so Ctrl-C and
     # SIGTERM reach it directly and it can checkpoint before it exits.
+    sys.stdout.flush()
+    os.execv(sys.executable, cmd)
+
+
+def cmd_collect_status(args):
+    """Where the LinkedIn collect stands — `linkedin.py collect-status`."""
+    cmd = [sys.executable, LINKEDIN, "collect-status"]
+    if args.out:
+        cmd += ["-o", args.out]
+    if args.state:
+        cmd += ["--state", args.state]
+    if args.json:
+        cmd += ["--json"]
     sys.stdout.flush()
     os.execv(sys.executable, cmd)
 
@@ -375,7 +415,7 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
-    dropped, bad_notes = [], []
+    dropped, bad_notes, onetap_unreadable = [], [], []
     skipped = 0
 
     for v in verdicts:
@@ -405,6 +445,13 @@ def cmd_route(args):
         source, sid = ref.split(":", 1)
 
         if source == "onetap":
+            # onetap has no UNREADABLE status: bulk_update_applications rejects
+            # the whole call over one such item. An onetap posting is usually
+            # only truncated, not gone, so it is written nowhere and comes back
+            # next run, like UNDECIDED; the report lists it.
+            if verdict == "UNREADABLE":
+                onetap_unreadable.append({"ref": ref, "reason": reason})
+                continue
             onetap_items.append({
                 "vacancyId": sid,
                 "status": verdict,
@@ -480,6 +527,11 @@ def cmd_route(args):
                          f"written: "
                          + ", ".join(f"{d['ref']} ({d['verdict']!r})" for d in dropped)
                          + "\n")
+    if onetap_unreadable:
+        sys.stderr.write(f"NOTE: {len(onetap_unreadable)} onetap postings are UNREADABLE "
+                         f"and were NOT written (onetap has no such status; they "
+                         f"resurface next run): "
+                         + ", ".join(u["ref"] for u in onetap_unreadable) + "\n")
     if bad_notes:
         sys.exit("refusing to route: a written verdict needs a real note, not an empty "
                  "or placeholder one:\n"
@@ -490,6 +542,7 @@ def cmd_route(args):
         "linkedin_create_custom_vacancy": linkedin_creates,
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
+        "onetap_unreadable": onetap_unreadable,
         "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
@@ -498,6 +551,7 @@ def cmd_route(args):
             "linkedin_dismissals": sum(1 for a in linkedin_actions if a["action"] == "dismiss"),
             "linkedin_ledger": len(ledger),
             "undecided": len(undecided),
+            "onetap_unreadable": len(onetap_unreadable),
             "gateway_archived": len(gateway_archived),
         },
     }
@@ -758,27 +812,45 @@ def main():
     b.add_argument("--onetap", nargs="+",
                    help="every saved search_vacancies page, in any order; refused while the "
                         "last page is missing (every page still has a nextCursor)")
-    b.add_argument("--linkedin", help="a sources/linkedin.py fetch response")
+    b.add_argument("--linkedin", nargs="?", const=DEFAULT_SNAPSHOT,
+                   help="a sources/linkedin.py collect or fetch output; with no "
+                        "path, the snapshot of the last collect")
     b.add_argument("-o", "--out", help="write the batch here instead of stdout")
     b.set_defaults(func=cmd_batch)
 
     c = sub.add_parser("collect", help="run one source's fetch end to end")
     c.add_argument("--source", required=True, choices=["linkedin"])
-    c.add_argument("-o", "--out", required=True, help="where to write the fetched jobs")
-    c.add_argument("--max-age-days", type=int, default=None)
+    c.add_argument("-o", "--out", default=None,
+                   help="where to write the fetched jobs (default: the collect "
+                        "folder in data/cache/, which collect-status and "
+                        "`batch --linkedin` read)")
+    c.add_argument("--state", default=None, help="the run's folder — see linkedin.py collect")
+    c.add_argument("--foreground", action="store_true",
+                   help="run in this process instead of detached — for debugging")
+    c.add_argument("--max-age-days", type=int, default=None,
+                   help="search the last N days (narrowed at LinkedIn itself). "
+                        "Default: since the last run, capped at filters.json's window "
+                        "— see sources/linkedin.py search --help")
     c.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window instead of "
-                        "filters.json's configured one — for a narrow ad-hoc ask "
-                        "(e.g. 'since Saturday'), see sources/linkedin.py search --help")
+                   help="exact window at the source, fractional days ok — for an "
+                        "ask like 'since Saturday 14:00'; a narrower one on resume "
+                        "cuts down a run under way")
     c.add_argument("--max-pages", type=int, default=None)
     c.add_argument("--query", action="append", help="run only this expanded cell (repeatable)")
     c.add_argument("--location", action="append", help="run only this location group (repeatable)")
     c.add_argument("--keyword", action="append", help="run only this keyword (repeatable)")
     c.add_argument("--fresh", action="store_true",
-                   help="discard an unfinished run instead of resuming it")
-    c.add_argument("--workers", type=int, default=1,
+                   help="throw away the run there is — interrupted, or finished and "
+                        "not yet judged — and start a new one")
+    c.add_argument("--workers", type=int, default=None,
                    help="parallel description fetches (SKILL.md step 0; capped at 4)")
     c.set_defaults(func=cmd_collect)
+
+    cs = sub.add_parser("collect-status", help="where the LinkedIn collect stands")
+    cs.add_argument("-o", "--out", default=None)
+    cs.add_argument("--state", default=None)
+    cs.add_argument("--json", action="store_true", help="the same, as JSON")
+    cs.set_defaults(func=cmd_collect_status)
 
     sub.add_parser("sources", help="list sources, their state and their filters"
                    ).set_defaults(func=cmd_sources)

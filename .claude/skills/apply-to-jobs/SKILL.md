@@ -303,7 +303,10 @@ A `qa[]` entry speaks in two voices, and the extension must never confuse them:
   resolver runs a heuristic over `answer` and hands anything that reads as an instruction
   back as `review`. Give such an entry a `value` rather than relying on that.
 - When you record an answer, write `answer` for yourself and `value` for the form
-  (`profile-qa.mjs add … --value="B2B"`, or `--no-value` for a rule). Fix an old entry with
+  (`profile-qa.mjs add … --value="B2B"`, or `--no-value` for a rule). `add` also needs a
+  `--canonical` topic no other entry has and a `--kind` (`fact`, `policy`, `narrative`,
+  `employer-specific`), and refuses a `narrative` over 450 characters: that is a story.
+  Fix an old entry with
   `profile-qa.mjs set-value <id> --value="…" | --no-value | --clear [--pick="…"]`.
   `profile-qa.mjs migrate-values` proposes a `value` for every entry that has none
   (dry-run; `--apply` writes), and is safe to re-run.

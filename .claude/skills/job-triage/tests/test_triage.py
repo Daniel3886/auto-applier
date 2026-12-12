@@ -232,12 +232,33 @@ class RouteTest(unittest.TestCase):
         result, _ = self.run_route([
             {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
             {"ref": "onetap:2", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - Java only."},
+        ])
+        items = result["onetap_bulk_update_applications"]["items"]
+        self.assertEqual([i["vacancyId"] for i in items], ["1", "2"])
+        self.assertEqual(result["dropped"], [])
+
+    def test_an_unreadable_onetap_posting_is_not_written(self):
+        # onetap's bulk_update_applications has no UNREADABLE status and rejects
+        # the whole call over one such item.
+        result, err = self.run_route([
+            {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
             {"ref": "onetap:9", "verdict": "UNREADABLE"},
         ])
         items = result["onetap_bulk_update_applications"]["items"]
-        self.assertEqual([i["vacancyId"] for i in items], ["1", "2", "9"])
-        self.assertEqual(items[2]["notes"], "posting removed")
-        self.assertEqual(result["dropped"], [])
+        self.assertEqual([i["vacancyId"] for i in items], ["1"])
+        self.assertEqual([u["ref"] for u in result["onetap_unreadable"]], ["onetap:9"])
+        self.assertEqual(result["counts"]["onetap_unreadable"], 1)
+        self.assertIn("onetap:9", err)
+
+    def test_route_only_emits_statuses_onetap_accepts(self):
+        onetap_statuses = {"NOT_INTERESTED", "SAVED", "APPLIED", "REJECTED", "TEST_TASK",
+                           "INTERVIEW", "OFFER_MADE", "HIRED", "ARCHIVED"}
+        result, _ = self.run_route([
+            {"ref": f"onetap:{i}", "verdict": v, "reason": "Gate 1 - reason."}
+            for i, v in enumerate(triage.FINAL_VERDICTS)
+        ])
+        for item in result["onetap_bulk_update_applications"]["items"]:
+            self.assertIn(item["status"], onetap_statuses)
 
     def test_saved_only_writes_the_keepers_and_reports_the_rest(self):
         result, _ = self.run_route([
@@ -252,7 +273,9 @@ class RouteTest(unittest.TestCase):
         self.assertEqual([a["action"] for a in result["linkedin_actions"]], ["save"])
         self.assertEqual(len(result["linkedin_create_custom_vacancy"]), 1)
         withheld = {w.get("vacancyId") or w.get("linkedin_job_id"): w["status"] for w in result["withheld"]}
-        self.assertEqual(withheld, {"2": "NOT_INTERESTED", "9": "UNREADABLE", "6": "NOT_INTERESTED"})
+        self.assertEqual(withheld, {"2": "NOT_INTERESTED", "6": "NOT_INTERESTED"})
+        # onetap has no UNREADABLE status in any mode: it is reported, never written.
+        self.assertEqual([u["ref"] for u in result["onetap_unreadable"]], ["onetap:9"])
         self.assertEqual(result["counts"]["linkedin_dismissals"], 0)
 
     def test_without_saved_only_nothing_is_withheld(self):
@@ -437,6 +460,44 @@ class ReportTest(unittest.TestCase):
 class SourcesTest(unittest.TestCase):
     def test_every_source_has_a_normaliser(self):
         self.assertEqual(set(triage.SOURCES), {"linkedin", "onetap"})
+
+
+class BatchLinkedInDefaultTest(unittest.TestCase):
+    """`batch --linkedin` with no path reads the snapshot of the last collect."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = unittest.mock.patch.dict(os.environ, {triage.data_dir.ENV_VAR: self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def batch(self, *argv):
+        out = os.path.join(self.tmp.name, "batch.json")
+        code = 0
+        with unittest.mock.patch.object(triage.sys, "argv",
+                                        ["triage.py", "batch", *argv, "-o", out]), \
+                contextlib.redirect_stderr(io.StringIO()):
+            try:
+                triage.main()
+            except SystemExit as e:
+                code = e.code
+        return code, out
+
+    def test_reads_the_collect_snapshot(self):
+        d = os.path.join(self.tmp.name, "cache", "linkedin-collect")
+        os.makedirs(d)
+        with open(os.path.join(d, "linkedin.json"), "w") as f:
+            json.dump({"jobs": [{"job_id": "7", "ok": True, "title": "Dev",
+                                 "company": "Acme", "description": "x"}]}, f)
+        code, out = self.batch("--linkedin")
+        self.assertEqual(code, 0)
+        with open(out) as f:
+            self.assertEqual([i["ref"] for i in json.load(f)["items"]], ["linkedin:7"])
+
+    def test_no_snapshot_points_at_collect_status(self):
+        code, _ = self.batch("--linkedin")
+        self.assertIn("collect-status", code)
 
 
 if __name__ == "__main__":

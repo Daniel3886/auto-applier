@@ -9,7 +9,10 @@ ones that serve LinkedIn's logged-out job pages, and they answer plain HTML:
 
 Subcommands
   collect  search and fetch together, interruptible and resumable — the one
-           to use for a real run (see cmd_collect)
+           to use for a real run. Detached by default: it returns at once and
+           the run goes on without this terminal (see cmd_collect, collect_run)
+  collect-status
+           whether a collect runs, how far it got, how it ended, what next
   search   run the configured queries, drop anything already in the ledger,
            print the new job ids as JSON
   fetch    fetch full postings for job ids, print them as JSON
@@ -26,10 +29,13 @@ import json
 import os
 import random
 import re
+import shutil
 import signal
+import subprocess
 import sys
 import threading
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -82,26 +88,56 @@ def _wait_cooldown():
             left = _cooldown_until - time.monotonic()
         if left <= 0:
             return
-        time.sleep(left)
+        _sleep(left)
+
+
+def _sleep(seconds):
+    """Every pause between retries goes through here, so tests need not wait."""
+    time.sleep(seconds)
+
+
+# How long a run waits out a network that is gone (DNS, refused, reset, a
+# timeout) before it stops. On 2026-12-12 a single DNS failure killed a run
+# on query 16 of 21; a short outage has to be survivable, a long one has to
+# end in a clean, resumable stop instead of an hour of retries.
+NETWORK_WAIT_LIMIT = 600
+NETWORK_FIRST_PAUSE = 5.0
+NETWORK_MAX_PAUSE = 120.0
+
+
+class NetworkDown(Exception):
+    """The network did not come back within NETWORK_WAIT_LIMIT seconds."""
+
+
+def request(url, timeout=30):
+    """The one HTTP request: decoded text, or the urllib/socket error as raised."""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Accept-Encoding": "gzip",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        if r.headers.get("Content-Encoding") == "gzip":
+            raw = gzip.decompress(raw)
+        return raw.decode("utf-8", "replace")
 
 
 def get(url, tries=4, timeout=30):
-    """GET with backoff. Returns decoded text, or None when the job is gone."""
+    """GET with backoff. Returns decoded text, or None when the job is gone.
+
+    An HTTP answer (429, 5xx) costs one of `tries`. A network failure does
+    not: it is retried with growing pauses for up to NETWORK_WAIT_LIMIT
+    seconds in all, and past that raises NetworkDown.
+    """
     delay = 2.0
-    for attempt in range(tries):
+    attempt = 0
+    waited, pause = 0.0, NETWORK_FIRST_PAUSE
+    while attempt < tries:
         _wait_cooldown()
-        req = urllib.request.Request(url, headers={
-            "User-Agent": UA,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Accept-Encoding": "gzip",
-        })
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                raw = r.read()
-                if r.headers.get("Content-Encoding") == "gzip":
-                    raw = gzip.decompress(raw)
-                return raw.decode("utf-8", "replace")
+            return request(url, timeout=timeout)
         except urllib.error.HTTPError as e:
             # 404/410 means the posting was pulled; that is an answer, not a failure.
             if e.code in (404, 410):
@@ -111,17 +147,20 @@ def get(url, tries=4, timeout=30):
                 sys.stderr.write(f"  http {e.code}, retrying in {delay:.0f}s\n")
                 if e.code == 429:
                     _start_cooldown(delay)
-                time.sleep(delay)
+                _sleep(delay)
                 delay *= 2
+                attempt += 1
                 continue
             raise
-        except (urllib.error.URLError, TimeoutError) as e:
-            if attempt < tries - 1:
-                sys.stderr.write(f"  {e}, retrying in {delay:.0f}s\n")
-                time.sleep(delay)
-                delay *= 2
-                continue
-            raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if waited >= NETWORK_WAIT_LIMIT:
+                raise NetworkDown(f"no network for {fmt_duration(waited)}: {e}") from e
+            step = min(pause, NETWORK_MAX_PAUSE, NETWORK_WAIT_LIMIT - waited)
+            sys.stderr.write(f"  network: {e}, retrying in {step:.0f}s "
+                             f"({fmt_duration(waited)} waited so far)\n")
+            _sleep(step)
+            waited += step
+            pause *= 2
     return None
 
 
@@ -455,35 +494,163 @@ def expand_queries(filters):
     return out, collapsed
 
 
-def override_time_window(queries, since_days):
-    """Replace each query's f_TPR with an exact custom window.
+def override_time_window(queries, seconds):
+    """Replace each query's f_TPR with an exact window of `seconds`.
 
     f_TPR takes any r<seconds> value, not just the four constants documented
     in filters.json (r86400/r604800/r1209600/r2592000) — confirmed live
     2026-09-15: f_TPR=r200000 (~2.3 days) returned only cards dated within
-    that window. For an ad-hoc narrow ask ("since Saturday") this is the
-    right lever: it cuts the request/fetch volume at the source, instead of
-    running the full configured window (14 days by default) and throwing most
-    of it away with --max-age-days, which only filters client-side after
-    every card and description has already been paged through and fetched.
+    that window. Narrowing it here cuts the pages and the descriptions at the
+    source; a cutoff applied only after the fact (what --max-age-days used to
+    be) pages through the whole configured window and throws most of it away
+    — 1035 of 1917 cards on 2026-12-12, for a 7-day ask on a 30-day window.
     """
-    seconds = max(1, round(since_days * 86400))
-    tpr = f"r{seconds}"
+    tpr = f"r{max(1, int(seconds))}"
     for q in queries:
         q["params"]["f_TPR"] = tpr
     return queries
 
 
-def age_cutoff(max_age_days):
+def config_window_seconds(filters):
+    """The widest f_TPR filters.json asks for, in seconds; None if any cell
+    has no window at all (onetap's "ALL")."""
+    times = filters.get("defaults", {}).get("timePosted") or [None]
+    seconds = []
+    for t in times:
+        m = re.fullmatch(r"r(\d+)", t or "")
+        if not m:
+            return None
+        seconds.append(int(m.group(1)))
+    return max(seconds)
+
+
+def last_judged_at(ledger):
+    """When the last run judged anything: the latest `judged_at` in the ledger.
+
+    That is "the last run". A run that collected but never got as far as
+    judging leaves no mark, so the next window is wider, never narrower.
+    """
+    latest = None
+    for rec in ledger.get("jobs", {}).values():
+        try:
+            t = datetime.fromisoformat(rec.get("judged_at") or "")
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        if latest is None or t > latest:
+            latest = t
+    return latest
+
+
+def window_gap(last_run, starts):
+    """The dates a window starting at the latest of `starts` leaves out after
+    `last_run`, or None when it reaches back far enough."""
+    starts = [s for s in starts if s is not None]
+    if last_run is None or not starts:
+        return None
+    start = max(starts)
+    if start <= last_run:
+        return None
+    return {"from": last_run.date().isoformat(),
+            "to": (start - timedelta(microseconds=1)).date().isoformat(),
+            "last_run": last_run.isoformat()}
+
+
+def resolve_window(since_days, max_age_days, filters, ledger, now=None):
+    """Decide the window a run searches LinkedIn with and the cutoff it
+    filters cards by, once, at the start of the run.
+
+      --max-age-days N   f_TPR of N+1 days, cards dated before midnight N days
+                         ago dropped. The extra day is because f_TPR counts
+                         seconds back from now and the cutoff counts from
+                         midnight: without it the boundary day is cut short.
+      --since-days X     f_TPR of exactly X days (fractional), no cutoff. With
+                         --max-age-days as well, f_TPR comes from this flag
+                         and the cutoff from the other.
+      neither            since the last run: N = whole days since the latest
+                         `judged_at` in the ledger, as --max-age-days N — but
+                         never wider than filters.json's window, and with an
+                         empty ledger that window as configured.
+
+    A window that starts after the last run carries `gap`: the dates it
+    skips — an explicit one shorter than the time since, or the default capped
+    at the configured window. The run warns and goes on.
+    """
+    now = now or datetime.now(timezone.utc)
+    last = last_judged_at(ledger)
+    window = {"origin": None, "f_TPR": None, "cutoff": None,
+              "last_run": last.isoformat() if last else None, "gap": None}
+    if since_days is None and max_age_days is None:
+        cfg = config_window_seconds(filters)
+        if last is None:
+            window["origin"] = "config: the ledger is empty"
+            return window
+        days = (now.date() - last.date()).days
+        if cfg is not None and (days + 1) * 86400 >= cfg:
+            window["origin"] = (f"config: {days} days since the last run is past "
+                                f"the configured window")
+            # Capped, the default does not reach back to the last run either.
+            window["gap"] = window_gap(last, [now - timedelta(seconds=cfg)])
+            return window
+        window["origin"] = f"since the last run ({days} days)"
+        window["f_TPR"] = f"r{(days + 1) * 86400}"
+        window["cutoff"] = age_cutoff(days, now).isoformat()
+        return window
+
+    if since_days is not None:
+        window["f_TPR"] = f"r{max(1, round(since_days * 86400))}"
+        window["origin"] = f"--since-days {since_days:g}"
+    else:
+        window["f_TPR"] = f"r{(max_age_days + 1) * 86400}"
+    if max_age_days is not None:
+        window["cutoff"] = age_cutoff(max_age_days, now).isoformat()
+        window["origin"] = " ".join(filter(None, [window["origin"],
+                                                  f"--max-age-days {max_age_days}"]))
+    window["gap"] = explicit_gap(window, last, now)
+    return window
+
+
+def explicit_gap(window, last, now):
+    tpr = window.get("f_TPR")
+    source_start = now - timedelta(seconds=int(tpr[1:])) if tpr else None
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window.get("cutoff") else None
+    return window_gap(last, [source_start, cutoff])
+
+
+def apply_window(queries, window):
+    if window.get("f_TPR"):
+        override_time_window(queries, int(window["f_TPR"][1:]))
+    return queries
+
+
+def describe_window(window):
+    tpr = window.get("f_TPR")
+    source = (f"LinkedIn f_TPR={tpr} ({int(tpr[1:]) / 86400:g} days)" if tpr
+              else "LinkedIn window as configured in filters.json")
+    cut = (f", dropping cards dated before {window['cutoff'][:10]}"
+           if window.get("cutoff") else "")
+    return f"window: {source}{cut} — {window['origin']}"
+
+
+def warn_gap(window):
+    gap = window.get("gap")
+    if gap:
+        sys.stderr.write(f"WARNING: the window leaves a gap after the last run "
+                         f"({gap['last_run'][:16]}): postings dated {gap['from']} "
+                         f"to {gap['to']} are not collected. Going on.\n")
+
+
+def age_cutoff(max_age_days, now=None):
     """Midnight N days ago, not "N*24h ago" — `posted_at` is a date with no
     time of day, so comparing it against a same-day cutoff that carries the
     current wall-clock time drops the entire boundary day. Confirmed
     2026-09-16: --max-age-days 2 run at 17:18 UTC dropped all 113 postings
     dated two days back, because midnight (their implicit time) is always
     before 17:18 on the same calendar day."""
-    if not max_age_days:
+    if max_age_days is None:
         return None
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=max_age_days)
     return cutoff.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -542,8 +709,11 @@ def cmd_search(args):
         queries = [q for q in queries if q["name"] in args.query]
     if not queries:
         sys.exit("no queries left after filtering — check --location / --keyword / --query")
-    if args.since_days:
-        queries = override_time_window(queries, args.since_days)
+    led = load_ledger()
+    window = resolve_window(args.since_days, args.max_age_days, filters, led)
+    apply_window(queries, window)
+    sys.stderr.write(describe_window(window) + "\n")
+    warn_gap(window)
 
     if args.dry_run:
         caps = [resolve_pages(args.max_pages, q["max_pages"]) for q in queries]
@@ -554,6 +724,7 @@ def cmd_search(args):
             "queries": len(queries),
             "collapsed_as_duplicates": collapsed,
             "pages_per_query": pages_note,
+            "window": window,
             "estimated_requests": (sum(caps) if all(caps)
                                    else "unknown — uncapped queries page until "
                                         "the endpoint runs dry"),
@@ -566,14 +737,13 @@ def cmd_search(args):
         }, indent=2, ensure_ascii=False))
         return
 
-    led = load_ledger()
     known = led["jobs"]
 
     sys.stderr.write(f"{len(queries)} queries "
                      f"({collapsed} collapsed as duplicate requests)\n")
     seen, new = {}, {}
     tally = {"already_judged": 0, "stale": 0}
-    cutoff = age_cutoff(args.max_age_days)
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window["cutoff"] else None
     started = time.monotonic()
     for n, q in enumerate(queries, 1):
         sys.stderr.write(f"[{n}/{len(queries)}] {q['name']}\n")
@@ -594,6 +764,8 @@ def cmd_search(args):
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "queries_run": len(queries),
         "queries_collapsed": collapsed,
+        "window": window,
+        "window_gap": window["gap"],
         "new_per_location_group": per_group,
         "total_seen": len(seen),
         "already_judged": tally["already_judged"],
@@ -765,7 +937,13 @@ def fetch_many(ids, cards, workers, stop=None, on_job=None):
     def one(jid):
         if stop is not None and stop.is_set():
             return None
-        job = carry_over(fetch_posting(jid), cards.get(jid))
+        try:
+            job = carry_over(fetch_posting(jid), cards.get(jid))
+        except NetworkDown as e:
+            if not isinstance(stop, Stop):
+                raise
+            stop.halt("no_network", str(e))
+            return None
         with lock:
             progress["done"] += 1
             if not job.get("ok"):
@@ -841,7 +1019,492 @@ def load_fetched(path):
     return fetched
 
 
+# --------------------------------------------------------------------------
+# the collect run: where it lives, whether it runs, how it ended
+# --------------------------------------------------------------------------
+
+# One run at a time, all of it in one git-ignored folder of the data repo:
+# the snapshot, the checkpoint, the log and status.json. Not the session's
+# temp folder — a cleanup there would take an hour of collecting with it.
+COLLECT_DIR = ("cache", "linkedin-collect")
+SNAPSHOT_NAME = "linkedin.json"
+STATUS_NAME = "status.json"
+LOG_NAME = "collect.log"
+LOG_TAIL = 15
+
+# The flags that define a run. They are saved in status.json when it starts,
+# so an interrupted run is carried on by `collect` with no flags at all.
+RUN_FLAGS = ("query", "location", "keyword", "max_age_days", "max_pages", "since_days")
+
+# How a run ended, as status.json records it.
+REASONS = {
+    "done": "finished",
+    "stopped": "stopped by hand",
+    "no_network": "stopped: no network",
+    "crashed": "crashed",
+}
+STOP_EXIT = {"stopped": 130, "no_network": 75}
+
+TRIAGE_CMD = "python3 .claude/skills/job-triage/triage.py"
+
+
+class Stop(threading.Event):
+    """The run's stop flag, carrying why it was raised."""
+    reason = None
+    detail = None
+
+    def halt(self, reason, detail=None):
+        if not self.is_set():
+            self.reason, self.detail = reason, detail
+        self.set()
+
+
+def default_collect_dir():
+    return data_dir.resolve(*COLLECT_DIR)
+
+
+def collect_paths(out=None, state=None):
+    """Every file of one run. With neither flag, all of it in COLLECT_DIR."""
+    if out is None and state is None:
+        state = default_collect_dir()
+    if out is None:
+        out = os.path.join(state, SNAPSHOT_NAME)
+    run_dir = state or out + ".run"
+    return {
+        "out": out,
+        "dir": run_dir,
+        "state": os.path.join(run_dir, "state.json"),
+        "jobs": os.path.join(run_dir, "jobs.jsonl"),
+        "status": os.path.join(run_dir, STATUS_NAME),
+        "log": os.path.join(run_dir, LOG_NAME),
+        "default": os.path.abspath(run_dir) == os.path.abspath(default_collect_dir()),
+    }
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def update_status(path, **fields):
+    status = read_json(path) or {}
+    status.update(fields)
+    write_json_atomic(path, status)
+
+
+def pid_alive(pid):
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def run_flags(args):
+    return {k: getattr(args, k) for k in RUN_FLAGS}
+
+
+def given_flags(flags):
+    return {k: v for k, v in flags.items() if v not in (None, [])}
+
+
+def flag_argv(flags):
+    argv = []
+    for k in RUN_FLAGS:
+        v = flags.get(k)
+        opt = "--" + k.replace("_", "-")
+        if isinstance(v, list):
+            for item in v:
+                argv += [opt, str(item)]
+        elif v is not None:
+            argv += [opt, f"{v:g}" if isinstance(v, float) else str(v)]
+    return argv
+
+
+def count_lines(path):
+    try:
+        with open(path, "rb") as f:
+            return sum(1 for line in f if line.strip())
+    except OSError:
+        return 0
+
+
+def log_tail(path, n=LOG_TAIL):
+    try:
+        with open(path, errors="replace") as f:
+            return [line.rstrip("\n") for line in f.readlines()[-n:]]
+    except OSError:
+        return []
+
+
+def first_tool(*names):
+    for name in names:
+        if shutil.which(name):
+            return name
+    return None
+
+
+def sleep_guard():
+    """The wrapper that keeps the machine awake while the run lasts, or none."""
+    tool = first_tool("caffeinate", "systemd-inhibit")
+    if tool == "caffeinate":
+        return ["caffeinate", "-i"], tool
+    if tool == "systemd-inhibit":
+        return ["systemd-inhibit", "--what=sleep:idle", "--who=job-triage",
+                "--why=LinkedIn collect"], tool
+    return [], None
+
+
+def notify(text):
+    """One desktop notification for the person; nothing, quietly, without a tool."""
+    tool = first_tool("osascript", "notify-send")
+    if tool == "osascript":
+        cmd = ["osascript", "-e", "on run argv",
+               "-e", 'display notification (item 1 of argv) with title "job-triage"',
+               "-e", "end run", text]
+    elif tool == "notify-send":
+        cmd = ["notify-send", "job-triage", text]
+    else:
+        return
+    try:
+        subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def unjudged_in(snapshot):
+    """Postings in a snapshot the ledger has no verdict for yet."""
+    if not snapshot:
+        return 0
+    judged = (read_json(LEDGER_PATH) or {}).get("jobs", {})
+    return sum(1 for j in snapshot.get("jobs", []) if j.get("job_id") not in judged)
+
+
+def collect_report(paths, now=None):
+    """Everything `collect-status` says about the run in `paths`. Reads only."""
+    now = now or datetime.now(timezone.utc)
+    status = read_json(paths["status"])
+    state = read_json(paths["state"])
+    snapshot = read_json(paths["out"])
+
+    if status is None and state is None:
+        phase = "none"
+    elif status is None:
+        # A checkpoint from before status.json existed.
+        phase = "done" if state.get("complete") else "stopped"
+    elif not status.get("ended_at"):
+        phase = "running" if pid_alive(status.get("pid")) else "vanished"
+    else:
+        phase = status.get("reason") or "crashed"
+    status = status or {}
+    state = state or {}
+
+    total = len((state.get("fingerprint") or {}).get("queries") or [])
+    done = len(state.get("searched") or [])
+    started = status.get("started_at")
+    elapsed = eta = None
+    if started:
+        end = status.get("ended_at")
+        end = datetime.fromisoformat(end) if end else now
+        elapsed = max(0, int((end - datetime.fromisoformat(started)).total_seconds()))
+        done_here = done - (status.get("queries_done_at_start") or 0)
+        if phase == "running" and done_here > 0 and total:
+            eta = int(elapsed / done_here * (total - done))
+
+    window = state.get("window")
+    report = {
+        "state": phase,
+        "reason": REASONS.get(phase),
+        "detail": status.get("detail"),
+        "pid": status.get("pid"),
+        "started_at": started,
+        "ended_at": status.get("ended_at"),
+        "exit_code": status.get("exit_code"),
+        "elapsed_seconds": elapsed,
+        "eta_seconds": eta,
+        "queries_done": done,
+        "queries_total": total,
+        "current_query": (state.get("current") or {}).get("name"),
+        "new_postings": len(state.get("new") or []),
+        "fetched": count_lines(paths["jobs"]),
+        "in_snapshot": len(snapshot.get("jobs", [])) if snapshot else 0,
+        "unjudged": unjudged_in(snapshot),
+        "window": describe_window(window) if window else None,
+        "window_gap": window.get("gap") if window else None,
+        "flags": status.get("flags"),
+        "sleep_guard": status.get("sleep_guard"),
+        "detached": status.get("detached"),
+        "dir": paths["dir"],
+        "snapshot": paths["out"],
+        "log": paths["log"] if os.path.exists(paths["log"]) else None,
+        "log_tail": (log_tail(paths["log"])
+                     if phase in ("crashed", "vanished") else None),
+    }
+    report["next"] = next_steps(report, paths)
+    return report
+
+
+def next_steps(report, paths):
+    loc = "" if paths["default"] else f" --state {paths['dir']} -o {paths['out']}"
+    batch_in = "" if paths["default"] else f" {paths['out']}"
+    collect = f"{TRIAGE_CMD} collect --source linkedin{loc}"
+    batch = f"{TRIAGE_CMD} batch --linkedin{batch_in} -o <batch.json>"
+    phase = report["state"]
+    if phase == "none":
+        return [{"do": "start a run", "command": collect}]
+    if phase == "running":
+        return [{"do": "check again later", "command": f"{TRIAGE_CMD} collect-status{loc}"},
+                {"do": "judge what is in so far", "command": batch},
+                {"do": "stop it (it saves and can be carried on)",
+                 "command": f"kill -INT {report['pid']}"}]
+    if phase == "done":
+        if report["unjudged"]:
+            return [{"do": f"judge the {report['unjudged']} collected postings",
+                     "command": batch}]
+        return [{"do": "everything is judged; start a new run", "command": collect}]
+    return [{"do": "carry it on with the flags it started with", "command": collect},
+            {"do": "or throw it away and start over", "command": collect + " --fresh"}]
+
+
+def format_report(r):
+    def dur(s):
+        return fmt_duration(s) if s is not None else "?"
+
+    if r["state"] == "none":
+        lines = ["LinkedIn collect: no run."]
+    else:
+        head = {"running": f"running (pid {r['pid']})",
+                "vanished": f"the process is gone (pid {r['pid']}) — a reboot or "
+                            f"kill -9; it never recorded an end"}.get(
+            r["state"], r["reason"] or r["state"])
+        lines = [f"LinkedIn collect: {head}"]
+        if r["detail"]:
+            lines.append(f"  why: {r['detail']}")
+        q = f"  queries: {r['queries_done']}/{r['queries_total']}"
+        if r["current_query"] and r["state"] != "done":
+            q += f", at {r['current_query']}"
+        lines.append(q)
+        lines.append(f"  postings: {r['new_postings']} new, {r['fetched']} fetched, "
+                     f"{r['in_snapshot']} in the snapshot, {r['unjudged']} not yet judged")
+        t = f"  time: {dur(r['elapsed_seconds'])} elapsed"
+        if r["eta_seconds"] is not None:
+            t += f", roughly {dur(r['eta_seconds'])} to go"
+        lines.append(t)
+        if r["window"]:
+            lines.append(f"  {r['window']}")
+        gap = r["window_gap"]
+        if gap:
+            lines.append(f"  WARNING: postings dated {gap['from']} to {gap['to']} "
+                         f"are not collected (a gap after the last run)")
+        if r["detached"] and not r["sleep_guard"]:
+            lines.append("  no sleep guard (caffeinate / systemd-inhibit not found): "
+                         "the machine may sleep mid-run")
+        lines.append(f"  snapshot: {r['snapshot']}")
+        if r["log"]:
+            lines.append(f"  log: {r['log']}")
+        if r["log_tail"]:
+            lines.append("  last lines of the log:")
+            lines += ["    " + line for line in r["log_tail"]]
+    lines.append("next:")
+    lines += [f"  {s['do']}: {s['command']}" for s in r["next"]]
+    return "\n".join(lines)
+
+
+def cmd_collect_status(args):
+    report = collect_report(collect_paths(args.out, args.state))
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(format_report(report))
+
+
+def prepare_launch(args, paths):
+    """Decide what `collect` does with the run already in `paths`.
+
+    Returns "new" or "resume". A live run is not started twice: its status is
+    printed and the command ends successfully. An interrupted run is carried
+    on with the flags it started with; other flags are refused. A finished
+    run whose postings are not all judged is not thrown away unasked.
+    """
+    report = collect_report(paths)
+    phase = report["state"]
+    if phase == "running":
+        sys.stderr.write("A LinkedIn collect is already running; not starting a second one.\n")
+        print(format_report(report))
+        sys.exit(0)
+    if args.fresh:
+        return "new"
+    if phase == "done":
+        if report["unjudged"]:
+            sys.exit(f"The last LinkedIn collect finished with {report['unjudged']} "
+                     f"postings not yet judged in {paths['out']}. Judge them first "
+                     f"({TRIAGE_CMD} batch --linkedin), or pass --fresh to throw "
+                     f"them away and start a new run.")
+        return "new"
+    if phase == "none":
+        return "new"
+
+    # Interrupted: stopped, no network, crashed or vanished.
+    saved = (read_json(paths["status"]) or {}).get("flags")
+    if saved is None:
+        return "resume"           # an older checkpoint: its fingerprint decides
+    given = given_flags(run_flags(args))
+    # --since-days may change on resume: a narrower one cuts a run down.
+    others = {k: v for k, v in given.items() if k != "since_days"}
+    saved_others = {k: v for k, v in given_flags(saved).items() if k != "since_days"}
+    if others and others != saved_others:
+        started = " ".join(flag_argv(saved)) or "no flags"
+        sys.exit(f"An interrupted LinkedIn collect is waiting in {paths['dir']}, "
+                 f"started with: {started}. Run collect with no flags to carry it "
+                 f"on as it is, or pass --fresh to throw it away and start this one.")
+    for k in RUN_FLAGS:
+        if k not in given:
+            setattr(args, k, saved.get(k))
+    if args.workers is None:
+        args.workers = (read_json(paths["status"]) or {}).get("workers")
+    return "resume"
+
+
+def discard_run(paths):
+    """Clear the folder for a new run. The last log is kept once, as .1."""
+    for p in (paths["state"], paths["jobs"], paths["out"], paths["status"]):
+        if os.path.exists(p):
+            os.remove(p)
+    if os.path.exists(paths["log"]):
+        os.replace(paths["log"], paths["log"] + ".1")
+
+
+def select_queries(args, filters):
+    queries, _ = expand_queries(filters)
+    if args.location:
+        queries = [q for q in queries if q["location_group"] in args.location]
+    if args.keyword:
+        queries = [q for q in queries if q["keyword"] in args.keyword]
+    if args.query:
+        queries = [q for q in queries if q["name"] in args.query]
+    if not queries:
+        sys.exit("no queries left after filtering — check --location / --keyword / --query")
+    return queries
+
+
+def start_record(args, paths, pid, detached, guard=None):
+    state = read_json(paths["state"]) or {}
+    write_json_atomic(paths["status"], {
+        "pid": pid,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "flags": run_flags(args),
+        "workers": args.workers,
+        "detached": detached,
+        "sleep_guard": guard,
+        "queries_done_at_start": len(state.get("searched") or []),
+    })
+
+
 def cmd_collect(args):
+    """Collect LinkedIn: search and fetch as one run, detached by default.
+
+    Without --foreground the run is started as its own process, in its own
+    session, kept awake by caffeinate / systemd-inhibit where there is one:
+    closing the terminal or the Claude session does not end it. The command
+    returns at once; `collect-status` says how it goes. With --foreground the
+    run is this process — for debugging and for the tests.
+    """
+    data_dir.require_data_dir()
+    paths = collect_paths(args.out, args.state)
+    mode = "resume"
+    if not args.child:
+        mode = prepare_launch(args, paths)
+    if args.workers is None:
+        args.workers = 1
+    filters = load_filters()
+    queries = select_queries(args, filters)
+    os.makedirs(paths["dir"], exist_ok=True)
+    if mode == "new":
+        discard_run(paths)
+
+    if not args.foreground:
+        launch_detached(args, paths, mode)
+        return
+    if not args.child:
+        start_record(args, paths, os.getpid(), detached=False)
+    run_recorded(args, paths, filters, queries)
+
+
+def launch_detached(args, paths, mode):
+    guard_cmd, guard = sleep_guard()
+    cmd = guard_cmd + [sys.executable, os.path.abspath(__file__), "collect",
+                       "--foreground", "--child", "-o", paths["out"],
+                       "--state", paths["dir"], "--workers", str(args.workers)]
+    cmd += flag_argv(run_flags(args))
+    start_record(args, paths, None, detached=True, guard=guard)
+    with open(paths["log"], "a") as log:
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log,
+                                stderr=subprocess.STDOUT, start_new_session=True,
+                                close_fds=True)
+    update_status(paths["status"], pid=proc.pid)
+    loc = "" if paths["default"] else f" --state {paths['dir']} -o {paths['out']}"
+    status_cmd = f"{TRIAGE_CMD} collect-status{loc}"
+    print(json.dumps({"started": mode, "pid": proc.pid, "sleep_guard": guard,
+                      "dir": paths["dir"], "log": paths["log"],
+                      "status": status_cmd}, indent=2))
+    sys.stderr.write(
+        f"LinkedIn collect {'carried on' if mode == 'resume' else 'started'} in the "
+        f"background (pid {proc.pid}); it runs on if this terminal or session closes."
+        + ("" if guard else " No sleep guard found: the machine may sleep mid-run.")
+        + f"\nStatus: {status_cmd}\n")
+
+
+def run_recorded(args, paths, filters, queries):
+    """Run the collect and record how it ended, whatever the ending."""
+    result, reason, detail, code = None, "crashed", None, 1
+    try:
+        result, reason, detail = collect_run(args, paths, filters, queries)
+        code = 0 if reason == "done" else STOP_EXIT[reason]
+    except KeyboardInterrupt:
+        reason, code = "stopped", 130
+    except SystemExit as e:
+        code = e.code if isinstance(e.code, int) else 1
+        detail = str(e.code) if not isinstance(e.code, int) else None
+        if code == 0:
+            raise
+        update_status(paths["status"], ended_at=datetime.now(timezone.utc).isoformat(),
+                      exit_code=code, reason="crashed", detail=detail)
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        detail = f"{type(e).__name__}: {e}"
+    update_status(paths["status"], ended_at=datetime.now(timezone.utc).isoformat(),
+                  exit_code=code, reason=reason, detail=detail)
+    if args.child:
+        if reason == "done":
+            notify(f"LinkedIn: collected {result['requested']} vacancies")
+        else:
+            notify(f"LinkedIn: collect stopped ({REASONS[reason]}), see collect-status")
+
+    if result is not None:
+        summary = {k: result[k] for k in (
+            "complete", "queries_done", "queries_total", "total_seen", "already_judged",
+            "dropped_as_stale", "new_count", "not_yet_fetched", "judged_since_snapshot",
+            "ok", "failed", "window", "window_gap")}
+        summary.update({"reason": reason, "out": paths["out"], "checkpoint": paths["dir"]})
+        print(json.dumps(summary, indent=2))
+    if reason != "done":
+        sys.stderr.write(f"{REASONS[reason]}" + (f": {detail}" if detail else "")
+                         + f" — {paths['out']} holds what was done. Run collect again "
+                           f"to carry on.\n")
+    if code:
+        sys.exit(code)
+
+
+def collect_run(args, paths, filters, queries):
     """Search and fetch as one run that can be stopped at any point.
 
     A full sweep is thousands of requests and most of an hour, so it has to
@@ -851,37 +1514,32 @@ def cmd_collect(args):
                     is searched, so a stopped run already holds complete,
                     judgeable records for every query it finished — not a pile
                     of search cards with no descriptions.
-      checkpointed  <run>/state.json is rewritten after every search page and
-                    <run>/jobs.jsonl gains a line per description, so even a
-                    hard kill loses at most the request in flight. The output
-                    file is rewritten after every query: it is a valid
-                    snapshot to batch and judge at any moment.
+      checkpointed  state.json is rewritten after every search page and
+                    jobs.jsonl gains a line per description, so even a hard
+                    kill loses at most the request in flight. The snapshot is
+                    rewritten after every query: it is a valid file to batch
+                    and judge at any moment.
       stoppable     Ctrl-C or SIGTERM finishes the requests in flight, writes
-                    the output with "complete": false and exits 130. A second
-                    Ctrl-C aborts at once; the checkpoint still holds.
-      resumable     the same command again carries on from the checkpoint —
-                    finished queries are not searched again, fetched postings
-                    are not fetched again. --fresh discards it.
+                    the snapshot with "complete": false and ends "stopped". A
+                    second Ctrl-C aborts at once; the checkpoint still holds. A
+                    network gone longer than NETWORK_WAIT_LIMIT ends the same
+                    way, as "no_network".
+      resumable     `collect` again carries on from the checkpoint — finished
+                    queries are not searched again, fetched postings are not
+                    fetched again. --fresh discards it.
 
     Postings judged into the ledger while the run was stopped are left out of
-    the output when it resumes, so a snapshot judged early is not judged twice.
-    """
-    filters = load_filters()
-    queries, collapsed = expand_queries(filters)
-    if args.location:
-        queries = [q for q in queries if q["location_group"] in args.location]
-    if args.keyword:
-        queries = [q for q in queries if q["keyword"] in args.keyword]
-    if args.query:
-        queries = [q for q in queries if q["name"] in args.query]
-    if not queries:
-        sys.exit("no queries left after filtering — check --location / --keyword / --query")
-    if args.since_days:
-        queries = override_time_window(queries, args.since_days)
+    the snapshot when it resumes, so a snapshot judged early is not judged twice.
 
-    run_dir = args.state or args.out + ".run"
-    state_path = os.path.join(run_dir, "state.json")
-    jobs_path = os.path.join(run_dir, "jobs.jsonl")
+    Returns (snapshot, reason, detail); reason is "done", "stopped" or "no_network".
+    """
+    out = paths["out"]
+    run_dir = paths["dir"]
+    state_path = paths["state"]
+    jobs_path = paths["jobs"]
+    # --since-days stays out of the fingerprint on purpose: resuming with a
+    # narrower one is how a run already under way is cut down. The default
+    # window stays out too — it moves every time a snapshot is judged.
     fingerprint = {"queries": [q["name"] for q in queries],
                    "max_age_days": args.max_age_days, "max_pages": args.max_pages}
 
@@ -893,8 +1551,8 @@ def cmd_collect(args):
             pass                  # that run finished; this is a new one
         elif old.get("fingerprint") != fingerprint:
             sys.exit(f"{run_dir} holds an unfinished run with different queries or "
-                     f"flags. Re-run with the flags it was started with to resume "
-                     f"it, or pass --fresh to discard it.")
+                     f"flags. Run collect with no flags to carry it on, or pass "
+                     f"--fresh to discard it.")
         else:
             state = old
     if state is None:
@@ -906,17 +1564,44 @@ def cmd_collect(args):
                  "started_at": datetime.now(timezone.utc).isoformat(),
                  "complete": False, "searched": [], "current": None,
                  "seen": {}, "new": [], "tally": {"already_judged": 0, "stale": 0}}
+
+    # The window is settled once, when the run starts, and kept in the
+    # checkpoint: a resumed run collects what it set out to, however much has
+    # been judged since. A narrower --since-days on resume is the one change
+    # taken — the queries still to run use it, the finished ones stand.
+    window = state.get("window")
+    if window is None:
+        window = resolve_window(args.since_days, args.max_age_days, filters,
+                                load_ledger())
+    elif args.since_days is not None:
+        tpr = f"r{max(1, round(args.since_days * 86400))}"
+        if tpr != window.get("f_TPR"):
+            window = dict(window, f_TPR=tpr,
+                          origin=f"--since-days {args.since_days:g} on resume "
+                                 f"(started as {window['origin']})")
+            last = window.get("last_run")
+            window["gap"] = explicit_gap(
+                window, datetime.fromisoformat(last) if last else None,
+                datetime.now(timezone.utc))
+            # The query cut off mid-way carries on from its page in the new
+            # window. Results come newest first (sortBy=DD), so the pages
+            # already read are the newest ones and fall inside a narrower
+            # window too; starting over would spend them again.
+    state["window"] = window
+    apply_window(queries, window)
+    sys.stderr.write(describe_window(window) + "\n")
+    warn_gap(window)
     fetched = load_fetched(jobs_path)
     if state["searched"] or state["current"] or fetched:
         sys.stderr.write(f"resuming {run_dir}: {len(state['searched'])}/{len(queries)} "
                          f"queries searched, {len(fetched)} postings already fetched\n")
 
-    stop = threading.Event()
+    stop = Stop()
 
     def on_signal(signum, frame):
         if stop.is_set():
             raise KeyboardInterrupt
-        stop.set()
+        stop.halt("stopped")
         sys.stderr.write("\nstopping: finishing the requests in flight, then saving. "
                          "Press Ctrl-C again to abort at once.\n")
 
@@ -926,7 +1611,7 @@ def cmd_collect(args):
     seen = state["seen"]
     new = {jid: seen[jid] for jid in state["new"]}
     known = load_ledger()["jobs"]
-    cutoff = age_cutoff(args.max_age_days)
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window["cutoff"] else None
     jobs_file = open(jobs_path, "a")
     started = time.monotonic()
 
@@ -953,6 +1638,8 @@ def cmd_collect(args):
             "complete": state["complete"],
             "queries_done": len(state["searched"]),
             "queries_total": len(queries),
+            "window": window,
+            "window_gap": window["gap"],
             "queries_pending": [q["name"] for q in queries
                                 if q["name"] not in state["searched"]],
             "total_seen": len(seen),
@@ -966,7 +1653,7 @@ def cmd_collect(args):
             "failed": len(jobs) - ok,
             "jobs": jobs,
         }
-        write_json_atomic(args.out, result)
+        write_json_atomic(out, result)
         return result
 
     def on_job(job):
@@ -1004,8 +1691,11 @@ def cmd_collect(args):
                 state["current"] = {"name": name, **pos}
                 save_state()
 
-            cards = run_search(q, resolve_pages(args.max_pages, q["max_pages"]),
-                               resume=resume, on_page=on_page, stop=stop)
+            try:
+                cards = run_search(q, resolve_pages(args.max_pages, q["max_pages"]),
+                                   resume=resume, on_page=on_page, stop=stop)
+            except NetworkDown as e:
+                stop.halt("no_network", str(e))
             if stop.is_set():
                 break         # state["current"] already holds the position
             added = absorb(q, cards, seen, new, known, cutoff, state["tally"])
@@ -1019,7 +1709,7 @@ def cmd_collect(args):
                 f"[{n}/{len(queries)}] {q['name']} done: {len(cards)} postings, "
                 f"{added} new | so far {len(seen)} seen, {len(new)} new, "
                 f"{len(new) - result['not_yet_fetched']} fetched | "
-                f"{fmt_duration(time.monotonic() - started)} | snapshot -> {args.out}\n")
+                f"{fmt_duration(time.monotonic() - started)} | snapshot -> {out}\n")
         else:
             fetch_pending()
             if not stop.is_set() and all(jid in fetched for jid in new):
@@ -1029,16 +1719,9 @@ def cmd_collect(args):
         save_state()
         result = write_output()
 
-    summary = {k: result[k] for k in (
-        "complete", "queries_done", "queries_total", "total_seen", "already_judged",
-        "dropped_as_stale", "new_count", "not_yet_fetched", "judged_since_snapshot",
-        "ok", "failed")}
-    summary.update({"out": args.out, "checkpoint": run_dir})
-    print(json.dumps(summary, indent=2))
-    if not result["complete"]:
-        sys.stderr.write(f"stopped before the end — {args.out} holds what was done. "
-                         f"Run the same command again to carry on.\n")
-        sys.exit(130)
+    if result["complete"]:
+        return result, "done", None
+    return result, stop.reason or "stopped", stop.detail
 
 
 def cmd_record(args):
@@ -1087,7 +1770,10 @@ def cmd_ledger(args):
         print(json.dumps([j for j in jobs if j.get("verdict") == "SAVED"],
                          indent=2, ensure_ascii=False))
         return
-    print(json.dumps({"total": len(jobs), "by_verdict": counts}, indent=2))
+    window = resolve_window(None, None, load_filters(), led)
+    print(json.dumps({"total": len(jobs), "by_verdict": counts,
+                      "last_judged_at": window["last_run"],
+                      "default_window": window}, indent=2))
 
 
 def main():
@@ -1106,35 +1792,56 @@ def main():
                         "each query pages until the endpoint runs dry. Use this to "
                         "sample cheaply, not to shorten a real run — a cap silently "
                         "truncates (measured: a 3-page cap saw 28 of 402 postings)")
-    s.add_argument("--max-age-days", type=int, default=None, help="drop cards older than this")
+    s.add_argument("--max-age-days", type=int, default=None,
+                   help="search LinkedIn's last N+1 days (f_TPR) and drop cards dated "
+                        "before midnight N days ago. Default: since the last run "
+                        "(latest judged_at in the ledger), capped at filters.json's "
+                        "window; the configured window when the ledger is empty")
     s.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window (fractional days ok) "
-                        "instead of filters.json's configured one. f_TPR takes any "
-                        "r<seconds>, not just the 4 documented constants (confirmed "
-                        "2026-09-15) — use this for a narrow ad-hoc ask instead of "
-                        "running the full configured window and dropping most of it "
-                        "with --max-age-days after the fact")
+                   help="search exactly this window at the source (fractional days "
+                        "ok, e.g. 'since Saturday 14:00'), no date cutoff. With "
+                        "--max-age-days as well, f_TPR comes from this one and the "
+                        "cutoff from that one")
     s.set_defaults(func=cmd_search)
 
-    c = sub.add_parser("collect", help="search + fetch as one interruptible, resumable run")
-    c.add_argument("-o", "--out", required=True,
+    c = sub.add_parser("collect", help="search + fetch as one interruptible, resumable "
+                                       "run, detached from this terminal by default")
+    c.add_argument("-o", "--out", default=None,
                    help="the fetched postings; rewritten after every query, so it is "
-                        "always a usable snapshot")
+                        "always a usable snapshot (default: "
+                        f"data/{'/'.join(COLLECT_DIR)}/{SNAPSHOT_NAME})")
     c.add_argument("--state", default=None,
-                   help="checkpoint directory (default: <out>.run)")
+                   help="the run's folder: checkpoint, status.json, log (default: "
+                        f"data/{'/'.join(COLLECT_DIR)}/, or <out>.run with -o)")
     c.add_argument("--fresh", action="store_true",
-                   help="discard an unfinished checkpoint instead of resuming it")
+                   help="throw away the run there is — interrupted, or finished and "
+                        "not yet judged — and start a new one")
+    c.add_argument("--foreground", action="store_true",
+                   help="run in this process instead of detached — for debugging")
+    c.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
     c.add_argument("--query", action="append", help="run only this expanded cell (repeatable)")
     c.add_argument("--location", action="append", help="run only this location group (repeatable)")
     c.add_argument("--keyword", action="append", help="run only this keyword (repeatable)")
     c.add_argument("--max-pages", type=int, default=None,
                    help="cap pages per query — for sampling only, see `search --help`")
-    c.add_argument("--max-age-days", type=int, default=None, help="drop cards older than this")
+    c.add_argument("--max-age-days", type=int, default=None,
+                   help="search the last N+1 days, drop cards dated before N days "
+                        "ago; default since the last run — see `search --help`")
     c.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window — see `search --help`")
-    c.add_argument("--workers", type=int, default=1,
-                   help=f"parallel description fetches, capped at {MAX_FETCH_WORKERS} (default 1)")
+                   help="exact window at the source — see `search --help`. A narrower "
+                        "one on resume cuts down a run under way: finished queries "
+                        "and fetched descriptions are kept")
+    c.add_argument("--workers", type=int, default=None,
+                   help=f"parallel description fetches, capped at {MAX_FETCH_WORKERS} "
+                        f"(default 1, or what an interrupted run started with)")
     c.set_defaults(func=cmd_collect)
+
+    cs = sub.add_parser("collect-status", help="is a collect running, how far it got, "
+                                               "how it ended, what to run next")
+    cs.add_argument("-o", "--out", default=None, help="as given to collect")
+    cs.add_argument("--state", default=None, help="as given to collect")
+    cs.add_argument("--json", action="store_true", help="the same, as JSON")
+    cs.set_defaults(func=cmd_collect_status)
 
     f = sub.add_parser("fetch", help="fetch full postings")
     f.add_argument("job_ids", nargs="*")
