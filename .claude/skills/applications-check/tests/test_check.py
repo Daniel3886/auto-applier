@@ -12,6 +12,19 @@ def rec(company, title, description=TEXT, **extra):
     return {"company": company, "title": title, "description": description, **extra}
 
 
+class ThresholdsTest(unittest.TestCase):
+    def test_thresholds_are_the_measured_ones(self):
+        # These lines were measured on real batches (see the comments above them in
+        # check.py and applications-check/SKILL.md). Changing one without re-measuring
+        # risks merging two different jobs, so this test makes the change deliberate:
+        # re-measure, then update both the constant and this test.
+        self.assertEqual(
+            (check.AUTO_MERGE, check.SUSPECT, check.AGENCY),
+            (0.85, 0.50, 0.35),
+            "duplicate thresholds changed: re-measure first (CONTRIBUTING.md, Triage)",
+        )
+
+
 class NamesTest(unittest.TestCase):
     def test_company_suffix_noise_is_ignored(self):
         self.assertEqual(check.company_key("Acme Poland"), check.company_key("Acme"))

@@ -75,7 +75,21 @@ that essay questions are answered from. After that:
 
 ## Where things are found
 
-Your data is always `data/` at the root of this repo. See `CLAUDE.md` for the full map.
+The skills run as one pipeline: `job-triage` (with `applications-check`) keeps or rejects
+vacancies → `resume-blocks` → `resume-render` → `resume-pdf` tailor a resume for each one
+kept → `apply-method-triage` and `apply-to-jobs` apply. `setup` comes first and hands over to
+`profile-interview` and `import-stories` (or `migrate-data` for an old layout).
+
+| Where | What |
+| --- | --- |
+| `data/` | your private data repo; its `README.md` maps every file |
+| `.claude/skills/<skill>/SKILL.md` | how each skill runs; its scripts and `tests/` sit beside it |
+| `.claude/skills/apply-to-jobs/scripts/` | the apply scripts; `lib/` holds the shared path, matcher and form vocabulary |
+| `.claude/skills/apply-to-jobs/browser/README.md` | the browser capabilities an apply run needs and which tool provides each |
+| `evals/`, `fixtures/persona/` | agent evals against a fictional candidate ([README](evals/README.md)) |
+| `tests/` | checks shared by every skill |
+
+How to change the code safely: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
 
