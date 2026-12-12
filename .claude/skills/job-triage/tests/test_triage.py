@@ -184,12 +184,33 @@ class RouteTest(unittest.TestCase):
         result, _ = self.run_route([
             {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
             {"ref": "onetap:2", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - Java only."},
+        ])
+        items = result["onetap_bulk_update_applications"]["items"]
+        self.assertEqual([i["vacancyId"] for i in items], ["1", "2"])
+        self.assertEqual(result["dropped"], [])
+
+    def test_an_unreadable_onetap_posting_is_not_written(self):
+        # onetap's bulk_update_applications has no UNREADABLE status and rejects
+        # the whole call over one such item.
+        result, err = self.run_route([
+            {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."},
             {"ref": "onetap:9", "verdict": "UNREADABLE"},
         ])
         items = result["onetap_bulk_update_applications"]["items"]
-        self.assertEqual([i["vacancyId"] for i in items], ["1", "2", "9"])
-        self.assertEqual(items[2]["notes"], "posting removed")
-        self.assertEqual(result["dropped"], [])
+        self.assertEqual([i["vacancyId"] for i in items], ["1"])
+        self.assertEqual([u["ref"] for u in result["onetap_unreadable"]], ["onetap:9"])
+        self.assertEqual(result["counts"]["onetap_unreadable"], 1)
+        self.assertIn("onetap:9", err)
+
+    def test_route_only_emits_statuses_onetap_accepts(self):
+        onetap_statuses = {"NOT_INTERESTED", "SAVED", "APPLIED", "REJECTED", "TEST_TASK",
+                           "INTERVIEW", "OFFER_MADE", "HIRED", "ARCHIVED"}
+        result, _ = self.run_route([
+            {"ref": f"onetap:{i}", "verdict": v, "reason": "Gate 1 - reason."}
+            for i, v in enumerate(triage.FINAL_VERDICTS)
+        ])
+        for item in result["onetap_bulk_update_applications"]["items"]:
+            self.assertIn(item["status"], onetap_statuses)
 
     def test_undecided_and_unknown_verdicts_are_never_written(self):
         result, err = self.run_route([

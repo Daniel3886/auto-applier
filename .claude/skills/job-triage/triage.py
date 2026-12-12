@@ -278,9 +278,11 @@ def cmd_collect(args):
 
     cmd = [sys.executable, LINKEDIN, "collect", "-o", args.out,
            "--workers", str(args.workers)]
-    if args.max_age_days:
+    # No age flag at all: linkedin.py picks the default window itself (since
+    # the last run, capped at filters.json's window).
+    if args.max_age_days is not None:
         cmd += ["--max-age-days", str(args.max_age_days)]
-    if args.since_days:
+    if args.since_days is not None:
         cmd += ["--since-days", str(args.since_days)]
     if args.max_pages:
         cmd += ["--max-pages", str(args.max_pages)]
@@ -351,7 +353,7 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
-    dropped, bad_notes = [], []
+    dropped, bad_notes, onetap_unreadable = [], [], []
     skipped = 0
 
     for v in verdicts:
@@ -381,6 +383,13 @@ def cmd_route(args):
         source, sid = ref.split(":", 1)
 
         if source == "onetap":
+            # onetap has no UNREADABLE status: bulk_update_applications rejects
+            # the whole call over one such item. An onetap posting is usually
+            # only truncated, not gone, so it is written nowhere and comes back
+            # next run, like UNDECIDED; the report lists it.
+            if verdict == "UNREADABLE":
+                onetap_unreadable.append({"ref": ref, "reason": reason})
+                continue
             onetap_items.append({
                 "vacancyId": sid,
                 "status": verdict,
@@ -444,6 +453,11 @@ def cmd_route(args):
                          f"written: "
                          + ", ".join(f"{d['ref']} ({d['verdict']!r})" for d in dropped)
                          + "\n")
+    if onetap_unreadable:
+        sys.stderr.write(f"NOTE: {len(onetap_unreadable)} onetap postings are UNREADABLE "
+                         f"and were NOT written (onetap has no such status; they "
+                         f"resurface next run): "
+                         + ", ".join(u["ref"] for u in onetap_unreadable) + "\n")
     if bad_notes:
         sys.exit("refusing to route: a written verdict needs a real note, not an empty "
                  "or placeholder one:\n"
@@ -454,6 +468,7 @@ def cmd_route(args):
         "linkedin_create_custom_vacancy": linkedin_creates,
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
+        "onetap_unreadable": onetap_unreadable,
         "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
@@ -462,6 +477,7 @@ def cmd_route(args):
             "linkedin_dismissals": sum(1 for a in linkedin_actions if a["action"] == "dismiss"),
             "linkedin_ledger": len(ledger),
             "undecided": len(undecided),
+            "onetap_unreadable": len(onetap_unreadable),
             "gateway_archived": len(gateway_archived),
         },
     }
@@ -720,11 +736,14 @@ def main():
     c = sub.add_parser("collect", help="run one source's fetch end to end")
     c.add_argument("--source", required=True, choices=["linkedin"])
     c.add_argument("-o", "--out", required=True, help="where to write the fetched jobs")
-    c.add_argument("--max-age-days", type=int, default=None)
+    c.add_argument("--max-age-days", type=int, default=None,
+                   help="search the last N days (narrowed at LinkedIn itself). "
+                        "Default: since the last run, capped at filters.json's window "
+                        "— see sources/linkedin.py search --help")
     c.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window instead of "
-                        "filters.json's configured one — for a narrow ad-hoc ask "
-                        "(e.g. 'since Saturday'), see sources/linkedin.py search --help")
+                   help="exact window at the source, fractional days ok — for an "
+                        "ask like 'since Saturday 14:00'; a narrower one on resume "
+                        "cuts down a run under way")
     c.add_argument("--max-pages", type=int, default=None)
     c.add_argument("--query", action="append", help="run only this expanded cell (repeatable)")
     c.add_argument("--location", action="append", help="run only this location group (repeatable)")

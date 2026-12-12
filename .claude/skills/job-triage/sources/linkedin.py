@@ -455,35 +455,163 @@ def expand_queries(filters):
     return out, collapsed
 
 
-def override_time_window(queries, since_days):
-    """Replace each query's f_TPR with an exact custom window.
+def override_time_window(queries, seconds):
+    """Replace each query's f_TPR with an exact window of `seconds`.
 
     f_TPR takes any r<seconds> value, not just the four constants documented
     in filters.json (r86400/r604800/r1209600/r2592000) — confirmed live
     2026-09-15: f_TPR=r200000 (~2.3 days) returned only cards dated within
-    that window. For an ad-hoc narrow ask ("since Saturday") this is the
-    right lever: it cuts the request/fetch volume at the source, instead of
-    running the full configured window (14 days by default) and throwing most
-    of it away with --max-age-days, which only filters client-side after
-    every card and description has already been paged through and fetched.
+    that window. Narrowing it here cuts the pages and the descriptions at the
+    source; a cutoff applied only after the fact (what --max-age-days used to
+    be) pages through the whole configured window and throws most of it away
+    — 1035 of 1917 cards on 2026-12-12, for a 7-day ask on a 30-day window.
     """
-    seconds = max(1, round(since_days * 86400))
-    tpr = f"r{seconds}"
+    tpr = f"r{max(1, int(seconds))}"
     for q in queries:
         q["params"]["f_TPR"] = tpr
     return queries
 
 
-def age_cutoff(max_age_days):
+def config_window_seconds(filters):
+    """The widest f_TPR filters.json asks for, in seconds; None if any cell
+    has no window at all (onetap's "ALL")."""
+    times = filters.get("defaults", {}).get("timePosted") or [None]
+    seconds = []
+    for t in times:
+        m = re.fullmatch(r"r(\d+)", t or "")
+        if not m:
+            return None
+        seconds.append(int(m.group(1)))
+    return max(seconds)
+
+
+def last_judged_at(ledger):
+    """When the last run judged anything: the latest `judged_at` in the ledger.
+
+    That is "the last run". A run that collected but never got as far as
+    judging leaves no mark, so the next window is wider, never narrower.
+    """
+    latest = None
+    for rec in ledger.get("jobs", {}).values():
+        try:
+            t = datetime.fromisoformat(rec.get("judged_at") or "")
+        except ValueError:
+            continue
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=timezone.utc)
+        if latest is None or t > latest:
+            latest = t
+    return latest
+
+
+def window_gap(last_run, starts):
+    """The dates a window starting at the latest of `starts` leaves out after
+    `last_run`, or None when it reaches back far enough."""
+    starts = [s for s in starts if s is not None]
+    if last_run is None or not starts:
+        return None
+    start = max(starts)
+    if start <= last_run:
+        return None
+    return {"from": last_run.date().isoformat(),
+            "to": (start - timedelta(microseconds=1)).date().isoformat(),
+            "last_run": last_run.isoformat()}
+
+
+def resolve_window(since_days, max_age_days, filters, ledger, now=None):
+    """Decide the window a run searches LinkedIn with and the cutoff it
+    filters cards by, once, at the start of the run.
+
+      --max-age-days N   f_TPR of N+1 days, cards dated before midnight N days
+                         ago dropped. The extra day is because f_TPR counts
+                         seconds back from now and the cutoff counts from
+                         midnight: without it the boundary day is cut short.
+      --since-days X     f_TPR of exactly X days (fractional), no cutoff. With
+                         --max-age-days as well, f_TPR comes from this flag
+                         and the cutoff from the other.
+      neither            since the last run: N = whole days since the latest
+                         `judged_at` in the ledger, as --max-age-days N — but
+                         never wider than filters.json's window, and with an
+                         empty ledger that window as configured.
+
+    A window that starts after the last run carries `gap`: the dates it
+    skips — an explicit one shorter than the time since, or the default capped
+    at the configured window. The run warns and goes on.
+    """
+    now = now or datetime.now(timezone.utc)
+    last = last_judged_at(ledger)
+    window = {"origin": None, "f_TPR": None, "cutoff": None,
+              "last_run": last.isoformat() if last else None, "gap": None}
+    if since_days is None and max_age_days is None:
+        cfg = config_window_seconds(filters)
+        if last is None:
+            window["origin"] = "config: the ledger is empty"
+            return window
+        days = (now.date() - last.date()).days
+        if cfg is not None and (days + 1) * 86400 >= cfg:
+            window["origin"] = (f"config: {days} days since the last run is past "
+                                f"the configured window")
+            # Capped, the default does not reach back to the last run either.
+            window["gap"] = window_gap(last, [now - timedelta(seconds=cfg)])
+            return window
+        window["origin"] = f"since the last run ({days} days)"
+        window["f_TPR"] = f"r{(days + 1) * 86400}"
+        window["cutoff"] = age_cutoff(days, now).isoformat()
+        return window
+
+    if since_days is not None:
+        window["f_TPR"] = f"r{max(1, round(since_days * 86400))}"
+        window["origin"] = f"--since-days {since_days:g}"
+    else:
+        window["f_TPR"] = f"r{(max_age_days + 1) * 86400}"
+    if max_age_days is not None:
+        window["cutoff"] = age_cutoff(max_age_days, now).isoformat()
+        window["origin"] = " ".join(filter(None, [window["origin"],
+                                                  f"--max-age-days {max_age_days}"]))
+    window["gap"] = explicit_gap(window, last, now)
+    return window
+
+
+def explicit_gap(window, last, now):
+    tpr = window.get("f_TPR")
+    source_start = now - timedelta(seconds=int(tpr[1:])) if tpr else None
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window.get("cutoff") else None
+    return window_gap(last, [source_start, cutoff])
+
+
+def apply_window(queries, window):
+    if window.get("f_TPR"):
+        override_time_window(queries, int(window["f_TPR"][1:]))
+    return queries
+
+
+def describe_window(window):
+    tpr = window.get("f_TPR")
+    source = (f"LinkedIn f_TPR={tpr} ({int(tpr[1:]) / 86400:g} days)" if tpr
+              else "LinkedIn window as configured in filters.json")
+    cut = (f", dropping cards dated before {window['cutoff'][:10]}"
+           if window.get("cutoff") else "")
+    return f"window: {source}{cut} — {window['origin']}"
+
+
+def warn_gap(window):
+    gap = window.get("gap")
+    if gap:
+        sys.stderr.write(f"WARNING: the window leaves a gap after the last run "
+                         f"({gap['last_run'][:16]}): postings dated {gap['from']} "
+                         f"to {gap['to']} are not collected. Going on.\n")
+
+
+def age_cutoff(max_age_days, now=None):
     """Midnight N days ago, not "N*24h ago" — `posted_at` is a date with no
     time of day, so comparing it against a same-day cutoff that carries the
     current wall-clock time drops the entire boundary day. Confirmed
     2026-09-16: --max-age-days 2 run at 17:18 UTC dropped all 113 postings
     dated two days back, because midnight (their implicit time) is always
     before 17:18 on the same calendar day."""
-    if not max_age_days:
+    if max_age_days is None:
         return None
-    cutoff = datetime.now(timezone.utc) - timedelta(days=max_age_days)
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=max_age_days)
     return cutoff.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
@@ -542,8 +670,11 @@ def cmd_search(args):
         queries = [q for q in queries if q["name"] in args.query]
     if not queries:
         sys.exit("no queries left after filtering — check --location / --keyword / --query")
-    if args.since_days:
-        queries = override_time_window(queries, args.since_days)
+    led = load_ledger()
+    window = resolve_window(args.since_days, args.max_age_days, filters, led)
+    apply_window(queries, window)
+    sys.stderr.write(describe_window(window) + "\n")
+    warn_gap(window)
 
     if args.dry_run:
         caps = [resolve_pages(args.max_pages, q["max_pages"]) for q in queries]
@@ -554,6 +685,7 @@ def cmd_search(args):
             "queries": len(queries),
             "collapsed_as_duplicates": collapsed,
             "pages_per_query": pages_note,
+            "window": window,
             "estimated_requests": (sum(caps) if all(caps)
                                    else "unknown — uncapped queries page until "
                                         "the endpoint runs dry"),
@@ -566,14 +698,13 @@ def cmd_search(args):
         }, indent=2, ensure_ascii=False))
         return
 
-    led = load_ledger()
     known = led["jobs"]
 
     sys.stderr.write(f"{len(queries)} queries "
                      f"({collapsed} collapsed as duplicate requests)\n")
     seen, new = {}, {}
     tally = {"already_judged": 0, "stale": 0}
-    cutoff = age_cutoff(args.max_age_days)
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window["cutoff"] else None
     started = time.monotonic()
     for n, q in enumerate(queries, 1):
         sys.stderr.write(f"[{n}/{len(queries)}] {q['name']}\n")
@@ -594,6 +725,8 @@ def cmd_search(args):
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "queries_run": len(queries),
         "queries_collapsed": collapsed,
+        "window": window,
+        "window_gap": window["gap"],
         "new_per_location_group": per_group,
         "total_seen": len(seen),
         "already_judged": tally["already_judged"],
@@ -876,12 +1009,13 @@ def cmd_collect(args):
         queries = [q for q in queries if q["name"] in args.query]
     if not queries:
         sys.exit("no queries left after filtering — check --location / --keyword / --query")
-    if args.since_days:
-        queries = override_time_window(queries, args.since_days)
 
     run_dir = args.state or args.out + ".run"
     state_path = os.path.join(run_dir, "state.json")
     jobs_path = os.path.join(run_dir, "jobs.jsonl")
+    # --since-days stays out of the fingerprint on purpose: resuming with a
+    # narrower one is how a run already under way is cut down. The default
+    # window stays out too — it moves every time a snapshot is judged.
     fingerprint = {"queries": [q["name"] for q in queries],
                    "max_age_days": args.max_age_days, "max_pages": args.max_pages}
 
@@ -906,6 +1040,33 @@ def cmd_collect(args):
                  "started_at": datetime.now(timezone.utc).isoformat(),
                  "complete": False, "searched": [], "current": None,
                  "seen": {}, "new": [], "tally": {"already_judged": 0, "stale": 0}}
+
+    # The window is settled once, when the run starts, and kept in the
+    # checkpoint: a resumed run collects what it set out to, however much has
+    # been judged since. A narrower --since-days on resume is the one change
+    # taken — the queries still to run use it, the finished ones stand.
+    window = state.get("window")
+    if window is None:
+        window = resolve_window(args.since_days, args.max_age_days, filters,
+                                load_ledger())
+    elif args.since_days is not None:
+        tpr = f"r{max(1, round(args.since_days * 86400))}"
+        if tpr != window.get("f_TPR"):
+            window = dict(window, f_TPR=tpr,
+                          origin=f"--since-days {args.since_days:g} on resume "
+                                 f"(started as {window['origin']})")
+            last = window.get("last_run")
+            window["gap"] = explicit_gap(
+                window, datetime.fromisoformat(last) if last else None,
+                datetime.now(timezone.utc))
+            # The query cut off mid-way carries on from its page in the new
+            # window. Results come newest first (sortBy=DD), so the pages
+            # already read are the newest ones and fall inside a narrower
+            # window too; starting over would spend them again.
+    state["window"] = window
+    apply_window(queries, window)
+    sys.stderr.write(describe_window(window) + "\n")
+    warn_gap(window)
     fetched = load_fetched(jobs_path)
     if state["searched"] or state["current"] or fetched:
         sys.stderr.write(f"resuming {run_dir}: {len(state['searched'])}/{len(queries)} "
@@ -926,7 +1087,7 @@ def cmd_collect(args):
     seen = state["seen"]
     new = {jid: seen[jid] for jid in state["new"]}
     known = load_ledger()["jobs"]
-    cutoff = age_cutoff(args.max_age_days)
+    cutoff = datetime.fromisoformat(window["cutoff"]) if window["cutoff"] else None
     jobs_file = open(jobs_path, "a")
     started = time.monotonic()
 
@@ -953,6 +1114,8 @@ def cmd_collect(args):
             "complete": state["complete"],
             "queries_done": len(state["searched"]),
             "queries_total": len(queries),
+            "window": window,
+            "window_gap": window["gap"],
             "queries_pending": [q["name"] for q in queries
                                 if q["name"] not in state["searched"]],
             "total_seen": len(seen),
@@ -1032,7 +1195,7 @@ def cmd_collect(args):
     summary = {k: result[k] for k in (
         "complete", "queries_done", "queries_total", "total_seen", "already_judged",
         "dropped_as_stale", "new_count", "not_yet_fetched", "judged_since_snapshot",
-        "ok", "failed")}
+        "ok", "failed", "window", "window_gap")}
     summary.update({"out": args.out, "checkpoint": run_dir})
     print(json.dumps(summary, indent=2))
     if not result["complete"]:
@@ -1087,7 +1250,10 @@ def cmd_ledger(args):
         print(json.dumps([j for j in jobs if j.get("verdict") == "SAVED"],
                          indent=2, ensure_ascii=False))
         return
-    print(json.dumps({"total": len(jobs), "by_verdict": counts}, indent=2))
+    window = resolve_window(None, None, load_filters(), led)
+    print(json.dumps({"total": len(jobs), "by_verdict": counts,
+                      "last_judged_at": window["last_run"],
+                      "default_window": window}, indent=2))
 
 
 def main():
@@ -1106,14 +1272,16 @@ def main():
                         "each query pages until the endpoint runs dry. Use this to "
                         "sample cheaply, not to shorten a real run — a cap silently "
                         "truncates (measured: a 3-page cap saw 28 of 402 postings)")
-    s.add_argument("--max-age-days", type=int, default=None, help="drop cards older than this")
+    s.add_argument("--max-age-days", type=int, default=None,
+                   help="search LinkedIn's last N+1 days (f_TPR) and drop cards dated "
+                        "before midnight N days ago. Default: since the last run "
+                        "(latest judged_at in the ledger), capped at filters.json's "
+                        "window; the configured window when the ledger is empty")
     s.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window (fractional days ok) "
-                        "instead of filters.json's configured one. f_TPR takes any "
-                        "r<seconds>, not just the 4 documented constants (confirmed "
-                        "2026-09-15) — use this for a narrow ad-hoc ask instead of "
-                        "running the full configured window and dropping most of it "
-                        "with --max-age-days after the fact")
+                   help="search exactly this window at the source (fractional days "
+                        "ok, e.g. 'since Saturday 14:00'), no date cutoff. With "
+                        "--max-age-days as well, f_TPR comes from this one and the "
+                        "cutoff from that one")
     s.set_defaults(func=cmd_search)
 
     c = sub.add_parser("collect", help="search + fetch as one interruptible, resumable run")
@@ -1129,9 +1297,13 @@ def main():
     c.add_argument("--keyword", action="append", help="run only this keyword (repeatable)")
     c.add_argument("--max-pages", type=int, default=None,
                    help="cap pages per query — for sampling only, see `search --help`")
-    c.add_argument("--max-age-days", type=int, default=None, help="drop cards older than this")
+    c.add_argument("--max-age-days", type=int, default=None,
+                   help="search the last N+1 days, drop cards dated before N days "
+                        "ago; default since the last run — see `search --help`")
     c.add_argument("--since-days", type=float, default=None,
-                   help="override f_TPR with this exact window — see `search --help`")
+                   help="exact window at the source — see `search --help`. A narrower "
+                        "one on resume cuts down a run under way: finished queries "
+                        "and fetched descriptions are kept")
     c.add_argument("--workers", type=int, default=1,
                    help=f"parallel description fetches, capped at {MAX_FETCH_WORKERS} (default 1)")
     c.set_defaults(func=cmd_collect)
