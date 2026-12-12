@@ -74,11 +74,19 @@ order of 600-900 search requests at ~1.75s each. Check it with
               These are LinkedIn's own UI presets, not the only valid values -
               f_TPR accepts ANY r<seconds> (confirmed live 2026-09-15:
               f_TPR=r200000 returned only cards dated within that ~2.3-day
-              window). For a narrow ad-hoc ask ('since Saturday') pass
-              `search`/`collect --since-days <N>` instead of running the full
-              window configured here and throwing most of it away afterwards
-              with --max-age-days, which only drops cards client-side AFTER
-              they were already paged through and fetched.
+              window; again 2026-12-12: with f_TPR of 7 days, 0 cards came
+              back older than 7 days). The value here is the ceiling, not
+              what every run sends: each run narrows f_TPR at the source —
+                --max-age-days N   f_TPR of N+1 days, plus a local cutoff at
+                                   midnight N days ago
+                --since-days X     f_TPR of exactly X days, no cutoff; with
+                                   both, f_TPR from this one
+                no flag            since the latest judged_at in the ledger,
+                                   as --max-age-days; capped at this window,
+                                   and this window when the ledger is empty
+              Before 2026-12-12 --max-age-days only filtered locally, so a
+              7-day ask paged the whole 30-day window: 1035 of 1917 cards
+              were thrown away after being paged through.
   workplace   REMOTE | HYBRID | ONSITE (declared intent, see above)
 ```
 

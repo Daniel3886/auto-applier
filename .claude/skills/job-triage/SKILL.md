@@ -58,7 +58,7 @@ python3 $S/triage.py sources          # what exists, its state, its filters
 **LinkedIn only:**
 
 ```bash
-python3 $S/triage.py collect --source linkedin --max-age-days 7 --workers 2 -o /tmp/linkedin.json
+python3 $S/triage.py collect --source linkedin --workers 2 -o /tmp/linkedin.json
 python3 $S/triage.py batch --linkedin /tmp/linkedin.json -o /tmp/batch.json
 python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 # ... judge, then check the keepers against the pipeline ...
@@ -220,11 +220,21 @@ items, and expands the collapsed copies. A by-eye pipeline check compares titles
 under a new title, so only `match`, which compares descriptions, catches it.
 `route` is also what refuses a non-final verdict or a placeholder note.
 
-### 0. Ask how hard to parallelise
+### 0. Ask the window and how hard to parallelise
 
 Before collecting, ask the candidate — one `AskUserQuestion` call, only the
 questions that apply to this run's sources:
 
+0. **LinkedIn window.** Read it first: `python3 $S/sources/linkedin.py ledger`
+   gives `last_judged_at` (the last run) and `default_window`. Offer
+   **"since the last run (N days, from DD.MM)" (recommended)** — no flag, the
+   default — then **7 days** (`--max-age-days 7`) and a number of their own.
+   When the default is capped at the configured window (`origin` starts with
+   `config:` and the last run is older than that window), say so: it does not
+   reach back to the last run either. When the candidate's pick is shorter than
+   the time since the last run, name the dates it leaves out in the question
+   itself ("7 days skips 10.11–04.12; nothing from those dates will be
+   collected"), so they choose with the full picture.
 1. **Description fetches** (LinkedIn): 1, 2 (recommended) or 3 workers →
    `--workers` in step 1. Reads send no cookies, so the account is never
    exposed; but the IP is the one the candidate's browser uses, and LinkedIn
@@ -292,8 +302,34 @@ never the `total`.
 public `jobs-guest` endpoints. (Only the *writes* in step 5 need a session.)
 
 ```bash
-python3 $S/triage.py collect --source linkedin --max-age-days 7 --workers 2 -o /tmp/linkedin.json
+python3 $S/triage.py collect --source linkedin --workers 2 -o /tmp/linkedin.json
 ```
+
+Add `--max-age-days N` when the candidate picked N days in step 0; with no
+flag the window runs since the last run. Either way the window is applied at
+LinkedIn itself:
+
+- **`--max-age-days N`** sends LinkedIn `f_TPR` of N+1 days and drops, on top,
+  any card dated before midnight N days ago (LinkedIn occasionally slips an
+  older one in). The extra day is because `f_TPR` counts seconds back from now
+  and the cutoff counts from midnight; without it the boundary day is cut short.
+- **No flag** is `--max-age-days` of the days since the latest `judged_at` in
+  `linkedin/ledger.json`, but never wider than the window in
+  `linkedin/filters.json` (`defaults.timePosted`, 30 days today, synced from
+  onetap). An empty ledger, or a last run older than that, uses the configured
+  window as it is. A run that stopped before anything was judged leaves no
+  mark, so the next window is wider, not narrower.
+- The window is settled when the run starts and kept in the checkpoint: a
+  resumed run collects the same window, however much was judged in between.
+- **A gap warning.** When the window starts after the last run — an explicit
+  one shorter than the time since, or the default capped at the configured
+  window — stderr
+  prints `WARNING: the window leaves a gap…` with the dates, and the summary
+  carries `window_gap: {from, to}`. The run goes on — the choice was the
+  candidate's — but the gap goes in the report (step 10).
+
+`--dry-run` on `sources/linkedin.py search` shows the `f_TPR` each query will
+send before anything is spent.
 
 That runs search and fetch **interleaved**: each query's new postings are
 fetched as soon as that query is searched. `--workers` is the answer from
@@ -301,8 +337,8 @@ step 0 (default 1, capped at 4). It parallelises the description fetches only;
 the search itself stays one request at a time.
 
 **A run can be stopped at any point and loses nothing.** A full 14-day sweep
-was 4283 postings, ~3800 new, on 2026-09-11 — an hour or more — so this is
-built in, not an afterthought:
+was 4283 postings, ~3800 new, on 2026-09-11 — an hour or more; a 30-day one
+on 2026-12-12 ran over two hours — so this is built in, not an afterthought:
 
 - `/tmp/linkedin.json` is rewritten after every query and every 25
   descriptions. At any moment it is a valid snapshot of complete, judgeable
@@ -317,7 +353,8 @@ built in, not an afterthought:
   aborts at once; even a `kill -9` loses only the request in flight.
 - **The same command again resumes**: finished queries are not searched again,
   fetched postings are not fetched again. It refuses a checkpoint started with
-  different flags; `--fresh` discards one.
+  different flags; `--fresh` discards one. `--since-days` is the exception —
+  see "Cutting down a run under way" below.
 - Postings judged into the ledger off an earlier snapshot are left out of the
   output on resume (`judged_since_snapshot` counts them), so nothing is judged
   twice.
@@ -329,21 +366,24 @@ percentage, the unreadable count and an ETA. Run it in the background with
 stderr sent to a log (`2> collect.log`) and `tail` that to report progress.
 The search has no ETA: a query's page count is unknown until it runs dry.
 
-**A narrow ad-hoc ask ("published since Saturday") wants `--since-days`, not
-`--max-age-days`.** `--max-age-days` only drops cards *after* the full
-configured window (14 days by default) has already been paged through and
-every new description fetched — the request volume is unchanged, only what
-survives client-side filtering shrinks. `--since-days N` instead overrides
-`f_TPR` itself with an exact `r<seconds>` value, which LinkedIn's search
-actually respects (confirmed live 2026-09-15 — see `filters.json`), so the
-narrower window is applied at the source: fewer cards paged, fewer
-descriptions fetched, a much shorter run. Learned the hard way on 2026-09-15:
-a "since Saturday" request was run with the default 14-day window and
-`--max-age-days 2`, taking ~45 minutes for a ~2-day ask.
+**Rare: a window to the hour.** For an ask like "published since Saturday
+14:00", `--since-days X` sends LinkedIn an exact `f_TPR` of X days (fractional
+ok) and applies no date cutoff. With `--max-age-days` as well, `f_TPR` comes
+from `--since-days` and the cutoff from `--max-age-days`.
 
 ```bash
 python3 $S/triage.py collect --source linkedin --since-days 2.5 --workers 2 -o /tmp/linkedin.json
 ```
+
+**Cutting down a run under way.** A run that is taking too long can be
+narrowed without losing anything: stop it (Ctrl-C / `kill -INT <pid>`), then
+run the same command with a narrower `--since-days` added. The checkpoint is
+accepted — `--since-days` is not part of its fingerprint — queries already
+searched and descriptions already fetched are kept, the query that was cut off
+carries on from its page in the new window, and the rest run with it. The cutoff stays the one
+the run started with. Measured 2026-12-12: a 30-day window collected for a
+7-day ask threw away 1035 of 1917 cards as too old; restarted with
+`--since-days 7`, none were.
 
 The two halves also exist separately, when you want to inspect the search
 before spending the fetches. They are neither checkpointed nor resumable —
@@ -751,6 +791,8 @@ never report a file that was not written. The report covers:
   the **onetap** link — never the original job board or LinkedIn URL
 - every `UNDECIDED` item with the question you want answered
 - anything unreadable, and any source that failed outright
+- the LinkedIn window that was collected, and any `window_gap` from the collect
+  summary: the dates after the last run that were not collected
 
 ### When the candidate corrects a verdict
 

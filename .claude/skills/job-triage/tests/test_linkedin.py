@@ -1,4 +1,15 @@
+import contextlib
+import io
+import json
+import os
+import shutil
+import signal
+import sys
+import tempfile
 import unittest
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import linkedin
 
@@ -106,6 +117,176 @@ class LedgerTest(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 linkedin.load_ledger()
 
+
+DAY = 86400
+
+
+class CollectWindowTest(unittest.TestCase):
+    """`collect` end to end with the one HTTP function faked: which f_TPR each
+    query sends LinkedIn, what is warned about, what the checkpoint keeps."""
+
+    def setUp(self):
+        self.data = tempfile.mkdtemp()
+        os.makedirs(os.path.join(self.data, "linkedin"))
+        self.filters_path = os.path.join(self.data, "linkedin", "filters.json")
+        self.ledger_path = os.path.join(self.data, "linkedin", "ledger.json")
+        with open(self.filters_path, "w") as f:
+            json.dump({
+                "backend": "guest",
+                "defaults": {"timePosted": ["r2592000"], "sortBy": "DD"},
+                "keywords": ["React", "Node.js"],
+                "locations": [{"name": "pl", "workplace": ["REMOTE"], "geoId": "1"}],
+            }, f)
+        self.out = os.path.join(self.data, "out.json")
+        self.urls = []
+        self.interrupt_on = None   # URL count at which the run is "Ctrl-C'd"
+        self.pages = {}            # (keyword, start) -> search page HTML
+        self.handlers = {}
+        for p in [
+            mock.patch.object(linkedin, "FILTERS_PATH", self.filters_path),
+            mock.patch.object(linkedin, "LEDGER_PATH", self.ledger_path),
+            mock.patch.object(linkedin.data_dir, "find_data_dir", return_value=self.data),
+            mock.patch.object(linkedin, "get", side_effect=self.fake_get),
+            mock.patch.object(linkedin.signal, "signal",
+                              side_effect=lambda s, h: self.handlers.__setitem__(s, h)),
+            mock.patch.object(linkedin, "polite"),
+        ]:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(shutil.rmtree, self.data)
+
+    def fake_get(self, url):
+        self.urls.append(url)
+        if self.interrupt_on is not None and len(self.urls) >= self.interrupt_on:
+            self.handlers[signal.SIGINT](signal.SIGINT, None)
+        if not url.startswith(linkedin.SEARCH_URL):
+            return None           # a description: the posting is gone
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+        # An empty page, unless the test laid one out: the query is done at once.
+        return self.pages.get((q["keywords"][0], int(q["start"][0])), "")
+
+    def judged(self, *days_ago):
+        now = datetime.now(timezone.utc)
+        with open(self.ledger_path, "w") as f:
+            json.dump({"jobs": {str(i): {"job_id": str(i), "verdict": "NOT_INTERESTED",
+                                         "judged_at": (now - timedelta(days=d)).isoformat()}
+                                for i, d in enumerate(days_ago)}}, f)
+
+    def collect(self, *flags):
+        out, err = io.StringIO(), io.StringIO()
+        code = 0
+        argv = ["linkedin.py", "collect", "-o", self.out, *flags]
+        with mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                linkedin.main()
+            except SystemExit as e:
+                code = e.code
+        summary = json.loads(out.getvalue()) if out.getvalue() else None
+        return summary, err.getvalue(), code
+
+    def tprs(self, urls=None):
+        return [urllib.parse.parse_qs(urllib.parse.urlparse(u).query)["f_TPR"][0]
+                for u in self.searches(self.urls if urls is None else urls)]
+
+    def searches(self, urls):
+        return [u for u in urls if u.startswith(linkedin.SEARCH_URL)]
+
+    def keywords(self, urls):
+        return [urllib.parse.parse_qs(urllib.parse.urlparse(u).query)["keywords"][0]
+                for u in self.searches(urls)]
+
+    def test_max_age_days_narrows_the_search_at_linkedin_by_one_extra_day(self):
+        _, _, code = self.collect("--max-age-days", "7")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.tprs(), [f"r{8 * DAY}"] * 2)
+
+    def test_since_days_is_the_exact_window_in_seconds(self):
+        self.collect("--since-days", "2.5")
+        self.assertEqual(self.tprs(), [f"r{int(2.5 * DAY)}"] * 2)
+
+    def test_since_days_sets_the_source_window_when_both_are_given(self):
+        summary, _, _ = self.collect("--since-days", "2", "--max-age-days", "7")
+        self.assertEqual(self.tprs(), [f"r{2 * DAY}"] * 2)
+        cutoff = datetime.fromisoformat(summary["window"]["cutoff"])
+        self.assertEqual((datetime.now(timezone.utc).date() - cutoff.date()).days, 7)
+
+    def test_with_no_flag_the_window_runs_since_the_last_run(self):
+        self.judged(10, 3, 5)
+        self.collect()
+        self.assertEqual(self.tprs(), [f"r{4 * DAY}"] * 2)
+
+    def test_the_default_window_is_capped_at_the_configured_one(self):
+        self.judged(60)
+        summary, err, code = self.collect()
+        self.assertEqual(code, 0)
+        self.assertEqual(self.tprs(), ["r2592000"] * 2)
+        today = datetime.now(timezone.utc).date()
+        gap = summary["window_gap"]
+        self.assertEqual(gap["from"], (today - timedelta(days=60)).isoformat())
+        self.assertEqual(gap["to"], (today - timedelta(days=30)).isoformat())
+        self.assertIn("WARNING", err)
+
+    def test_an_empty_ledger_uses_the_configured_window(self):
+        summary, _, _ = self.collect()
+        self.assertEqual(self.tprs(), ["r2592000"] * 2)
+        self.assertIsNone(summary["window_gap"])
+
+    def test_a_window_shorter_than_the_time_since_the_last_run_warns_and_goes_on(self):
+        self.judged(10)
+        summary, err, code = self.collect("--max-age-days", "3")
+        self.assertEqual(code, 0)
+        self.assertTrue(summary["complete"])
+        today = datetime.now(timezone.utc).date()
+        gap = summary["window_gap"]
+        self.assertEqual(gap["from"], (today - timedelta(days=10)).isoformat())
+        self.assertEqual(gap["to"], (today - timedelta(days=4)).isoformat())
+        self.assertIn("WARNING", err)
+        self.assertIn(gap["from"], err)
+        self.assertIn(gap["to"], err)
+
+    def test_a_window_reaching_back_to_the_last_run_has_no_gap(self):
+        self.judged(3)
+        summary, err, _ = self.collect("--max-age-days", "3")
+        self.assertIsNone(summary["window_gap"])
+        self.assertNotIn("WARNING", err)
+
+    def test_a_resumed_run_keeps_the_window_it_started_with(self):
+        self.judged(3)
+        self.interrupt_on = 1
+        _, _, code = self.collect()
+        self.assertEqual(code, 130)
+        first = self.tprs()
+        self.assertEqual(first, [f"r{4 * DAY}"])
+        self.judged(3, 0)         # a snapshot was judged in between
+        self.interrupt_on = None
+        summary, err, code = self.collect()
+        self.assertEqual(code, 0, err)
+        self.assertTrue(summary["complete"])
+        self.assertEqual(self.tprs(), [f"r{4 * DAY}"] * len(self.urls))
+
+    def test_resuming_with_a_narrower_since_days_keeps_what_was_searched(self):
+        self.pages[("Node.js", 0)] = "".join(
+            CARD.format(id=i, title="Dev", company="Acme", location="Warsaw")
+            for i in range(10))
+        self.interrupt_on = 3     # stopped on Node.js's second page
+        _, _, code = self.collect("--since-days", "7")
+        self.assertEqual(code, 130)
+        self.assertEqual(self.keywords(self.urls), ["React", "Node.js", "Node.js"])
+        self.assertEqual(self.tprs(), [f"r{7 * DAY}"] * 3)
+        self.interrupt_on = None
+        before = len(self.urls)
+        summary, err, code = self.collect("--since-days", "1")
+        self.assertEqual(code, 0, err)
+        rest = self.searches(self.urls[before:])
+        # React is not searched again; Node.js carries on from its page, in
+        # the new window, with the cards it already held.
+        self.assertEqual(self.keywords(rest), ["Node.js"])
+        self.assertEqual(self.tprs(rest), [f"r{DAY}"])
+        self.assertEqual(urllib.parse.parse_qs(urllib.parse.urlparse(rest[0]).query)["start"],
+                         ["10"])
+        self.assertEqual(summary["queries_done"], 2)
+        self.assertEqual(summary["total_seen"], 10)
 
 if __name__ == "__main__":
     unittest.main()
