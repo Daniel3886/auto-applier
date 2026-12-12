@@ -351,7 +351,7 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
-    dropped, bad_notes = [], []
+    dropped, bad_notes, onetap_unreadable = [], [], []
     skipped = 0
 
     for v in verdicts:
@@ -381,6 +381,13 @@ def cmd_route(args):
         source, sid = ref.split(":", 1)
 
         if source == "onetap":
+            # onetap has no UNREADABLE status: bulk_update_applications rejects
+            # the whole call over one such item. An onetap posting is usually
+            # only truncated, not gone, so it is written nowhere and comes back
+            # next run, like UNDECIDED; the report lists it.
+            if verdict == "UNREADABLE":
+                onetap_unreadable.append({"ref": ref, "reason": reason})
+                continue
             onetap_items.append({
                 "vacancyId": sid,
                 "status": verdict,
@@ -444,6 +451,11 @@ def cmd_route(args):
                          f"written: "
                          + ", ".join(f"{d['ref']} ({d['verdict']!r})" for d in dropped)
                          + "\n")
+    if onetap_unreadable:
+        sys.stderr.write(f"NOTE: {len(onetap_unreadable)} onetap postings are UNREADABLE "
+                         f"and were NOT written (onetap has no such status; they "
+                         f"resurface next run): "
+                         + ", ".join(u["ref"] for u in onetap_unreadable) + "\n")
     if bad_notes:
         sys.exit("refusing to route: a written verdict needs a real note, not an empty "
                  "or placeholder one:\n"
@@ -454,6 +466,7 @@ def cmd_route(args):
         "linkedin_create_custom_vacancy": linkedin_creates,
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
+        "onetap_unreadable": onetap_unreadable,
         "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
@@ -462,6 +475,7 @@ def cmd_route(args):
             "linkedin_dismissals": sum(1 for a in linkedin_actions if a["action"] == "dismiss"),
             "linkedin_ledger": len(ledger),
             "undecided": len(undecided),
+            "onetap_unreadable": len(onetap_unreadable),
             "gateway_archived": len(gateway_archived),
         },
     }

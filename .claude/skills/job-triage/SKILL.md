@@ -589,6 +589,9 @@ That prints the exact arguments for each call:
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
 - `undecided` → report these to the user as questions.
+- `onetap_unreadable` → onetap postings judged `UNREADABLE`. onetap has no such
+  status (one in a `bulk_update_applications` call fails the whole call), so
+  they are written nowhere and resurface next run; list them in the report.
 - `dropped` → verdicts that are not `SAVED`, `NOT_INTERESTED` or `UNREADABLE`.
   They are written nowhere; fix the verdict file and route again.
 
