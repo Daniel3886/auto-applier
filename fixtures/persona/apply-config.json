@@ -6,7 +6,7 @@
     "resumeRepo": null,
     "baseResume": null
   },
-  "resumeFileName": "Daniel_Nowak_CV.pdf",
+  "resumeFileName": "Jan_Nowak_CV.pdf",
   "formVocabulary": {
     "note": "Phrases, not regexes. Whitespace matches loosely; a trailing * matches any letter suffix, which is what makes inflected languages tractable. These are MERGED on top of the built-in English vocabulary, never replacing it. Add the language(s) your applications are written in.",
     "fields": {},

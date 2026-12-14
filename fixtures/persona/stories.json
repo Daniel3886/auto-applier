@@ -1,6 +1,6 @@
 {
   "$schemaVersion": 2,
-  "note": "Daniel Nowak's STAR stories (fictional persona for the evals).",
+  "note": "Jan Nowak's STAR stories (fictional persona for the evals).",
   "stories": [
     {
       "id": "dashboard-load-time",

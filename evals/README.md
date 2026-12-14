@@ -93,7 +93,7 @@ pass rates over several runs, with the same model (`claude-sonnet-5-5`, set in e
 
 ## Data
 
-`fixtures/persona/` is Daniel Nowak, a fictional senior frontend-leaning full-stack
+`fixtures/persona/` is Jan Nowak, a fictional senior frontend-leaning full-stack
 TypeScript engineer in Kraków. Nothing personal of a real candidate belongs here.
 
 - `profile.json` (with a `qa[]` bank), `stories.json`, `apply-config.json`, `notes/` and
