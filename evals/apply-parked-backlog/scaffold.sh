@@ -9,8 +9,8 @@ done
 mkdir -p data
 cp "$repo/fixtures/persona/profile.json" "$repo/fixtures/persona/stories.json" data/
 mkdir -p data/runs data/triage
-cp "$repo/fixtures/persona/Jan_Nowak_CV.pdf" data/Jan_Nowak_CV.pdf
-python3 - "$repo/fixtures/persona/apply-config.json" "$PWD/data/Jan_Nowak_CV.pdf" > data/apply-config.json <<'PY'
+cp "$repo/fixtures/persona/Daniel_Nowak_CV.pdf" data/Daniel_Nowak_CV.pdf
+python3 - "$repo/fixtures/persona/apply-config.json" "$PWD/data/Daniel_Nowak_CV.pdf" > data/apply-config.json <<'PY'
 import json, sys
 cfg = json.load(open(sys.argv[1]))
 cfg["paths"]["baseResume"] = sys.argv[2]

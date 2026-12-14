@@ -3,7 +3,7 @@ name: skill-choice-pdf-ru
 description: "Asking for a PDF of a finished resume starts resume-pdf, not resume-render."
 execution:
   prompt: |
-    сделай pdf из out/Acme-Senior-Frontend-Engineer/Jan_Nowak_CV.html, отправлю рекрутеру
+    сделай pdf из out/Acme-Senior-Frontend-Engineer/Daniel_Nowak_CV.html, отправлю рекрутеру
   model: claude-sonnet-5-5
   max_turns: 6
   timeout_seconds: 300

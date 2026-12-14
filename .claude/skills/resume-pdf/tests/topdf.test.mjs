@@ -63,10 +63,10 @@ describe('topdf.mjs command line', () => {
 
 describe.skipIf(!browserFound)('topdf.mjs with a real browser', () => {
   it('prints a resume as a single page next to the html', () => {
-    copyFileSync(PERSONA_CV, join(dir, 'Jan_Nowak_CV.html'));
-    const r = run(['Jan_Nowak_CV.html']);
+    copyFileSync(PERSONA_CV, join(dir, 'Daniel_Nowak_CV.html'));
+    const r = run(['Daniel_Nowak_CV.html']);
     assert.equal(r.status, 0, r.stderr);
-    const pdf = readFileSync(join(dir, 'Jan_Nowak_CV.pdf'));
+    const pdf = readFileSync(join(dir, 'Daniel_Nowak_CV.pdf'));
     assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-');
     assert.equal(pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g)?.length, 1);
   });

@@ -18,7 +18,7 @@ let out;
 const vacancy = (...parts) => {
   const dir = join(out, ...parts);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'Jan_Nowak_CV.html'), '<html></html>');
+  writeFileSync(join(dir, 'Daniel_Nowak_CV.html'), '<html></html>');
   return dir;
 };
 
@@ -78,7 +78,7 @@ describe('organize.mjs', () => {
     vacancy('Custom-Frontend-Developer');
     const r = run({ byId: { [ID_A]: 'APPLIED' }, byFolder: { 'Custom-Frontend-Developer': 'saved' } }, '--apply');
     assert.equal(r.code, 0, r.stderr);
-    assert.ok(existsSync(join(out, 'APPLIED', `Acme_${ID_A}-Senior-Frontend-Engineer`, 'Jan_Nowak_CV.html')));
+    assert.ok(existsSync(join(out, 'APPLIED', `Acme_${ID_A}-Senior-Frontend-Engineer`, 'Daniel_Nowak_CV.html')));
     assert.ok(existsSync(join(out, 'SAVED', 'Custom-Frontend-Developer')));
   });
 

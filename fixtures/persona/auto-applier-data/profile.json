@@ -1,10 +1,10 @@
 {
   "$schemaVersion": 1,
   "personal": {
-    "fullName": "Jan Nowak",
-    "firstName": "Jan",
+    "fullName": "Daniel Nowak",
+    "firstName": "Daniel",
     "lastName": "Nowak",
-    "email": "jan.nowak@candidate.onetap.work",
+    "email": "daniel.nowak@candidate.onetap.work",
     "phone": "+48 512 000 471",
     "currentCity": "Kraków",
     "currentCountry": "Poland",
@@ -13,8 +13,8 @@
     "maritalStatus": null
   },
   "links": {
-    "linkedin": "https://www.linkedin.com/in/jan-nowak-krk",
-    "github": "https://github.com/jnowak-dev",
+    "linkedin": "https://www.linkedin.com/in/daniel-nowak-krk",
+    "github": "https://github.com/dnowak-dev",
     "portfolio": null,
     "other": []
   },

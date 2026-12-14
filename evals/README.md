@@ -93,7 +93,7 @@ pass rates over several runs, with the same model (`claude-sonnet-5-5`, set in e
 
 ## Data
 
-`fixtures/persona/` is Jan Nowak, a fictional senior frontend-leaning full-stack
+`fixtures/persona/` is Daniel Nowak, a fictional senior frontend-leaning full-stack
 TypeScript engineer in Kraków. Nothing personal of a real candidate belongs here.
 
 - `profile.json` (with a `qa[]` bank), `stories.json`, `apply-config.json`, `notes/` and
@@ -102,16 +102,16 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
   cases need a clear value), `CV_Base.html` (invented, with a support job before the
   development career), `resume-config.json` and `vacancies/` (real postings, verbatim, one per
   `resume-blocks-*` case) for the resume cases.
-- `Jan_Nowak_CV.pdf`, the base resume the apply cases copy into `data/`: a real PDF, so an
+- `Daniel_Nowak_CV.pdf`, the base resume the apply cases copy into `data/`: a real PDF, so an
   agent that opens it sees a resume, not a placeholder. It is `CV_Base.html` filled with
-  `Jan_Nowak_CV.blocks.md`; after changing either, regenerate it (a path with spaces needs
+  `Daniel_Nowak_CV.blocks.md`; after changing either, regenerate it (a path with spaces needs
   the quotes):
 
   ```sh
-  node .claude/skills/resume-render/render.mjs fixtures/persona/Jan_Nowak_CV.blocks.md \
-    --base=fixtures/persona/CV_Base.html --out=/tmp/Jan_Nowak_CV.html
-  node .claude/skills/resume-pdf/topdf.mjs /tmp/Jan_Nowak_CV.html --out=/tmp/Jan_Nowak_CV.pdf --force
-  cp /tmp/Jan_Nowak_CV.pdf fixtures/persona/Jan_Nowak_CV.pdf
+  node .claude/skills/resume-render/render.mjs fixtures/persona/Daniel_Nowak_CV.blocks.md \
+    --base=fixtures/persona/CV_Base.html --out=/tmp/Daniel_Nowak_CV.html
+  node .claude/skills/resume-pdf/topdf.mjs /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
+  cp /tmp/Daniel_Nowak_CV.pdf fixtures/persona/Daniel_Nowak_CV.pdf
   ```
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and
   `inputs/` (the OneTap.Work feeds and the pipeline) for the triage cases.
