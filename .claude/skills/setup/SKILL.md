@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set the user up — create their private data repo as data/ at the root of this repo, then fill what the parts they will use need — triage criteria and the LinkedIn search, the resume files, the profile and stories for applying. Use on a fresh clone, when any skill or script reports "No data repo found", when a part is still empty (blank criteria.md, skeleton profile.json), or when the user says "set me up", "настрой меня", "create my private repo", "fill my criteria", "I just cloned this repo".
+description: Set the user up — create their private data repo as data/ at the root of this repo, then fill what the parts they will use need — triage criteria and the LinkedIn search, the resume files, the profile and stories for applying. Use on a fresh clone, when any skill or script reports "No data repo found", when a part is still empty (blank criteria.md, skeleton profile.json), or when the user says "set me up", "create my private repo", "fill my criteria", "I just cloned this repo", including phrasings in other languages.
 ---
 
 # Set up
