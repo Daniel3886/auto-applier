@@ -25,8 +25,11 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
 
 - **Never put personal data in this repo** — not in code, skills, ATS notes, tests or fixtures.
 - **Never add a public remote to the data repo.** Private remotes only.
-- `data/linkedin/session.json` and `data/credentials.json` are credentials: never print or
-  commit them.
+- `data/linkedin/session.json` is a credential: never print or commit it (git-ignored in the
+  data repo too).
+- `data/credentials.json` holds real portal passwords: never print it and never commit it to
+  this repo. It is tracked on purpose in the private data repo (the user's decision), which is
+  why that repo never gets a public remote.
 - Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them.
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
   `scripts/lib/data-dir.mjs` / `data_dir.py`. Search it with an explicit `data/`:
