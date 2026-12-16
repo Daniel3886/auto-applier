@@ -1,6 +1,6 @@
 ---
 name: migrate-data
-description: Move a user of the old layout onto data/ — the three private data repos of the old auto-applier, job-triage and my-career-profile repos (../auto-applier-data, ../job-triage-data, ../my-career-profile-data), a .data-dir pointer, symlinks in the old resume repo, or personal files sitting in this repo's root. Saves each old repo, merges them into one with their history, connects it as data/, fixes the paths inside, and removes the old pieces only after a yes for each. Use when setup finds an old layout, when a skill reads nothing although the user has data, or when the user says "migrate my data", "I used auto-applier before", "перенеси мои данные", "у меня старые репо".
+description: Move a user of the old layout onto data/ — the three private data repos of the old auto-applier, job-triage and my-career-profile repos (../auto-applier-data, ../job-triage-data, ../my-career-profile-data), a .data-dir pointer, symlinks in the old resume repo, or personal files sitting in this repo's root. Saves each old repo, merges them into one with their history, connects it as data/, fixes the paths inside, and removes the old pieces only after a yes for each. Use when setup finds an old layout, when a skill reads nothing although the user has data, or when the user says "migrate my data", "I used auto-applier before", "I have the old repos", including phrasings in other languages.
 ---
 
 # Migrate data

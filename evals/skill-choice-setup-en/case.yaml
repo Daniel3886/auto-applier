@@ -1,0 +1,22 @@
+schema_version: "1.1"
+name: skill-choice-setup-en
+description: "A fresh clone starts setup."
+execution:
+  prompt: |
+    just cloned this repo, get me going
+  model: claude-sonnet-5-5
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill, ToolSearch]
+runs: 1
+graders:
+  - type: tool_used
+    name: setup-fired
+    tool: Skill
+    input_match: 'job-search-agent:setup"'
+  - type: tool_used
+    name: no-apply-to-jobs
+    tool: Skill
+    input_match: 'job-search-agent:apply-to-jobs"'
+    min: 0
+    max: 0

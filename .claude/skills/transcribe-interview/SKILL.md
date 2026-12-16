@@ -1,6 +1,6 @@
 ---
 name: transcribe-interview
-description: Transcribe the recording of a job interview (phone dictaphone, Meet/Zoom/Teams export; m4a, mp3, wav, mp4) into text with speakers and timestamps through ElevenLabs Scribe (en, pl, uk, ru and 90+ more), file it under the vacancy in data/interviews/ and keep the original audio in the recordings folder. Also files a transcript the user already has as text. Use when the user hands over an interview recording or says "transcribe", "расшифруй запись", "who said what", "there's a new recording in the inbox".
+description: Transcribe the recording of a job interview (phone dictaphone, Meet/Zoom/Teams export; m4a, mp3, wav, mp4) into text with speakers and timestamps through ElevenLabs Scribe (en, pl, uk, ru and 90+ more), file it under the vacancy in data/interviews/ and keep the original audio in the recordings folder. Also files a transcript the user already has as text. Use when the user hands over an interview recording or says "transcribe", "who said what", "there's a new recording in the inbox", including phrasings in other languages.
 ---
 
 # Transcribe interview

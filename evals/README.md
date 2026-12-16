@@ -50,10 +50,10 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 ### Skill choice
 
 `skill-choice-*`: which skill a phrase starts, across all thirteen skills — triage in Russian
-and English, `applications-check` for one job and for the pipeline, `setup` on a fresh clone (in Russian, twice), `migrate-data` for a user of the old repos rather than `setup`, `resume-blocks` vs `resume-render`, `resume-pdf`,
+and English, `applications-check` for one job and for the pipeline, `setup` on a fresh clone (in Russian twice, English and Polish), `migrate-data` for a user of the old repos rather than `setup` (in Russian, English and Polish), `resume-blocks` vs `resume-render`, `resume-pdf`,
 `organize-by-status`, `apply-to-jobs` vs `apply-method-triage`, `import-stories` vs
 `profile-interview`, `transcribe-interview` for an interview recording rather than
-`import-stories`, and a count question that starts nothing.
+`import-stories` (in Russian, English and Polish), and a count question that starts nothing.
 
 ## Running
 
