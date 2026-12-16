@@ -339,14 +339,20 @@ not support.
 
 ### Phase 1 — queue and resumes (parallel, no browser)
 
+Before step 1, list `data/triage/` and read the newest report. When it covers
+the SAVED queue, work from its groups instead of resolving every vacancy
+again; re-triage only when the user asks or the report misses vacancies that
+are SAVED now.
+
 1. `get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`,
    filtered per what the user chose.
 2. `get_vacancy({vacancyId})` for each → `descriptionText`, `link`, `expiresAt`.
    Anything already expired is closed out, not silently skipped:
-   `update_application_status({vacancyId, status: "NOT_INTERESTED", notes:
+   `update_application_status({vacancyId, status: "ARCHIVED", notes:
    "<date>: expired (expiresAt <date>) — not applied."})`, and it goes in the
-   end-of-run report. `expiresAt` is not authoritative on its own — the board
-   is, which is what step 3 checks.
+   end-of-run report. `ARCHIVED`, not `NOT_INTERESTED`: that status means the
+   user dismissed it, and a dead posting was only closed. `expiresAt` is not
+   authoritative on its own — the board is, which is what step 3 checks.
 3. **Probe every posting for liveness before spending anything on it** — one
    browser tab, `navigate` + one JS call per vacancy, no clicking. A job board
    routinely keeps serving a page whose apply control is already gone, and a
@@ -360,7 +366,7 @@ not support.
    JSON.stringify({ expired: dead.test(t), applyControls: apply.length, title: document.title });
    ```
 
-   Expired, or no apply control anywhere → `NOT_INTERESTED` with the reason and
+   Expired, or no apply control anywhere → `ARCHIVED` with the reason and
    the URL that said so, exactly as in step 2. Drop it from the queue **before**
    steps 4 to 6. Only the survivors get a band and a resume.
 4. **Check the survivors for duplicates** — read
@@ -430,7 +436,7 @@ path handles the rest), in one managed tab:
    posting's own Apply control to the ATS. Liveness was already settled in
    Phase 1 step 3; if a posting turns out to be dead here after all (the board
    said nothing, the ATS says the role is filled), close it out the same way —
-   `NOT_INTERESTED` with the reason — and move on.
+   `ARCHIVED` with the reason — and move on.
    Keep one tab for the whole run and follow your runtime's tab rules in
    `$BROWSER_GUIDE` — under Claude in Chrome, a control that opens a new tab
    costs you every other open form, and so does closing a tab (§ Tabs: never close one).
@@ -578,7 +584,7 @@ Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
    CV and answers with `filled`, `manual`, `failed`, `choices`, `belowFloor`, `fields`, `token`.
 2. Read the answer, not a screenshot:
    - `formOpen: false` and no `external` → the offer is dead or has no form: close it out
-     per Phase 1 step 3 (`NOT_INTERESTED`, never APPLIED). `close_tab`.
+     per Phase 1 step 3 (`ARCHIVED`, never APPLIED). `close_tab`.
    - `external: <url>` → the offer applies elsewhere: call the tool again with that URL
      (or fall to the next path if the ATS has no adapter).
    - `belowFloor: true` → stop, ask the user before anything else (§ Salary).
@@ -898,7 +904,7 @@ Per vacancy, following its ATS file:
    cases by whether the vacancy could still be applied to by hand:
    - **The posting is gone** (expired, filled, withdrawn, the ATS 404s) — it is
      dead for everyone: `update_application_status({vacancyId, status:
-     "NOT_INTERESTED", notes: "<date>: <what the page said, verbatim> — not
+     "ARCHIVED", notes: "<date>: <what the page said, verbatim> — not
      applied."})`.
    - **The posting is alive but blocked for you** (a sign-in or sign-up the
      extension could not finish, a CAPTCHA challenge, an e-mail-only application) — leave it `SAVED` with a note
@@ -1071,7 +1077,7 @@ A vacancy parked by an earlier run is not dead. Before leaving one parked again,
 6. **Park only what is truly the user's:** a voice/video recording, a CAPTCHA challenge, essays about
    things the user did that no story covers, "current pay" the user does not disclose. Say which, and
    leave the prepared values in `pending.md`.
-7. A vacancy that is expired on the source (Indeed "expired") → `NOT_INTERESTED`, not parked.
+7. A vacancy that is expired on the source (Indeed "expired") → `ARCHIVED`, not parked.
 8. Pay under the floor: the user decides — "not interested" closes it (`NOT_INTERESTED`), "apply anyway" quotes the floor.
 
 ### Things you never do on an employer's form
@@ -1115,7 +1121,7 @@ it as the only copy of the work: everything prepared goes into `pending.md` and
 ### End of run
 
 Summarize, with reasons: applied; still `SAVED` because something blocks them
-and what the user has to do; and closed as `NOT_INTERESTED` because the posting
+and what the user has to do; and closed as `ARCHIVED` because the posting
 was gone — name those explicitly, they are the ones the user never sees again.
 Say where the per-vacancy record is (`data/runs/<run-id>/<Company>_<vacancyId>/` —
 `answers.md` and `filled-form.gif`) and name any vacancy whose answer sheet or
