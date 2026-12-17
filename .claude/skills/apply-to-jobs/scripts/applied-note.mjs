@@ -22,7 +22,8 @@ import { requireDataDir } from "./lib/data-dir.mjs";
 export const NOTE_CAP = 1000;
 const EVIDENCE = ["answers.md", "filled-form.gif", "submitted.gif"];
 const sentence = (s) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
-const today = () => new Date().toISOString().slice(0, 10);
+const pad = (n) => String(n).padStart(2, "0");
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 export function buildNote(dataDir, opts) {
   const dir = opts.dir.replace(/\/+$/, "");
@@ -40,7 +41,7 @@ export function buildNote(dataDir, opts) {
     salary = quote.note;
   }
 
-  const date = opts.date ?? today();
+  const date = opts.date ?? localDate();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`--date must be YYYY-MM-DD, got: ${date}`);
   const evidence = EVIDENCE.filter((f) => existsSync(join(abs, f)));
   const described = evidence.map((f) => (f === "answers.md" ? "answers.md (every question and answer)" : f));

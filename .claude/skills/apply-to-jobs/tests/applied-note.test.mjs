@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SCRIPTS, makeDataDir } from "./helpers.mjs";
+import { localDate } from "../scripts/applied-note.mjs";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
@@ -90,4 +91,15 @@ describe("applied-note.mjs", () => {
     assert.equal(note("--quote", "quote.json").status, 1);
   });
 
+  it("dates the note by the local calendar, not UTC", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "Europe/Warsaw";
+    try {
+      // 00:30 on 17 December in Warsaw is still 16 December in UTC.
+      assert.equal(localDate(new Date("2026-12-16T23:30:00Z")), "2026-12-17");
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
 });
