@@ -101,6 +101,17 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
   cases need a clear value), `CV_Base.html` (invented, with a support job before the
   development career), `resume-config.json` and `vacancies/` (real postings, verbatim, one per
   `resume-blocks-*` case) for the resume cases.
+- `Daniel_Nowak_CV.pdf`, the base resume the apply cases copy into `data/`: a real PDF, so an
+  agent that opens it sees a resume, not a placeholder. It is `CV_Base.html` filled with
+  `Daniel_Nowak_CV.blocks.md`; after changing either, regenerate it (a path with spaces needs
+  the quotes):
+
+  ```sh
+  node .claude/skills/resume-render/render.mjs fixtures/persona/Daniel_Nowak_CV.blocks.md \
+    --base=fixtures/persona/CV_Base.html --out=/tmp/Daniel_Nowak_CV.html
+  node .claude/skills/resume-pdf/topdf.mjs /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
+  cp /tmp/Daniel_Nowak_CV.pdf fixtures/persona/Daniel_Nowak_CV.pdf
+  ```
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and
   `inputs/` (the OneTap.Work feeds and the pipeline) for the triage cases.
 - The triage cases' OneTap.Work mocks are **generated** from `inputs/`. Never edit them by
