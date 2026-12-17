@@ -916,8 +916,8 @@ Per vacancy, following its ATS file:
    ```
 
    Build it with `node $APPLIED_NOTE --dir runs/<run-id>/<Company>_<vacancyId> --ats
-   "<ATS>" --signal "<success signal>" --resume "<resume folder name>" --quote
-   <the folder's quote.json>`, or `--salary "<line>"` instead of `--quote` when the form
+   "<ATS>" --signal "<success signal>" --resume "<resume folder name>"`. It takes the
+   salary line from the folder's `quote.json`; add `--salary "<line>"` instead when the form
    asked no salary or the user approved a figure. Pass its output as `notes`
    unchanged. It refuses without `answers.md` (write that first) and over the cap.
 

@@ -3,14 +3,15 @@
 // step 9) asks for, built from the run folder, so it is the same shape on every vacancy.
 //
 //   applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats "<ATS>" --signal "<success text>"
-//                    --resume "<out-folder name>" (--quote <salary-quote --json file> | --salary "<line>")
+//                    --resume "<out-folder name>" [--salary "<line>"]
 //                    [--caveat "<one line>"] [--date YYYY-MM-DD] [--json]
 //
-// --quote   the saved output of salary-quote.mjs --json; its `note` is the salary line.
-// --salary  the line itself, for "not asked on the form" or a figure the user approved.
+// The salary line is the `note` of quote.json in the --dir folder, the saved output of
+// salary-quote.mjs --json. --salary replaces it, for "not asked on the form" or a figure
+// the user approved.
 // A below-floor quote is refused without --salary: the user decides that figure, not the script.
 //
-// Exit 0 with the note on stdout, 1 when answers.md is missing, the note is over OneTap.Work's
+// Exit 0 with the note on stdout, 1 when answers.md or quote.json is missing, the note is over OneTap.Work's
 // 1000-character cap, or an argument is wrong.
 
 import { existsSync, readFileSync } from "node:fs";
@@ -31,8 +32,10 @@ export function buildNote(dataDir, opts) {
 
   let salary = opts.salary;
   if (!salary) {
-    const quote = JSON.parse(readFileSync(opts.quote, "utf8"));
-    if (typeof quote.note !== "string") throw new Error("--quote is not salary-quote.mjs --json output");
+    const quotePath = join(abs, "quote.json");
+    if (!existsSync(quotePath)) throw new Error(`no quote.json in ${dir}: save salary-quote.mjs --json output there, or pass --salary`);
+    const quote = JSON.parse(readFileSync(quotePath, "utf8"));
+    if (typeof quote.note !== "string") throw new Error(`${dir}/quote.json is not salary-quote.mjs --json output`);
     if (quote.belowFloor) throw new Error("the quote is below the floor: pass the figure the user approved with --salary");
     salary = quote.note;
   }
@@ -55,7 +58,7 @@ export function buildNote(dataDir, opts) {
   return { note, length: note.length, missing: EVIDENCE.filter((f) => !evidence.includes(f)) };
 }
 
-const FLAGS = ["dir", "ats", "signal", "resume", "quote", "salary", "caveat", "date"];
+const FLAGS = ["dir", "ats", "signal", "resume", "salary", "caveat", "date"];
 
 function main(argv) {
   const opts = {};
@@ -68,7 +71,6 @@ function main(argv) {
   }
   const missing = ["dir", "ats", "signal", "resume"].filter((k) => !opts[k]);
   if (missing.length) return usage(`missing --${missing.join(", --")}`);
-  if (!opts.quote === !opts.salary) return usage("pass exactly one of --quote and --salary");
   try {
     const result = buildNote(requireDataDir(), opts);
     console.log(json ? JSON.stringify(result, null, 2) : result.note);
@@ -83,7 +85,7 @@ function main(argv) {
 function usage(msg) {
   console.error(
     `${msg}\nusage: applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats <ATS> --signal <text> ` +
-      `--resume <out-folder> (--quote <file> | --salary <line>) [--caveat <line>] [--date YYYY-MM-DD] [--json]`,
+      `--resume <out-folder> [--salary <line>] [--caveat <line>] [--date YYYY-MM-DD] [--json]`,
   );
   return 1;
 }
