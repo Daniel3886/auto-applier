@@ -1173,7 +1173,8 @@ capture is missing or incomplete.
 List the figure quoted for each application and where its band came from, list
 every new `qa[]` entry and alias learned, and add any newly discovered ATS
 quirk to `$ATS_REGISTRY` — a quirk left in a run log gets rediscovered the
-expensive way.
+expensive way. Name any helper you wrote more than once this run as a proposed
+script (`CONTRIBUTING.md` § Scripts do the repeatable work).
 
 ## MCP timeouts
 
