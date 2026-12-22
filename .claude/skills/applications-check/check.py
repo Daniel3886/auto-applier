@@ -135,13 +135,23 @@ def job_key(company, title):
     return company_key(company), clean(title)
 
 
+# Query parameters that name the job itself. Everything else in a query (utm_*, ref, src) is
+# tracking, and two copies of one page differ in it.
+LINK_ID_PARAMS = {"jk", "vjk", "gh_jid", "currentjobid", "jobid", "job_id", "offerid",
+                  "vacancyid", "requisitionid", "ashby_jid", "lever-id"}
+
+
 def link_key(url):
     """Normalise a URL enough that two spellings of one page compare equal."""
     u = (url or "").strip().lower()
     u = re.sub(r"^https?://", "", u)
     u = re.sub(r"^www\.", "", u)
-    u = u.split("?")[0].split("#")[0]
-    return u.rstrip("/")
+    u, _, query = u.split("#")[0].partition("?")
+    in_path = set(re.split(r"[/_-]", u))
+    pairs = (p.partition("=") for p in query.split("&"))
+    ids = sorted(f"{k}={v}" for k, _, v in pairs
+                 if k in LINK_ID_PARAMS and v and v not in in_path)
+    return u.rstrip("/") + ("?" + "&".join(ids) if ids else "")
 
 
 # --------------------------------------------------------------------------
@@ -204,13 +214,15 @@ AGENCY = 0.35
 # >= ASK_DESC left 16 of those 1679 pairs (1%), most of them near-copies worth
 # the question, and holds both real misses. Such a keeper is not flipped: it
 # becomes UNDECIDED with a question, so it is written nowhere until answered.
+MIN_MERGE_SHINGLES = 15
 ASK_TITLE = 0.70
 ASK_DESC = 0.30
 
 # A seniority difference is never cosmetic: "Junior" and "Senior" at one
 # company are two jobs whatever the descriptions share.
-SENIORITY = {"intern": 0, "junior": 1, "mid": 2, "middle": 2, "regular": 2,
-             "senior": 3, "lead": 4, "principal": 5, "staff": 5, "head": 6,
+SENIORITY = {"intern": 0, "junior": 1, "jr": 1, "młodszy": 1, "mlodszy": 1,
+             "mid": 2, "middle": 2, "regular": 2,
+             "senior": 3, "sr": 3, "starszy": 3, "lead": 4, "principal": 5, "staff": 5, "head": 6,
              "director": 6}
 
 
@@ -288,7 +300,9 @@ def compare(x, y, sx=None, sy=None, cx=None, cy=None):
         # the unreadable path too.
         return ("suspect", score) if same_title else (None, score)
 
-    if score >= AUTO_MERGE:
+    # A teaser of a line or two scores 1.00 against any posting that shares the sentence, so
+    # under a different title it is a question, not a merge.
+    if score >= AUTO_MERGE and (same_title or min(len(sx), len(sy)) >= MIN_MERGE_SHINGLES):
         return "same", score
     if same_title or score >= SUSPECT:
         return "suspect", score
@@ -356,6 +370,12 @@ def build_clusters(items):
         if a != b:
             parent[b] = a
 
+    def cluster_conflict(i, j):
+        a = [k for k in range(len(items)) if find(k) == find(i)]
+        b = [k for k in range(len(items)) if find(k) == find(j)]
+        return any(seniority_conflict(items[x].get("title"), items[y].get("title"))
+                   for x in a for y in b)
+
     # Only same-company pairs can be related, so compare inside those buckets
     # instead of across the whole batch.
     alias = company_aliases(items)
@@ -376,6 +396,10 @@ def build_clusters(items):
                 verdict, score = compare(items[i], items[j],
                                          shingle_cache[i], shingle_cache[j],
                                          company[i], company[j])
+                # "same" chains: a teaser equal to both the junior and the senior posting
+                # would put the two in one cluster, and one of them would never be judged.
+                if verdict == "same" and cluster_conflict(i, j):
+                    verdict = "suspect"
                 if verdict == "same":
                     union(i, j)
                 elif verdict == "suspect":

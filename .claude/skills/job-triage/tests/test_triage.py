@@ -207,6 +207,55 @@ class MergeTest(unittest.TestCase):
         self.assertEqual(self.run_merge()["recheck"], [])
 
 
+    def test_a_short_quote_counts_only_when_it_is_a_word_of_the_posting(self):
+        self.write_verdicts("v_000.json", [
+            {"ref": "onetap:1", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - 'Team' decides."},
+            {"ref": "onetap:2", "verdict": "NOT_INTERESTED", "reason": "Gate 1 - 'Java' required."},
+        ])
+        self.assertEqual([r["ref"] for r in self.run_merge()["recheck"]], ["onetap:2"])
+
+    def test_a_quoted_company_or_salary_is_in_the_posting(self):
+        items = [{"ref": "onetap:1", "company": "Acme Outsourcing Group", "title": "Dev",
+                  "salary_hints": ["12 000 - 14 000 PLN"], "description": "Text."}]
+        with open(self.batch, "w") as f:
+            json.dump({"items": items}, f)
+        self.write_verdicts("v_000.json", [
+            {"ref": "onetap:1", "verdict": "NOT_INTERESTED",
+             "reason": "Gate 4 - 'Acme Outsourcing Group' pays '12 000 - 14 000 PLN'."}])
+        self.assertEqual(self.run_merge()["recheck"], [])
+
+
+class ChunkTest(unittest.TestCase):
+    def chunk(self, lengths, **over):
+        with tempfile.TemporaryDirectory() as d:
+            batch = os.path.join(d, "batch.json")
+            items = [{"ref": f"onetap:{i}", "title": "Dev", "description": "x" * n}
+                     for i, n in enumerate(lengths)]
+            with open(batch, "w") as f:
+                json.dump({"items": items}, f)
+            args = SimpleNamespace(**{"batch": batch, "out_dir": os.path.join(d, "out"), "size": 15,
+                                      "max_chars": 5000, "agents": 2, "agent_chars": 20000, **over})
+            with contextlib.redirect_stdout(io.StringIO()):
+                triage.cmd_chunk(args)
+            with open(os.path.join(d, "out", "manifest.json")) as f:
+                return json.load(f)
+
+    def test_a_file_stops_at_the_character_cap_and_nothing_is_lost(self):
+        m = self.chunk([2000, 2000, 2000, 9000, 100])
+        self.assertEqual([len(c["refs"]) for c in m["chunks"]], [2, 1, 1, 1])
+        self.assertEqual([r for c in m["chunks"] for r in c["refs"]],
+                         [f"onetap:{i}" for i in range(5)])
+
+    def test_a_large_batch_gets_more_judges_than_run_at_once(self):
+        m = self.chunk([4000] * 20)
+        self.assertGreater(len(m["agents"]), 2)
+        self.assertEqual(sorted(f for a in m["agents"] for f in a["chunks"]),
+                         [c["file"] for c in m["chunks"]])
+
+    def test_a_small_batch_gets_no_idle_judge(self):
+        self.assertEqual(len(self.chunk([100], agents=5)["agents"]), 1)
+
+
 class RouteTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -227,6 +276,28 @@ class RouteTest(unittest.TestCase):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             triage.cmd_route(args)
         return json.loads(out.getvalue()), err.getvalue()
+
+    def test_out_keeps_the_descriptions_out_of_the_answer(self):
+        with open(self.batch, "w") as f:
+            json.dump({"items": [{"ref": "linkedin:7", "company": "Acme", "title": "Dev",
+                                  "description": "long text " * 500}]}, f)
+        with open(self.verdicts, "w") as f:
+            json.dump([{"ref": "linkedin:7", "verdict": "SAVED", "reason": "Fits."},
+                       {"ref": "onetap:3", "verdict": "UNDECIDED", "question": "City X?"}], f)
+        path = os.path.join(self.tmp.name, "calls.json")
+        args = SimpleNamespace(verdicts=self.verdicts, batch=self.batch, only=None, out=path,
+                               apply_linkedin=False, dry_run=False, dismiss_rejections=False,
+                               write_ledger=False, saved_only=False)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            triage.cmd_route(args)
+        brief = json.loads(out.getvalue())
+        self.assertLess(len(out.getvalue()), 1000)
+        self.assertEqual(brief["linkedin_create_custom_vacancy"], ["[0] Acme - Dev"])
+        self.assertEqual(brief["undecided"], [{"ref": "onetap:3", "question": "City X?"}])
+        with open(path) as f:
+            calls = json.load(f)
+        self.assertEqual(len(calls["linkedin_create_custom_vacancy"][0]["description"]), 5000)
 
     def test_final_verdicts_are_written(self):
         result, _ = self.run_route([

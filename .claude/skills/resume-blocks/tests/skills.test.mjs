@@ -158,6 +158,16 @@ describe('check', () => {
   });
 });
 
+describe('names made only of a technical suffix', () => {
+  it('CSS, UI or API is never answered with SQL', () => {
+    const csv = join(dir, 'suffix.csv');
+    writeFileSync(csv, 'skill,rating\nSQL,5\nNode.js,5');
+    const r = spawnSync(process.execPath, [SCRIPT, 'rate', 'CSS', 'UI', 'API', 'Node', `--csv=${csv}`], { encoding: 'utf8' });
+    assert.doesNotMatch(r.stdout, /SQL/);
+    assert.match(r.stdout, /Node\.js/);
+  });
+});
+
 describe('command line', () => {
   it('fails on a csv without skill and rating columns', () => {
     const bad = join(dir, 'bad.csv');

@@ -95,7 +95,10 @@ function similarity(query, name) {
   const qc = compact(query);
   const nc = compact(name);
   if (qc === nc) return 0.97;
-  if (qc.replace(TAIL_NOISE, '') === nc.replace(TAIL_NOISE, '')) return 0.95;
+  // A name that IS the noise ("CSS", "UI", "API") has no stem left, and two empty stems are not
+  // the same skill.
+  const stem = qc.replace(TAIL_NOISE, '');
+  if (stem !== '' && stem === nc.replace(TAIL_NOISE, '')) return 0.95;
 
   // "TanStack Query / React Query" — several spellings of the same skill
   const parts = name.split('/').map((p) => p.trim()).filter((p) => p.length > 2);

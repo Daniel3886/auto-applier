@@ -615,7 +615,21 @@ def cmd_route(args):
                          f"ledger (pass --write-ledger once the onetap calls "
                          f"have gone through)\n")
 
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if not getattr(args, "out", None):
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return
+    # The payloads carry whole descriptions. They go to the file once; what is printed is what
+    # the agent acts on, and the create calls by index.
+    with open(args.out, "w") as f:
+        json.dump(result, f, indent=1, ensure_ascii=False)
+    brief = {"out": os.path.abspath(args.out), "counts": result["counts"]}
+    for key in ("undecided", "onetap_unreadable", "dropped", "linkedin_applied", "ledger_written"):
+        if result.get(key):
+            brief[key] = result[key]
+    if linkedin_creates:
+        brief["linkedin_create_custom_vacancy"] = [
+            f"[{i}] {c['companyName']} - {c['title']}" for i, c in enumerate(linkedin_creates)]
+    print(json.dumps(brief, ensure_ascii=False))
 
 
 def report_path(day=None):
@@ -673,23 +687,42 @@ def render_item(n, it):
     return "\n".join(lines) + "\n"
 
 
+def split_chunks(items, size, max_chars):
+    """Runs of (item, rendered text): at most `size` postings and `max_chars`
+    characters each, so a judge reads a file in one call. A posting longer than
+    the cap gets a file of its own."""
+    part, chars = [], 0
+    for n, it in enumerate(items, 1):
+        text = render_item(n, it)
+        if part and (len(part) >= size or chars + len(text) > max_chars):
+            yield part
+            part, chars = [], 0
+        part.append((it, text))
+        chars += len(text)
+    if part:
+        yield part
+
+
 def cmd_chunk(args):
     """Split a batch into files for parallel judges, balanced across agents."""
     items = load_items(args.batch)
     os.makedirs(args.out_dir, exist_ok=True)
     chunks = []
-    for c, start in enumerate(range(0, len(items), args.size)):
-        part = items[start:start + args.size]
-        text = "".join(render_item(start + i + 1, it) for i, it in enumerate(part))
+    for c, part in enumerate(split_chunks(items, args.size, args.max_chars)):
+        text = "".join(text for _, text in part)
         name = f"chunk_{c:03d}.txt"
         with open(os.path.join(args.out_dir, name), "w") as f:
             f.write(text)
         chunks.append({"file": name, "verdicts": f"v_{c:03d}.json",
-                       "refs": [it["ref"] for it in part], "chars": len(text)})
+                       "refs": [it["ref"] for it, _ in part], "chars": len(text)})
 
     # Biggest files first, each to the least-loaded agent, so the agents finish
     # together instead of one of them carrying all the long postings.
-    agents = [{"chunks": [], "chars": 0} for _ in range(max(1, args.agents))]
+    # An agent re-reads its whole context on every call, so one that carries 60 chunks pays
+    # for the first of them 60 times. More, shorter-lived agents judge the same postings.
+    total = sum(ch["chars"] for ch in chunks)
+    count = max(1, args.agents, -(-total // args.agent_chars))
+    agents = [{"chunks": [], "chars": 0} for _ in range(min(count, max(1, len(chunks))))]
     for ch in sorted(chunks, key=lambda c: -c["chars"]):
         a = min(agents, key=lambda a: a["chars"])
         a["chunks"].append(ch["file"])
@@ -701,7 +734,8 @@ def cmd_chunk(args):
         json.dump({"batch": os.path.abspath(args.batch), "items": len(items),
                    "chunks": chunks, "agents": agents}, f, indent=2, ensure_ascii=False)
     print(json.dumps({"items": len(items), "chunks": len(chunks), "agents": agents,
-                      "out_dir": os.path.abspath(args.out_dir)}, indent=2))
+                      "at_once": max(1, args.agents),
+                      "out_dir": os.path.abspath(args.out_dir)}))
 
 
 # Reasons are typed on one line, often in ASCII ('znajomosc'), over a posting
@@ -736,6 +770,16 @@ def quotes_in(reason):
             if len(frag) >= MIN_QUOTE and squash(frag):
                 out.append(frag)
     return out
+
+
+def short_quote_in(reason, posting):
+    """Is a quote too short for quotes_in ('Java', 'C1') a word of the posting?"""
+    words = f" {re.sub(r'[^0-9a-z+#]+', ' ', fold(posting))} "
+    for q in QUOTE_RX.findall(reason or ""):
+        q = re.sub(r"[^0-9a-z+#]+", " ", fold(q)).strip()
+        if len(q) >= 2 and f" {q} " in words:
+            return True
+    return False
 
 
 def cmd_merge(args):
@@ -778,11 +822,12 @@ def cmd_merge(args):
         if v.get("verdict") != "NOT_INTERESTED":
             continue
         it = items[v["ref"]]
-        hay = squash(fold(" ".join(str(it.get(k) or "")
-                                   for k in ("title", "location", "description"))))
+        # Everything render_item showed the judge can be quoted.
+        shown = render_item(0, it)
+        hay = squash(fold(shown))
         quotes = quotes_in(v.get("reason"))
         missing = [q for q in quotes if squash(q) not in hay]
-        if not quotes:
+        if not quotes and not short_quote_in(v.get("reason"), shown):
             recheck.append({"ref": v["ref"], "why": "no quote"})
         elif missing:
             recheck.append({"ref": v["ref"], "why": "quote not in the posting",
@@ -858,6 +903,8 @@ def main():
     r = sub.add_parser("route", help="split verdicts into per-source calls")
     r.add_argument("verdicts")
     r.add_argument("--batch", help="the batch output, for titles and descriptions")
+    r.add_argument("-o", "--out",
+                   help="write the calls here and print only the counts and what needs an answer")
     r.add_argument("--only", choices=SOURCES,
                    help="route only this source's verdicts, ignoring the rest")
     r.add_argument("--apply-linkedin", action="store_true",
@@ -884,8 +931,12 @@ def main():
     k.add_argument("--batch", required=True, help="the clustered batch")
     k.add_argument("-o", "--out-dir", required=True, help="where to write the files")
     k.add_argument("--size", type=int, default=15, help="postings per file (default 15)")
+    k.add_argument("--max-chars", type=int, default=60000,
+                   help="characters per file, so one Read takes it whole (default 60000)")
     k.add_argument("--agents", type=int, default=1,
-                   help="how many judges to balance the files across")
+                   help="how many judges work at once; a large batch is balanced across more")
+    k.add_argument("--agent-chars", type=int, default=240000,
+                   help="most characters one judge carries (default 240000)")
     k.set_defaults(func=cmd_chunk)
 
     m = sub.add_parser("merge", help="merge the judges' verdict files and check them")

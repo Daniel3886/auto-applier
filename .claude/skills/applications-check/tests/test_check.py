@@ -66,6 +66,12 @@ class SeniorityTest(unittest.TestCase):
         self.assertFalse(check.seniority_conflict("Mid Developer", "Middle Developer"))
 
 
+    def test_abbreviated_and_polish_levels_conflict_too(self):
+        self.assertTrue(check.seniority_conflict("Jr. Frontend Developer", "Senior Frontend Developer"))
+        self.assertTrue(check.seniority_conflict("Młodszy Programista", "Starszy Programista"))
+        self.assertFalse(check.seniority_conflict("Sr. Developer", "Senior Developer"))
+
+
 class SimilarityTest(unittest.TestCase):
     def test_containment_is_over_the_smaller_set(self):
         a = check.shingles(TEXT)
@@ -85,7 +91,20 @@ class SimilarityTest(unittest.TestCase):
         )
 
 
+    def test_link_key_keeps_the_parameter_that_names_the_job(self):
+        a = check.link_key("https://pl.indeed.com/viewjob?jk=aaa&utm_source=x")
+        self.assertNotEqual(a, check.link_key("https://pl.indeed.com/viewjob?jk=bbb"))
+        self.assertEqual(a, check.link_key("https://pl.indeed.com/viewjob?from=mail&jk=aaa"))
+        self.assertEqual(check.link_key("https://boards.greenhouse.io/acme/jobs/123?gh_jid=123"),
+                         check.link_key("https://boards.greenhouse.io/acme/jobs/123"))
+
+
 class CompareTest(unittest.TestCase):
+    def test_a_one_line_teaser_under_another_title_is_not_a_merge(self):
+        teaser = " ".join(TEXT.split()[:9])
+        self.assertEqual(check.compare(rec("Acme", "Data Analyst", teaser), rec("Acme", "Backend Developer"))[0], "suspect")
+        self.assertEqual(check.compare(rec("Acme", "Backend Developer", teaser), rec("Acme", "Backend Developer"))[0], "same")
+
     def test_same_link_is_the_same_job(self):
         x = rec("Acme", "Dev", "alpha beta gamma", link="https://a.com/1?x=1")
         y = rec("Acme", "Dev", "completely different words here", link="https://a.com/1")
@@ -126,6 +145,14 @@ class InfoScoreTest(unittest.TestCase):
 
 
 class BuildClustersTest(unittest.TestCase):
+    def test_a_copy_without_a_level_does_not_chain_junior_and_senior(self):
+        items = [{"ref": f"onetap:{i}", **rec("Acme", t)}
+                 for i, t in enumerate(["Junior Developer", "Developer", "Senior Developer"])]
+        clusters, suspects, _ = check.build_clusters(items)
+        for members in clusters.values():
+            self.assertFalse({0, 2} <= set(members))
+        self.assertTrue(suspects)
+
     def test_copies_merge_and_the_rest_stay_apart(self):
         items = [
             rec("Acme", "Senior Dev"),
