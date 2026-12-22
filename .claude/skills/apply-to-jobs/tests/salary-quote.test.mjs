@@ -44,6 +44,15 @@ describe("salary-quote rules", () => {
     assert.match(r.stdout, /Quote\s+30,000 PLN\/month/);
   });
 
+  it("a band top at the floor is accepted in every unit, whatever the rounding does", () => {
+    // 25,000 PLN/month at 4.3 is 34.6 EUR/h; the form gets 34, which converts back to under the floor.
+    const band = ["--min=20000", "--max=25000", ...monthPln];
+    assert.equal(quote(...band).code, 0);
+    const hourly = quote(...band, "--as=hour", "--as-currency=EUR", "--rate=4.3");
+    assert.deepEqual([hourly.code, hourly.quote], [0, 34]);
+    assert.equal(quote("--min=20000", "--max=24900", ...monthPln, "--as=hour", "--as-currency=EUR", "--rate=4.3").code, 3);
+  });
+
   it("an open-ended band never lowers the quote", () => {
     const r = data.run("salary-quote.mjs", "--min=20000", ...monthPln);
     assert.match(r.stdout, /open-ended-band/);

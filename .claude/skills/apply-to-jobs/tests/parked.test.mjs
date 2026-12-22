@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { SCRIPTS, makeDataDir } from "./helpers.mjs";
+import { blockersOf } from "../scripts/parked.mjs";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
@@ -133,6 +134,21 @@ describe("parked.mjs", () => {
     assert.equal(r.status, 1);
     assert.match(r.stderr, /not a get_my_applications response/);
   });
+
+  it("reads a tool result saved whole, and refuses rows that are not applications", () => {
+    const saved = readFileSync(data.path("saved.json"), "utf8");
+    put("wrapped.json", JSON.stringify([{ type: "text", text: saved }]));
+    const r = data.run("parked.mjs", "--saved", data.path("wrapped.json"));
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Still SAVED: 2/);
+    put("rows.json", JSON.stringify([{ title: "no ids here" }]));
+    assert.equal(data.run("parked.mjs", "--saved", data.path("rows.json")).status, 1);
+  });
+
+  it.each(["Blocker: captcha", "**Blocker:** captcha", "- Blocker: captcha", "- **Blocker**: `captcha`"])(
+    "%s is the declared blocker, whatever else the text mentions",
+    (line) => assert.deepEqual(blockersOf(`# Acme\n${line}\nSign in is done.`), ["captcha"]),
+  );
 
   it("without a data repo, says how to make one instead of crashing", () => {
     const gone = spawnSync(process.execPath, [join(SCRIPTS, "parked.mjs")], {

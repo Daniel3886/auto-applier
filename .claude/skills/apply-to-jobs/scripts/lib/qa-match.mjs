@@ -36,7 +36,10 @@ function fold(text) {
 }
 
 export function tokenize(text) {
+  // "C++", "C#" and "C" are three languages; without this all of them become the token "c".
   return fold((text || "").toLowerCase())
+    .replace(/\bc\+\+/g, " cplusplus ")
+    .replace(/\b([cf])#/g, " $1sharp ")
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
     .filter(Boolean)
@@ -53,24 +56,43 @@ export function jaccard(aTokens, bTokens) {
   return union === 0 ? 0 : intersection / union;
 }
 
+// Words that can differ between two phrasings without changing what is asked. Any other
+// differing word can: "years of React" / "years of React Native", "work in Poland" / "in Germany".
+const NEUTRAL = new Set([
+  "what", "current", "currently", "exactly", "approximately", "legally", "enter", "provide",
+  "specify", "indicate", "select", "choose", "optional", "required",
+]);
+const singular = (t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t);
+
+function sameQuestion(aTokens, bTokens) {
+  const a = new Set(aTokens.map(singular));
+  const b = new Set(bTokens.map(singular));
+  const differs = (x, y) => [...x].some((t) => !y.has(t) && !NEUTRAL.has(t));
+  return !differs(a, b) && !differs(b, a);
+}
+
 // Score against each stored phrasing (question, then each alias) individually
 // and take the best match — NOT a merged bag of question+aliases+tags. A
 // merged bag dilutes the score for every entry that has aliases/tags (which
 // is every real entry), since union size grows with unrelated alias/tag
 // words the query naturally won't contain. Tags are metadata for --tag
 // filtering, not phrasing to match against.
-export function bestMatchScore(queryTokens, entry) {
-  const candidates = [entry.question, ...(entry.aliases || [])];
-  let best = 0;
-  for (const candidate of candidates) {
-    const score = jaccard(queryTokens, tokenize(candidate));
-    if (score > best) best = score;
+//
+// `exact` also needs one phrasing with no differing content word (sameQuestion).
+export function matchEntry(queryTokens, entry) {
+  let score = 0;
+  let same = false;
+  for (const phrasing of [entry.question, ...(entry.aliases || [])]) {
+    const tokens = tokenize(phrasing);
+    const s = jaccard(queryTokens, tokens);
+    if (s > score) score = s;
+    if (s > 0.8 && sameQuestion(queryTokens, tokens)) same = true;
   }
-  return best;
+  return { score, verdict: verdictFor(score, same) };
 }
 
-export function verdictFor(score) {
-  if (score > 0.8) return "exact";
+export function verdictFor(score, same = true) {
+  if (score > 0.8 && same) return "exact";
   if (score >= 0.5) return "likely";
   if (score >= 0.2) return "weak";
   return "none";
@@ -82,11 +104,8 @@ export function verdictFor(score) {
 export function rankAgainstQa(question, qa) {
   const queryTokens = tokenize(question);
   return qa
-    .map((entry) => {
-      const score = bestMatchScore(queryTokens, entry);
-      return { entry, score, verdict: verdictFor(score) };
-    })
-    .sort((a, b) => b.score - a.score);
+    .map((entry) => ({ entry, ...matchEntry(queryTokens, entry) }))
+    .sort((a, b) => (b.verdict === "exact") - (a.verdict === "exact") || b.score - a.score);
 }
 
 export function loadProfile() {

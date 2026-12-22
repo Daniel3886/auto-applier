@@ -162,7 +162,9 @@
   const real = fields.filter((f) => !f.skip);
 
   const compact = (f) => {
-    const d = { l: f.label.slice(0, 90), k: f.key, t: f.kind };
+    // A consent names its scope at the end ("… and for future recruitment"): never clip that off.
+    const labelMax = /checkbox/.test(f.kind) ? 600 : 90;
+    const d = { l: f.label.slice(0, labelMax), k: f.key, t: f.kind };
     if (f.required) d.r = 1;
     if (f.value) d.v = String(f.value).slice(0, 60);
     if (f.optionsHidden) d.h = 1;

@@ -27,10 +27,12 @@ export const BLOCKERS = [
   ["salary", /\b(under|below) the floor\b|apply at (this|that) money/i],
 ];
 export const FALLBACK = "question";
+// `Blocker: captcha`, also as a list item or in bold.
+export const BLOCKER_LINE = /^[\s>*_-]*blocker[*_]*:[\s*_`]*([a-z]+)/im;
 const KINDS = [...BLOCKERS.map(([kind]) => kind), FALLBACK];
 
 export function blockersOf(text) {
-  const declared = /^\s*blocker:\s*([a-z]+)/im.exec(text)?.[1]?.toLowerCase();
+  const declared = BLOCKER_LINE.exec(text)?.[1]?.toLowerCase();
   if (KINDS.includes(declared)) return [declared];
   const kinds = BLOCKERS.filter(([, re]) => re.test(text)).map(([kind]) => kind);
   return kinds.length ? kinds : [FALLBACK];
@@ -81,17 +83,29 @@ export function collectParked(dataDir) {
   return [...byVacancy.values()].map(({ mtime, ...rest }) => rest);
 }
 
+// A tool result saved whole wraps the response: [{type: "text", text: "{…}"}], or that under `content`.
+function unwrap(response) {
+  const blocks = Array.isArray(response) ? response : response?.content;
+  if (!Array.isArray(blocks) || !blocks.length || !blocks.every((b) => b?.type === "text" && typeof b.text === "string")) {
+    return response;
+  }
+  return JSON.parse(blocks.map((b) => b.text).join(""));
+}
+
 // Pages of a get_my_applications response, or bare `applications` arrays. A missing page would
-// turn a still-SAVED vacancy into a settled one, so fewer applications than `total` is refused.
+// turn a still-SAVED vacancy into a settled one, so fewer applications than `total` is refused,
+// and so is a row that is not an application.
 export function savedIndex(responses) {
   const index = new Map();
   const seen = new Set();
   let total = 0;
-  for (const response of responses) {
+  for (const saved of responses) {
+    const response = unwrap(saved);
     const apps = Array.isArray(response) ? response : response?.applications;
     if (!Array.isArray(apps)) throw new Error("not a get_my_applications response");
-    if (Number.isInteger(response?.total)) total = Math.max(total, response.total);
+    if (response?.total !== undefined) total = Math.max(total, Number(response.total) || 0);
     for (const app of apps) {
+      if (!app?.vacancyId || !app.status) throw new Error("not a get_my_applications response: a row has no vacancyId or status");
       seen.add(app?.id ?? app?.vacancyId);
       if (app?.status === "SAVED" && app.vacancyId) index.set(app.vacancyId, app.vacancy ?? {});
     }

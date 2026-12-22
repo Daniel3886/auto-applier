@@ -17,7 +17,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { requireDataDir } from "./lib/data-dir.mjs";
-import { blockersOf, parseVacancyDir, savedIndex } from "./parked.mjs";
+import { BLOCKER_LINE, blockersOf, parseVacancyDir, savedIndex } from "./parked.mjs";
 
 export function remaining(dataDir, runId, saved) {
   const runDir = join(dataDir, "runs", runId);
@@ -42,7 +42,7 @@ export function remaining(dataDir, runId, saved) {
       state: pending === null ? "not-reached" : "parked",
       blocker: pending === null ? null : blockersOf(pending)[0],
       // The body of pending.md, without its heading and Blocker line: what the user has to do.
-      todo: pending === null ? [] : pending.split("\n").filter((l) => l.trim() && !/^\s*#|^\s*blocker:/i.test(l)),
+      todo: pending === null ? [] : pending.split("\n").filter((l) => l.trim() && !/^\s*#+\s/.test(l) && !BLOCKER_LINE.test(l)),
     });
   }
   return { runId, settled, items };

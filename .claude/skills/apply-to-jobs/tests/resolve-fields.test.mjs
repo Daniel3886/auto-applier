@@ -68,3 +68,77 @@ describe("resolve-fields", () => {
     assert.equal(byKey.odd.value ?? null, null);
   });
 });
+
+describe("resolve-fields never types a fact into a question that only mentions the word", () => {
+  const box = (label, extra = {}) => ({ label, kind: "text", key: label, required: true, ...extra });
+  const WRONG = [
+    "Are you authorized to work in this country?",
+    "Do you have experience with mobile development?",
+    "Years of experience in mobile development",
+    "Mobile frameworks you know",
+    "Name of your current employer",
+    "Name of your university",
+    "Name one thing you like about our product",
+    "Email of your referrer",
+    "Experience with GitHub Actions",
+    "How did you hear about us (LinkedIn, friend)?",
+    "Country code",
+    "Middle name",
+    "Do you consent to a background check?",
+    "How many years of React Native experience do you have?",
+    "Are you legally authorized to work in Germany?",
+  ];
+  const RIGHT = {
+    "Phone number (with country code)": "+48 000 000 000",
+    "Contact number *": "+48 000 000 000",
+    "Please provide a link to your LinkedIn profile": "https://www.linkedin.com/in/test-candidate/",
+    "Your GitHub or portfolio URL": "https://github.com/test-candidate",
+    "What is your e-mail address?": "test.candidate@example.invalid",
+    "Which city do you currently live in?": "Warsaw",
+    "Where are you based?": "Warsaw",
+    "Country of residence": "Poland",
+    "Name": "Test",
+    "Are you legally authorized to work in Poland?": "Yes — test data.",
+  };
+  let fields;
+  beforeAll(() => {
+    data.write("labels.json", { host: "h", fields: [...WRONG, ...Object.keys(RIGHT)].map((l) => box(l, /authorized to work in Poland/.test(l) ? { kind: "radio" } : {})) });
+    const r = data.run("resolve-fields.mjs", data.path("labels.json"), "--json");
+    fields = Object.fromEntries(JSON.parse(r.stdout)[0].fields.map((f) => [f.label, f]));
+  });
+  it.each(WRONG)("%s", (label) => assert.notEqual(fields[label].status, "resolved", String(fields[label].value)));
+  it.each(Object.entries(RIGHT))("%s -> %s", (label, value) => {
+    assert.deepEqual([fields[label].status, fields[label].value], ["resolved", value]);
+  });
+});
+
+describe("resolve-fields reads what extract-form.js returns", () => {
+  const page = (from, fields, extra = {}) => ({ host: "jobs.example.invalid", total: 3, from, fields, next: null, ...extra });
+  const email = { l: "Email", k: "email", t: "email", r: 1 };
+  const odd = { l: "Favourite colour of your first car", k: "odd", t: "text", r: 1 };
+  const consent = { l: "I consent to data processing", k: "c", t: "checkbox", r: 1, o: ["<same text as the label>"] };
+  const report = (form) => {
+    data.write("digest.json", form);
+    return data.run("resolve-fields.mjs", data.path("digest.json"));
+  };
+
+  it("short keys, paged: an unanswered required field blocks", () => {
+    const { stdout } = report([page(0, [email, odd], { next: 2, recaptcha: 1 }), page(2, [consent])]);
+    assert.match(stdout, /Email -> test\.candidate@example\.invalid/);
+    assert.match(stdout, /digest\.json: 1 required field\(s\) still need a human answer/);
+    assert.match(stdout, /reCAPTCHA/);
+    assert.doesNotMatch(stdout, /undefined/);
+  });
+
+  it("a page that was never saved blocks instead of passing as a finished form", () => {
+    const { stdout } = report(page(0, [email], { next: 1 }));
+    assert.match(stdout, /2 field\(s\) of this form were never read/);
+    assert.match(stdout, /digest\.json: 2 required field\(s\)/);
+  });
+
+  it("a file that is not a form is an error, not an all-clear", () => {
+    const r = report({ fields: [{ question: "Email", required: true }] });
+    assert.equal(r.status, 1);
+    for (const form of [[email, odd], { foo: 1 }]) assert.equal(report(form).status, 1);
+  });
+});

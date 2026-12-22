@@ -20,8 +20,7 @@
 import { typeableAnswer } from "./resolve-fields.mjs";
 import {
   tokenize,
-  bestMatchScore,
-  verdictFor,
+  matchEntry,
   loadProfile,
   saveProfile,
 } from "./lib/qa-match.mjs";
@@ -65,7 +64,7 @@ function cmdFind(positional, flags) {
   const queryTokens = tokenize(query);
   const scored = profile.qa
     .map((entry) => {
-      const score = bestMatchScore(queryTokens, entry);
+      const { score, verdict } = matchEntry(queryTokens, entry);
       return {
         id: entry.id,
         question: entry.question,
@@ -73,10 +72,13 @@ function cmdFind(positional, flags) {
         tags: entry.tags || [],
         canonicalTopic: entry.canonicalTopic || null,
         score: Number(score.toFixed(3)),
-        verdict: verdictFor(score),
+        verdict,
+        ...("value" in entry ? { value: entry.value } : {}),
+        ...(entry.pick ? { pick: entry.pick } : {}),
       };
     })
-    .sort((a, b) => b.score - a.score)
+    .filter((c) => c.verdict !== "none")
+    .sort((a, b) => (b.verdict === "exact") - (a.verdict === "exact") || b.score - a.score)
     .slice(0, limit);
 
   if (flags.json) {
@@ -84,11 +86,11 @@ function cmdFind(positional, flags) {
     return;
   }
   if (scored.length === 0) {
-    console.log("No candidates (qa[] is empty).");
+    console.log("No candidates: nothing in qa[] comes close.");
     return;
   }
   for (const c of scored) {
-    console.log(`[${c.verdict}] (${c.score}) ${c.id}: "${c.question}" -> "${c.answer}"`);
+    console.log(`[${c.verdict}] (${c.score}) ${c.id}: "${c.question}" -> "${c.answer}"${"value" in c ? ` | value: ${JSON.stringify(c.value)}` : ""}${c.pick ? ` | pick: "${c.pick}"` : ""}`);
   }
 }
 
@@ -119,12 +121,11 @@ function cmdAdd(flags) {
     process.exit(1);
   }
   const queryTokens = tokenize(question);
-  const ranked = profile.qa
-    .map((entry) => ({ entry, score: bestMatchScore(queryTokens, entry) }))
-    .sort((a, b) => b.score - a.score);
-  const nearDuplicate = ranked[0];
+  const nearDuplicate = profile.qa
+    .map((entry) => ({ entry, ...matchEntry(queryTokens, entry) }))
+    .find((m) => m.verdict === "exact");
 
-  if (!force && nearDuplicate && nearDuplicate.score > 0.85) {
+  if (!force && nearDuplicate) {
     console.error(`Refusing to add: near-duplicate found (score ${nearDuplicate.score.toFixed(3)}):`);
     console.error(`  ${nearDuplicate.entry.id}: "${nearDuplicate.entry.question}" -> "${nearDuplicate.entry.answer}"`);
     console.error(`Consider instead: node profile-qa.mjs alias ${nearDuplicate.entry.id} --add="${question}"`);
@@ -153,7 +154,7 @@ function cmdAdd(flags) {
 
 // An entry has two voices: `answer` is what the agent reads (the fact with its how-and-when), `value`
 // is the exact text a form box receives (`null` = never typed, only the agent decides) and `pick` is
-// what to look for in a list when that differs from `answer`. See SKILL.md § The qa[] answer format.
+// what to look for in a list when that differs from `answer`. See reference/recording.md.
 function voice(flags) {
   const out = {};
   if (flags["no-value"]) out.value = null;

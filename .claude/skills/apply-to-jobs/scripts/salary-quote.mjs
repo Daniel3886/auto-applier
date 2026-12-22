@@ -253,7 +253,11 @@ function main() {
 
   const quote = quoteIn(target);
   const quoteAnchor = conv.toAnchor(quote, target);
-  const belowFloor = quoteAnchor < strategy.floor;
+  // The floor judges the decision, not its rounding: a 21,000 PLN band top is 29 EUR/h after
+  // rounding, which converts back to 20,950 and is still the 21,000 the user accepts. Half a
+  // unit of the anchor absorbs the float error of the conversion itself.
+  const decided = Math.min(decision.anchor, decision.capAnchor ?? Infinity);
+  const belowFloor = decided < strategy.floor - 0.5;
   const floorInTarget = conv.fromAnchor(strategy.floor, target);
 
   const source = args.source || (band ? "unspecified — fill this in" : "no band found");

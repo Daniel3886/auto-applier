@@ -69,11 +69,11 @@ export const FIELD_PHRASES = {
   firstName: ["first name", "given name", "forename"],
   lastName: ["last name", "surname", "family name"],
   email: ["email", "e-mail", "email address", "e-mail address"],
-  phone: ["phone", "phone number", "mobile", "mobile phone", "telephone", "cell"],
+  phone: ["phone", "phone number", "mobile", "mobile phone", "telephone", "cell", "contact number"],
   linkedin: ["linkedin", "linkedin profile", "linkedin url"],
   github: ["github", "git hub", "github profile", "github url"],
   portfolio: ["portfolio", "website", "personal website", "portfolio url"],
-  city: ["city", "town", "current city"],
+  city: ["city", "town", "current city", "current location", "where are you based", "where are you located"],
   country: ["country", "current country"],
   // Bare "Name" — some forms pair it with a separate "Surname" field, so it
   // means the given name. Guarded and tested last; see FIELD_GUARDS.
@@ -83,8 +83,35 @@ export const FIELD_PHRASES = {
 // A structural rule is skipped outright when its guard matches: "Company name"
 // and "File name" are not the candidate's first name.
 export const FIELD_GUARDS = {
+  // Tested for EVERY structural rule. The rules match single words, so a question that only
+  // mentions one ("experience with mobile development", "name of your employer", "email of your
+  // referrer", "authorized to work in this country") must not be answered with the phone, the
+  // name, the e-mail or the country. Such a label goes to qa[] or to the agent.
+  any: [
+    "experience", "years", "skill*", "develop*", "engineer*", "actions", "employer*", "employed",
+    "universit*", "school", "college", "referrer", "referee", "referred", "reference*", "recruiter",
+    "manager", "supervisor", "emergency", "authori*", "eligib*", "entitled", "permit", "visa",
+    "sponsor*", "citizen*", "national*", "birth", "born", "relocat*", "travel*", "middle",
+    "maiden", "hear about", "preferred location", "preferred city", "office", "tax", "issu*",
+  ],
+  phone: ["app", "apps", "application*", "framework*", "platform*", "native", "testing", "web", "phone country code", "phone code", "extension"],
+  country: ["code", "calling"],
   bareName: ["company", "company name", "firm", "file", "file name", "user", "username", "nickname", "referrer", "referral", "full"],
 };
+
+// A yes/no question is never answered with a phone number or a city. English only; a locale
+// pack puts its own marker (Polish "czy") in `guards.any`.
+const YES_NO = /^\W*(are|is|was|were|do|does|did|have|has|can|could|will|would|should)\b/i;
+// A field label is short; past this many words it is a sentence that mentions the word.
+const LABEL_WORDS_MAX = 12;
+const BARE_NAME_WORDS_MAX = 5;
+
+/** May this structural rule answer this label? See FIELD_GUARDS. */
+export function structuralAllowed(vocab, key, label) {
+  const words = label.trim().split(/\s+/).length;
+  if (words > (key === "bareName" ? BARE_NAME_WORDS_MAX : LABEL_WORDS_MAX)) return false;
+  return !YES_NO.test(label) && !matches(vocab.guard.any, label) && !matches(vocab.guard[key], label);
+}
 
 // Topic detectors. These classify a field by what KIND of question it is,
 // before any per-field lookup runs.
@@ -102,6 +129,9 @@ export const TOPIC_PHRASES = {
   // The subset of consents that reach beyond this one application and are
   // therefore always declined.
   futureConsent: ["future", "future recruitment", "further recruitment", "other recruitment", "upcoming", "marketing", "newsletter"],
+
+  // Consents that are NOT data processing for this application: the user decides these.
+  consentGuard: ["background check*", "background screening", "criminal", "credit check*", "drug", "medical", "reference check*", "contact my", "contact your", "recording", "recorded"],
 
   // Open-ended prose the agent may draft, grounded only in the tailored resume,
   // profile.json and stories.json.

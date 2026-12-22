@@ -15,14 +15,14 @@
 // Usage:
 //   resolve-fields.mjs <form.json> [more-form.json ...] [--json]
 //
-// Exit code is always 0; the report is the product. Feed the `unknown` list of
+// Exit code is 0 whatever the report says, 1 for a file that is not a form. Feed the `unknown` list of
 // every vacancy into ONE batched question round, then re-run to confirm the
 // list is empty before any typing starts.
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { rankAgainstQa, loadProfile } from "./lib/qa-match.mjs";
-import { buildVocabulary, matches } from "./lib/field-labels.mjs";
+import { buildVocabulary, matches, structuralAllowed } from "./lib/field-labels.mjs";
 import { themesFor, looksLikeAbout } from "./lib/story-themes.mjs";
 
 // Order is load-bearing. "First and last name" is ONE field asking for both,
@@ -118,7 +118,7 @@ export function classify(field, profile, vocab) {
     return { status: "resolved", source: "profile.eeo.policy", value: profile.eeo?.policy || "decline" };
   }
 
-  if (matches(vocab.topic.consent, label)) {
+  if (matches(vocab.topic.consent, label) && !matches(vocab.topic.consentGuard, label)) {
     const future = matches(vocab.topic.futureConsent, label);
     return {
       status: "resolved",
@@ -184,7 +184,7 @@ export function classify(field, profile, vocab) {
   }
 
   for (const [key, get] of STRUCTURAL) {
-    if (matches(vocab.guard[key], label)) continue;
+    if (!structuralAllowed(vocab, key, label)) continue;
     if (matches(vocab.field[key], label)) {
       const value = get(profile);
       if (value) return { status: "resolved", source: "profile (structured)", value };
@@ -213,9 +213,59 @@ export function classify(field, profile, vocab) {
   return {
     status: "review",
     why: `best match is ${top.verdict} (${top.score.toFixed(2)}) — confirm it asks the same thing`,
-    candidates: ranked.slice(0, 3).map((r) => ({ id: r.entry.id, q: r.entry.question, a: r.entry.answer, score: +r.score.toFixed(2) })),
+    candidates: ranked.filter((r) => r.verdict !== "none").slice(0, 3).map((r) => ({ id: r.entry.id, q: r.entry.question, a: r.entry.answer, score: +r.score.toFixed(2) })),
   };
 }
+
+// ---------------------------------------------------------------- form.json
+
+// extract-form.js hands a form over as digest pages with short keys (l, k, t, r, o …). form.json
+// is one page, an array of pages, or the uncut window.__form record with long keys.
+const SAME_AS_LABEL = "<same text as the label>";
+
+function longField(f) {
+  if (f.label !== undefined || f.kind !== undefined) return f;
+  if (f.l === undefined && f.t === undefined) {
+    throw new Error(`not a form field: ${JSON.stringify(f).slice(0, 80)}`);
+  }
+  return {
+    label: f.l,
+    key: f.k,
+    kind: f.t,
+    required: !!f.r,
+    ...(f.o ? { options: f.o.map((o) => (o === SAME_AS_LABEL ? f.l : o)) } : {}),
+    ...(f.h ? { optionsHidden: true } : {}),
+  };
+}
+
+export function readForm(saved) {
+  const pages = Array.isArray(saved) ? saved : [saved];
+  const byIndex = new Map();
+  let next = 0;
+  for (const page of pages) {
+    if (!Array.isArray(page?.fields) && !page?.total) {
+      throw new Error("not a form: expected digest pages, each an object with a fields array");
+    }
+    const start = Number.isInteger(page.from) ? page.from : next;
+    (page.fields || []).forEach((f, i) => byIndex.set(start + i, longField(f)));
+    next = start + (page.fields || []).length;
+  }
+  const total = Math.max(0, ...pages.map((p) => p.total || 0));
+  const first = pages[0] || {};
+  return {
+    host: first.host,
+    url: first.url,
+    hasRecaptcha: pages.some((p) => p.hasRecaptcha || p.recaptcha),
+    fields: [...byIndex.entries()].sort(([a], [b]) => a - b).map(([, f]) => f),
+    missing: Math.max(0, total - byIndex.size),
+  };
+}
+
+/** Required fields the agent cannot type yet. A field with no label or a page never read counts. */
+const blockingCount = (form) =>
+  form.missing + form.fields.filter((f) => f.required && (f.status === "unknown" || f.status === "review")).length;
+
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 function main() {
   const args = process.argv.slice(2);
@@ -230,9 +280,15 @@ function main() {
   const report = [];
 
   for (const path of paths) {
-    const form = JSON.parse(readFileSync(path, "utf8"));
-    const out = { path, host: form.host, url: form.url, hasRecaptcha: !!form.hasRecaptcha, fields: [] };
-    for (const field of form.fields || []) {
+    let form;
+    try {
+      form = readForm(JSON.parse(readFileSync(path, "utf8")));
+    } catch (err) {
+      console.error(`${path}: ${err.message}`);
+      process.exit(1);
+    }
+    const out = { path, host: form.host, url: form.url, hasRecaptcha: !!form.hasRecaptcha, missing: form.missing, fields: [] };
+    for (const field of form.fields) {
       out.fields.push({
         label: field.label,
         key: field.key,
@@ -253,30 +309,38 @@ function main() {
 
   let blocking = 0;
   for (const form of report) {
-    console.log(`\n=== ${form.host} — ${form.path}`);
+    const open = blockingCount(form);
+    blocking += open;
+    console.log(`\n=== ${form.host} — ${form.path}: ${open} required field(s) still need a human answer`);
+    if (form.missing) console.log(`  ! ${form.missing} field(s) of this form were never read: run window.__digest(next) until next is null and save every page`);
     if (form.hasRecaptcha) console.log("  ! page carries a reCAPTCHA — tick it with autofill_captcha right before Submit; stop only at a challenge");
-    const by = (s) => form.fields.filter((f) => f.status === s);
-    const show = (title, list, withWhy) => {
+    const show = (status, title) => {
+      const list = form.fields.filter((f) => f.status === status);
       if (!list.length) return;
       console.log(`  ${title}`);
       for (const f of list) {
-        const req = f.required ? "*" : " ";
-        console.log(`   ${req} [${f.kind}] ${f.label || f.key}`);
-        if (f.value !== undefined) console.log(`       -> ${String(f.value).slice(0, 90)}   (${f.source})`);
-        if (withWhy && f.why) console.log(`       ?? ${f.why}`);
-        for (const c of f.candidates || []) console.log(`          ~ ${c.score} ${c.id}: ${c.q}`);
-        if (f.optionsHidden) console.log("       (options load only on click — read them in Phase 4)");
-        else if (f.options?.length)
-          console.log(`       options: ${f.options.slice(0, 8).map((o) => (typeof o === "string" ? o : o.label)).join(" | ")}`);
+        const answer =
+          f.value !== undefined ? ` -> ${clip(String(f.value), 90)} (${f.source})` : f.runtime ? ` -> ${f.runtime}` : "";
+        // A resolved box needs no option list; anything the agent still has to pick from does.
+        const pick = status !== "resolved" || CHOICE_KINDS.has(f.kind);
+        const options = !pick
+          ? ""
+          : f.optionsHidden
+            ? " {options load on click}"
+            : f.options?.length
+              ? ` {${f.options.slice(0, 9).map((o) => (typeof o === "string" ? o : o.label)).join(" | ")}}`
+              : "";
+        console.log(`   ${f.required ? "*" : " "} [${f.kind}] ${f.label || f.key || "(no label)"}${options}${answer}`);
+        if (status === "narrative" || (status === "review" && !f.why.startsWith("best match"))) console.log(`       ?? ${f.why}`);
+        for (const c of f.candidates || []) console.log(`       ~ ${c.score} ${c.id}: ${c.q} => ${clip(c.a, 140)}`);
       }
     };
-    show("RESOLVED", by("resolved"));
-    show("RUNTIME", by("runtime"), true);
-    show("SKIP", by("skip"), true);
-    show("NARRATIVE — Claude drafts these, 1-2 sentences, no new claims", by("narrative"), true);
-    show("REVIEW — Claude must confirm these are the same question", by("review"), true);
-    show("UNKNOWN — must be asked before any typing", by("unknown"), true);
-    blocking += by("unknown").filter((f) => f.required).length + by("review").filter((f) => f.required).length;
+    show("resolved", "RESOLVED");
+    show("runtime", "RUNTIME — cv: the tailored PDF; salary: salary-quote.mjs for this vacancy, never a qa[] baseline");
+    show("skip", "SKIP — honeypots, write nothing");
+    show("narrative", "NARRATIVE — Claude drafts these, 1-2 sentences, no new claims");
+    show("review", "REVIEW — Claude must confirm these are the same question");
+    show("unknown", "UNKNOWN — must be asked before any typing");
   }
   console.log(`\n${blocking} required field(s) still need a human answer across ${report.length} form(s).`);
 }
