@@ -21,9 +21,9 @@ jobs:
       - name: Install autofill
         working-directory: apps/autofill
         run: pnpm install --frozen-lockfile
-      - name: Autofill unit tests
+      - name: Autofill typecheck, lint, format, unit tests
         working-directory: apps/autofill
-        run: pnpm test
+        run: pnpm check
   python:
     runs-on: ubuntu-latest
     steps:

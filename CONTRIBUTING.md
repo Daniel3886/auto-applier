@@ -20,13 +20,21 @@ cd apps/autofill && pnpm install && pnpm check   # typecheck, lint, format, vite
 ```
 
 `pnpm --filter @applier/e2e test` runs the Playwright suite and needs a browser. CI runs
-`pnpm test` and `uv run pytest`.
+all three blocks above and the `skills-rating` typecheck.
 
 Agent evals (`evals/run.sh`, see `evals/README.md`) are not part of CI. After changing a
 skill, re-run the evals it touches. The triage mocks are generated from
 `fixtures/persona/inputs/`: change the fixture, then run `python3 evals/build_mocks.py`.
 
 ## Changing the code
+
+### Skill text
+
+`SKILL.md` is loaded whole and re-read on every turn of a run, so each kilobyte in it is paid for
+hundreds of times. It holds what every run needs. A part that only some runs reach (an account
+wall, a captcha, LinkedIn) goes in the skill's `reference/<topic>.md`; `SKILL.md` keeps the hard
+rule and the trigger that says when to read the file. `tests/test_skill_layout.py` checks that
+every reference file is named by its skill and exists.
 
 A skill's `SKILL.md` says how to *run* it. This section says what to keep in mind when you
 *change* one. Each rule is here because breaking it once cost something.
