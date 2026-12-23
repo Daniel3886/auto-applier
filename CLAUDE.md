@@ -32,7 +32,7 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
   why that repo never gets a public remote.
 - Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them.
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
-  `scripts/lib/data-dir.mjs` / `data_dir.py`. Search it with an explicit `data/`:
+  `scripts/lib/data-dir.mjs` / `data-dir.mts`. Search it with an explicit `data/`:
   `grep -r X .` does not follow the symlink.
 
 ## OneTap.Work

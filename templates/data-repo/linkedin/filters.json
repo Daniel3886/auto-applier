@@ -1,5 +1,5 @@
 {
-  "_comment": "The saved LinkedIn search. LinkedIn's guest API has no saved search, so this file is it. How it expands and what LinkedIn honours: .claude/skills/job-triage/sources/LINKEDIN.md. Regenerate from onetap with: python3 .claude/skills/job-triage/sources/linkedin.py sync-filters <get_my_filters dump>.",
+  "_comment": "The saved LinkedIn search. LinkedIn's guest API has no saved search, so this file is it. How it expands and what LinkedIn honours: .claude/skills/job-triage/sources/LINKEDIN.md. Regenerate from onetap with: node .claude/skills/job-triage/sources/linkedin.mts sync-filters <get_my_filters dump>.",
   "backend": "guest",
   "defaults": {
     "timePosted": ["r1209600"],

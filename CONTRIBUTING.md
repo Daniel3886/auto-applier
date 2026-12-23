@@ -65,7 +65,7 @@ with no build step.
 - **A new source is a `normalise_*` function and a `route` branch in `triage.py`, nothing
   else.** A source changes how a vacancy is fetched and how its verdict is written back;
   `criteria.md` and `gates.md` decide in every case, so the judging never forks per source.
-- **Keep reading and writing a source in separate modules** (`linkedin.py` reads with no
+- **Keep reading and writing a source in separate modules** (`linkedin.mts` reads with no
   login, `linkedin_actions.py` writes with a session). A collection run must never fail
   because a login expired.
 - **Never parallelise writes to LinkedIn.** Save and dismiss stay one call at a time with

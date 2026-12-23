@@ -11,7 +11,7 @@ replays them with useSavedFilters=true, here this file is the equivalent.
 Keep it in sync with onetap:
 
     # agent saves get_my_filters output to /tmp/onetap-filters.json, then:
-    python3 sources/linkedin.py sync-filters /tmp/onetap-filters.json
+    node sources/linkedin.mts sync-filters /tmp/onetap-filters.json
 
 HOW IT EXPANDS
 

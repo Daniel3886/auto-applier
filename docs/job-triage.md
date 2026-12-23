@@ -11,7 +11,7 @@ It is a set of Claude Code skills plus a few small Python scripts:
 | | |
 | --- | --- |
 | `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.py` moves batches and verdicts around |
-| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.py` reads, `linkedin_actions.py` saves and dismisses on the site |
+| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.mts` reads, `linkedin_actions.py` saves and dismisses on the site |
 | `.claude/skills/applications-check/` | is this job already known: duplicated in the batch, or already in your pipeline |
 | `.claude/skills/setup/` | creates your private data repo and walks you through filling it |
 | `templates/data-repo/` | the skeleton of that data repo |
@@ -114,7 +114,7 @@ how to create it. `data/README.md` maps every file in it; the repo map is in the
   what you act on, so read them yourself before you apply anywhere.
 - **Some defaults lean Polish.** The company-name normaliser strips `Sp. z o.o.`,
   `Polska` and similar, and salary hints recognise `zł`. Other markets work, but expect
-  to widen those lists (`check.py`, `linkedin.py`) for company suffixes in your country.
+  to widen those lists (`check.py`, `linkedin.mts`) for company suffixes in your country.
 - Everything personal stays in your private data repo, never here.
 
 ## Tests
