@@ -15,7 +15,7 @@ change: do it even when the user said to change nothing.
 
 Run it in Phase 1 after the liveness probe, on the survivors only. `D` is
 `data/runs/<run-id>/check/`; save every MCP answer there verbatim, from Bash (a
-`python3 - <<'EOF'` heredoc), where `data/` resolves the same way it does for the
+`cat > <file> <<'EOF'` heredoc), where `data/` resolves the same way it does for the
 scripts. If a write is refused, try it from Bash before stopping.
 
 ```bash

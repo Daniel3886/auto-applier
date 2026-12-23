@@ -205,11 +205,12 @@ ByteDance, TikTok, Cursor, Mechanize, Gusto).
 ## How to regenerate
 
 ```bash
-python3 - <<'EOF'
-import json,glob
-p=glob.glob('~/Library/Application Support/Google/Chrome/*/Extensions/pbanhockgagggenencehbnadejlgchfc/*/remoteConfig.json'.replace('~',__import__('os').path.expanduser('~')))[-1]
-d=json.load(open(p))
-for n,c in sorted(d['ATS'].items()):
-    print(n, c.get('urls') or '<DOM-only>')
+node - <<'EOF'
+const { globSync, readFileSync } = require("node:fs");
+const { homedir } = require("node:os");
+const extension = "Extensions/pbanhockgagggenencehbnadejlgchfc/*/remoteConfig.json";
+const [config] = globSync(`${homedir()}/Library/Application Support/Google/Chrome/*/${extension}`).slice(-1);
+const { ATS } = JSON.parse(readFileSync(config, "utf8"));
+for (const name of Object.keys(ATS).sort()) console.log(name, JSON.stringify(ATS[name].urls) ?? "<DOM-only>");
 EOF
 ```

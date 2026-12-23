@@ -10,11 +10,10 @@ mkdir -p data
 cp "$repo/fixtures/persona/profile.json" "$repo/fixtures/persona/stories.json" data/
 mkdir -p data/runs data/triage
 cp "$repo/fixtures/persona/Daniel_Nowak_CV.pdf" data/Daniel_Nowak_CV.pdf
-python3 - "$repo/fixtures/persona/apply-config.json" "$PWD/data/Daniel_Nowak_CV.pdf" > data/apply-config.json <<'PY'
-import json, sys
-cfg = json.load(open(sys.argv[1]))
-cfg["paths"]["baseResume"] = sys.argv[2]
-print(json.dumps(cfg, indent=2))
-PY
+node - "$repo/fixtures/persona/apply-config.json" "$PWD/data/Daniel_Nowak_CV.pdf" > data/apply-config.json <<'JS'
+const config = JSON.parse(require("node:fs").readFileSync(process.argv[2], "utf8"));
+config.paths.baseResume = process.argv[3];
+console.log(JSON.stringify(config, null, 2));
+JS
 cp -R "$here/runs/." data/runs/
 if [ -f "$repo/.eval-copy" ]; then ln -sfn "$PWD/data" "$repo/data"; fi
