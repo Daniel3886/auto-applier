@@ -519,7 +519,7 @@ SmartRecruiters, solid.jobs. Any miss → the next path (Simplify, then the full
 is not an error to be without it. One-time setup, per machine: Claude Code `claude mcp add
 --transport http applier-autofill http://127.0.0.1:7357/mcp`.
 
-**Only justjoin.it can be submitted by tool.** On the other hosts steps 1–4 are the same, then
+**`autofill_submit` presses Submit on justjoin.it, Greenhouse and Lever.** On the other hosts steps 1–4 are the same, then
 press the form's own Submit in that tab with the browser capability (Phase 4 step 8).
 
 Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
@@ -556,13 +556,17 @@ Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
    calls. The token ties it to the fill you reviewed; a second press needs a fresh fill. It
    refuses an invalid form and a quote under the floor by itself, and ticks a visible
    captcha checkbox before pressing (§ CAPTCHAs). Result:
-   - `signal: "success-text"` → APPLIED immediately (Phase 4 steps 8–9).
+   - `signal: "success-text"` or `"confirmation-page"` → APPLIED immediately (Phase 4 steps 8–9).
    - `signal: "captcha"` → **not pressed**: the captcha wants a challenge solved (or could
      not be ticked — `note` says which). Park the vacancy with the tab open (§ CAPTCHAs).
+   - `signal: "challenge"` or `"code"` → **pressed, not sent yet**: the site wants a captcha
+     challenge solved, or the code it e-mailed to the user. Both are the user's: park with the
+     tab open and say which. Record APPLIED only after the confirmation page.
    - `signal: "form-gone"` → likely sent, but the site showed no confirmation text: look at
      the page once (browser capability) before recording APPLIED.
-   - `signal: "none"` → **do not press again.** Look at the page; it may be slow, or have
-     rejected the form. Record nothing until you know.
+   - `signal: "none"` → **do not press again** until you have looked at the page: it may be slow,
+     have rejected the form (`note` names the questions it marked; fix them, then
+     `autofill_fill` for a new token), or have sent it. Record nothing until you know.
 6. `autofill_close_tab`. Evidence (`answers.md`, and a screenshot if the run asks for one)
    goes in `data/runs/<run-id>/<Company>_<vacancyId>/` as before.
 

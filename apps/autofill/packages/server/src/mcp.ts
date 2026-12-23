@@ -87,9 +87,9 @@ const TOOLS: Tool[] = [
   tool({
     name: 'autofill_submit',
     description:
-      "SUBMITS THE APPLICATION: presses the form's own submit button and waits for the site's success signal. Real and irreversible. Only after the user has approved this vacancy. Needs the token the last fill returned; refuses when the form is invalid or the salary quote is under the floor. Ticks a visible captcha checkbox first (as autofill_captcha); `signal: captcha` means it was NOT pressed because the captcha wants more than a tick. `signal: none` means nothing visibly happened: look at the page, never press again blindly.",
+      "SUBMITS THE APPLICATION: presses the form's own submit button and waits for the site's success signal. Real and irreversible. Only after the user has approved this vacancy. Needs the token the last fill returned; refuses when the form is invalid or the salary quote is under the floor. Ticks a visible captcha checkbox first (as autofill_captcha); `signal: captcha` means it was NOT pressed because the captcha wants more than a tick. `signal: none` means no confirmation was seen: look at the page, never press again blindly. `signal: challenge` or `code` means it WAS pressed and the site now wants a captcha challenge solved, or the code it e-mailed.",
     input: z.object({ ...Target, token: z.string().min(1) }),
-    timeoutS: 75,
+    timeoutS: 100,
     command: (a): Command => ({
       op: 'submit',
       token: a.token,

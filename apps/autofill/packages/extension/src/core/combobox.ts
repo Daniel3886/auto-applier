@@ -161,6 +161,18 @@ export function comboChosen(el: ListCombobox): boolean {
   return box?.querySelector(VALUE_NODE) != null;
 }
 
+/** The answer a list control shows, as words. Its input holds only the search text. */
+export function comboValue(el: ListCombobox): string {
+  if (!comboChosen(el)) return '';
+  if (!(el instanceof HTMLInputElement)) return clean(el.textContent);
+  if (el.value !== '') return el.value;
+  const box = el.closest('[class*="control"]') ?? el.parentElement?.parentElement;
+  const nodes = [...(box?.querySelectorAll(VALUE_NODE) ?? [])];
+  // A multi-select chip nests a label node inside the value node: count the outer one.
+  const outer = nodes.filter((n) => !nodes.some((o) => o !== n && o.contains(n)));
+  return outer.map((n) => clean(n.textContent)).join(', ');
+}
+
 /** What the control displays now, for checking a pick took. */
 function shown(el: ListCombobox): string {
   if (el instanceof HTMLInputElement) {

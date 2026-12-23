@@ -15,6 +15,10 @@ profile says that job has ended: clear it (optional) rather than claim a current
 **"Current location" often reports "the page did not keep the value"** yet reads back as `Warsaw, POL` and the
 submit went through; it is optional.
 
+**`autofill_submit` works here (markup read 2026-12-23, not yet pressed on a live form).** It presses
+`#btn-submit`; the form's first submit button, `#hcaptchaSubmitBtn`, is hidden and is not it. The site
+answers with a new page, so success is `signal: confirmation-page` (`/thanks`).
+
 **Pay period / Currency / Employment type are separate required questions** next to the salary box; the extension
 leaves them for you (`monthly`, `PLN`, `B2B (Independent contractor)`).
 

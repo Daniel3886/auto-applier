@@ -103,8 +103,11 @@ export interface SubmitResult {
   submitted: boolean;
   /**
    * How success was recognised. `none`: pressed, nothing changed — look at the page, do not retry
-   * blindly. `captcha`: not pressed, a captcha wants more than a tick (see `note`).
+   * blindly. `captcha`: NOT pressed, a captcha wants more than a tick (see `note`). `challenge`:
+   * pressed, and the captcha then opened a challenge. `code`: pressed, and the site waits for a
+   * code it e-mailed.
    */
-  signal: 'success-text' | 'form-gone' | 'none' | 'captcha';
+  signal:
+    'success-text' | 'confirmation-page' | 'form-gone' | 'none' | 'captcha' | 'challenge' | 'code';
   note?: string;
 }

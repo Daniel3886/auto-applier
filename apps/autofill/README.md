@@ -70,14 +70,17 @@ it; any program on your machine can, exactly as it can already run Claude Code. 
 routes (`/ext/next`, `/ext/result`) accept only this extension's pinned id.
 
 **Submitting.** `autofill_submit` is the one place this project presses a site's own submit button.
-It exists only for adapters that define `submitButton` / `submitted` (justjoin.it so far), only with
+It exists only for adapters that define `submitButton` / `submitted` (justjoin.it, Greenhouse, Lever), only with
 the token a fill just returned (one press per fill), and the agent calls it only after the approval
 pause. Keep it out of any "always allow" list: the permission prompt on that single tool is your
-last gate. The adapter reports success by the site's own confirmation text, or `form-gone`; `none`
-means nothing visibly happened and must not be retried blindly.
+last gate. The adapter reports success by the site's own confirmation text or address, or
+`form-gone`; `challenge` and `code` mean pressed but waiting for the person; `none` means no
+confirmation was seen and must not be retried blindly. The press is sent to the page once: when the
+page navigates away without a reply, only the tab's address is read (`core/submit-tab.ts`).
 
 **Adding an adapter that can do this.** Beyond `scope`/`label`, give it `opener(doc)` (the offer
-page's Apply button, when the form opens behind it), `submitButton(root)` and `submitted(doc)`.
+page's Apply button, when the form opens behind it), `submitButton(root)`, and `submitted(doc)` or
+`confirmationUrl(url)` when the site moves to a confirmation address.
 `core/open-form.ts` handles the swallowed first click and the "Apply opened another tab" case. An ATS whose form
 is its own page (Lever `/apply`, Ashby `/application`) gives `formUrl(posting)` instead. When no form
 shows, the reply's `closed` says why; only `expired` means the offer is over.

@@ -62,6 +62,10 @@ consenting is not: choose **No**.
 URL becomes `/embed/job_app/confirmation?...` and the page reads "Thank you for
 applying!" (the title may be localized).
 
+**`autofill_submit` works here (markup read 2026-12-23, not yet pressed on a live form).** Success is
+`signal: confirmation-page`. `signal: code`: Greenhouse e-mailed a security code and the application
+is NOT sent until the user types it under the form. Park it with the tab open.
+
 ## Simplify
 
 Supported, both on `job-boards(.eu).greenhouse.io` directly and inside a

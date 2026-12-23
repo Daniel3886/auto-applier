@@ -6,7 +6,9 @@ import type {
   SubmitResult,
 } from '@applier/protocol';
 import type { SiteAdapter } from '../adapters';
+import { comboValue, isListCombobox } from './combobox';
 import { guessCv } from './guess-cv';
+import { labelFor } from './labels';
 import type { Backend } from './messaging';
 import { formIsOpen, openForm } from './open-form';
 import { fillForm } from './run';
@@ -159,6 +161,7 @@ function valueOf(control: Control): string {
   if (el instanceof HTMLInputElement && el.type === 'file') {
     return [...(el.files ?? [])].map((f) => f.name).join(', ');
   }
+  if (isListCombobox(el)) return comboValue(el);
   if (el instanceof HTMLSelectElement) {
     return [...el.selectedOptions].map((o) => clean(o.textContent)).join(', ');
   }
@@ -177,6 +180,19 @@ export async function pageRead({ adapter, doc }: PageDeps): Promise<FormField[]>
     required: c.descriptor.required,
     value: valueOf(c),
   }));
+}
+
+const textOf = (doc: Document): string => doc.body.innerText || doc.body.textContent || '';
+
+/** Greenhouse, when it doubts the visitor, mails a code and asks for it under the form. */
+const CODE_STEP =
+  /(security|verification|confirmation) code|\d-character code|kod (weryfikacyjny|bezpiecze)/i;
+
+/** The questions the site itself put an error on. Reads only: scan() would open every dropdown. */
+function markedInvalid({ adapter, doc }: PageDeps): string[] {
+  const root = adapter.scope?.(doc) ?? doc;
+  const marked = [...root.querySelectorAll<HTMLElement>('[aria-invalid="true"]')];
+  return [...new Set(marked.map((el) => labelFor(el)).filter(Boolean))];
 }
 
 const SETTLE_MS = 6_000;
@@ -201,7 +217,10 @@ export async function pageSubmit(deps: PageDeps, token: string): Promise<SubmitR
   if (!root) throw new Error('The form is not on the page any more.');
   const button = adapter.submitButton(root);
   if (!button) throw new Error('No submit button found in the form.');
-  if (button instanceof HTMLButtonElement && button.disabled) {
+  if (
+    (button instanceof HTMLButtonElement && button.disabled) ||
+    button.getAttribute('aria-disabled') === 'true'
+  ) {
     throw new Error('The submit button is disabled: the form is not complete.');
   }
   const form = root instanceof HTMLFormElement ? root : button.closest('form');
@@ -215,9 +234,20 @@ export async function pageSubmit(deps: PageDeps, token: string): Promise<SubmitR
   }
 
   lastRun = null; // one press per fill, whatever happens
+  const askedForCode = CODE_STEP.test(textOf(doc));
   const done = (): SubmitResult | null => {
+    if (adapter.confirmationUrl?.(new URL(doc.location.href))) {
+      return { submitted: true, signal: 'confirmation-page' };
+    }
     if (adapter.submitted?.(doc)) return { submitted: true, signal: 'success-text' };
-    if (!formIsOpen(adapter, doc) || !root.isConnected) {
+    if (!askedForCode && CODE_STEP.test(textOf(doc))) {
+      return {
+        submitted: false,
+        signal: 'code',
+        note: 'Pressed; the site e-mailed a code and waits for it. NOT sent yet.',
+      };
+    }
+    if (!adapter.confirmationUrl && (!formIsOpen(adapter, doc) || !root.isConnected)) {
       return {
         submitted: true,
         signal: 'form-gone',
@@ -228,14 +258,17 @@ export async function pageSubmit(deps: PageDeps, token: string): Promise<SubmitR
   };
 
   button.click();
-  for (let waited = 0; waited < SETTLE_MS; waited += POLL_MS) {
+  for (let waited = 0; waited < (adapter.submitWaitMs ?? SETTLE_MS); waited += POLL_MS) {
     await sleep(POLL_MS);
     const result = done();
     if (result) return result;
   }
+  const wrong = markedInvalid(deps);
   return {
     submitted: false,
     signal: 'none',
-    note: 'Pressed, and the page showed no confirmation. Look at the page before doing anything else.',
+    note: wrong.length
+      ? `Pressed, and the site marks as not valid: ${wrong.join('; ')}.`
+      : 'Pressed, and the page showed no confirmation. Look at the page before doing anything else.',
   };
 }

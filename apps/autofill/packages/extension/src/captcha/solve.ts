@@ -262,6 +262,11 @@ export async function solveCaptcha(tabId: number, rng: Rng = Math.random): Promi
   }
 }
 
+/** Has a picture or audio challenge opened? Looks only, never clicks. */
+export async function challengeOpen(tabId: number): Promise<boolean> {
+  return (await within(look(tabId), 8_000, 'The captcha look')).challenge !== null;
+}
+
 async function attempt(tabId: number, rng: Rng): Promise<CaptchaResult> {
   let seen = await look(tabId);
   if (seen.challenge) {

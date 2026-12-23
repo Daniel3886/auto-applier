@@ -47,6 +47,13 @@ export interface SiteAdapter {
   /** Has the site confirmed the application went through? */
   submitted?(doc: Document): boolean;
   /**
+   * The address the site moves to once it has the application (Greenhouse, Lever). With it, a form
+   * that merely disappears is not taken for success: an error page has no form either.
+   */
+  confirmationUrl?(url: URL): boolean;
+  /** How long the site may take to answer a press. Default 6 s. */
+  readonly submitWaitMs?: number;
+  /**
    * Uploading the CV makes the site rewrite the form (eRecruiter's postback
    * resets selects). Fill, upload, wait this long, then fill again.
    */

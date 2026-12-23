@@ -23,7 +23,8 @@ import {
 } from '@applier/protocol';
 import type { ZodType } from 'zod';
 import { formAddress } from '../src/adapters';
-import { solveCaptcha } from '../src/captcha/solve';
+import { challengeOpen, solveCaptcha } from '../src/captcha/solve';
+import { submitInTab } from '../src/core/submit-tab';
 import { loadSettings } from '../src/passwords/settings';
 
 async function call<T>(path: string, schema: ZodType<T>, init?: RequestInit): Promise<T> {
@@ -327,7 +328,14 @@ async function runCommand(command: Command): Promise<unknown> {
         };
         return result;
       }
-      return toPage(tabId, { type: 'page-submit', token: command.token }, 30_000);
+      await toPage(tabId, { type: 'page-ping' });
+      return submitInTab({
+        token: command.token,
+        send: (message) => browser.tabs.sendMessage(tabId, message),
+        address: async () => (await browser.tabs.get(tabId)).url ?? '',
+        challengeOpen: () => challengeOpen(tabId),
+        sleep: sleepMs,
+      });
     }
     case 'captcha':
       return solveCaptcha(await findTab(command));

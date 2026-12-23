@@ -54,4 +54,10 @@ export function formAddress(posting: string): string {
   return posting;
 }
 
+/** Is `now` the page the ATS of `form` shows after it has received an application? */
+export function isConfirmation(form: string, now: string): boolean {
+  const confirmed = pickAdapter(new URL(form))?.confirmationUrl;
+  return confirmed?.(new URL(now)) ?? false;
+}
+
 export type { SiteAdapter, WidgetGroup };
