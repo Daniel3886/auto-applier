@@ -61,7 +61,7 @@ node $S/triage.mts sources          # what exists, its state, its filters
 node $S/triage.mts collect-status          # step 1: is a run there already?
 node $S/triage.mts collect --source linkedin --workers 2   # returns at once
 node $S/triage.mts batch --linkedin -o /tmp/batch.json      # once it is done
-python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
+node $C/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 # ... judge, then check the keepers against the pipeline ...
 node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
 ```
@@ -211,7 +211,7 @@ out of the body.
 
 **The scripts are the only way a verdict is written, whatever the batch size.**
 Five vacancies go through the same steps as five thousand: `triage.mts batch`,
-`check.py cluster`, judging, `check.py match`, then `triage.mts route`, and the
+`check.mts cluster`, judging, `check.mts match`, then `triage.mts route`, and the
 writes are exactly the calls `route` prints. Never call
 `bulk_update_applications`, `update_application_status` or
 `create_custom_vacancy` with verdicts that did not come out of `route`, and
@@ -274,7 +274,7 @@ Keep each page's saved file for `batch`, along with the cursor that fetched it.
 A small response comes back inline instead of as a saved file. Then write it
 to a page file of its own with `Write` **verbatim**: every vacancy, every field,
 the full `descriptionText`. Never shorten, summarise or drop the intro and
-benefits paragraphs: `check.py cluster` and `match` decide duplicates on the
+benefits paragraphs: `check.mts cluster` and `match` decide duplicates on the
 description text, and a trimmed copy hides a re-listed job.
 
 **Page to the end, and never trust `total`.** A response carries `total`,
@@ -490,7 +490,7 @@ full descriptions this step has just assembled.
 
 ```bash
 C=.claude/skills/applications-check
-python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
+node $C/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 ```
 
 Roughly 10% of a batch is the same job twice. The aggregators return one

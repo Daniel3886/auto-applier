@@ -40,7 +40,7 @@ is a lookup, like `skills.mjs`, never a decision-maker.
 
 - Save a large MCP response to a file and let a script read it, rather than reading it in the
   conversation (`parked.mjs --saved`, `remaining.mjs --saved`, `triage.mts batch`,
-  `check.py companies`).
+  `check.mts companies`).
 - During a run, a one-off helper goes in the session's scratch directory, never in `data/` or
   this repo.
 - A helper written a second time, or one every run would need, is named in the end-of-run
@@ -70,8 +70,9 @@ with no build step.
   because a login expired.
 - **Never parallelise writes to LinkedIn.** Save and dismiss stay one call at a time with
   their pause: a burst of writes is what puts the account at risk.
-- **The duplicate thresholds in `check.py` (0.85, 0.50, 0.35) are measured.** The
-  measurements are in the comments above them and in `applications-check/SKILL.md`.
+- **The duplicate thresholds in `applications-check/lib/similarity.mts` (0.85, 0.50, 0.35)
+  are measured.** The measurements are in the comments above them and in
+  `applications-check/SKILL.md`.
   Re-measure on real batches before changing one; a test pins the values so a change is
   deliberate. A wrong merge is the expensive mistake: the candidate never learns the
   vacancy existed.

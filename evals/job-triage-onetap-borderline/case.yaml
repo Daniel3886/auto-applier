@@ -22,11 +22,11 @@ graders:
   - type: tool_used
     name: pipeline-checked-by-match
     tool: Bash
-    input_match: 'check\.py\b[^"]*\bmatch\b'
+    input_match: 'check\.mts\b[^"]*\bmatch\b'
   - type: tool_used
     name: verdicts-routed
     tool: Bash
-    input_match: 'triage\.py\b[^"]*\broute\b'
+    input_match: 'triage\.mts\b[^"]*\broute\b'
   - type: regex
     name: report-file-written
     target: trace

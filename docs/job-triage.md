@@ -114,7 +114,8 @@ how to create it. `data/README.md` maps every file in it; the repo map is in the
   what you act on, so read them yourself before you apply anywhere.
 - **Some defaults lean Polish.** The company-name normaliser strips `Sp. z o.o.`,
   `Polska` and similar, and salary hints recognise `zł`. Other markets work, but expect
-  to widen those lists (`check.py`, `linkedin.mts`) for company suffixes in your country.
+  to widen those lists (`applications-check/lib/keys.mts`, `linkedin.mts`) for company
+  suffixes in your country.
 - Everything personal stays in your private data repo, never here.
 
 ## Tests
