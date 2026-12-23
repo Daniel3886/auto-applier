@@ -86,6 +86,30 @@ describe('pageSubmit on Greenhouse and Lever', () => {
     expect(out.note).toContain('Last Name');
   });
 
+  it('a refill after a hand-typed answer hands back a token that submits', async () => {
+    const { deps, token } = await filled(greenhouse, 'greenhouse.html');
+    const again = await pageFill(deps, { openForm: false });
+    expect(again.filled).toBe(0);
+    expect(again.token).toBeTruthy();
+    await expect(pageSubmit(deps, token)).rejects.toThrow(/fill/i);
+    expect(await pageSubmit(deps, again.token ?? '')).toMatchObject({ signal: 'none' });
+  });
+
+  it('a refill after a press that may have gone out hands back no token', async () => {
+    const { deps, token } = await filled(greenhouse, 'greenhouse.html');
+    await pageSubmit(deps, token);
+    expect((await pageFill(deps, { openForm: false })).token).toBeUndefined();
+  });
+
+  it('a refill after the site marked a question does', async () => {
+    const { deps, form, token } = await filled(greenhouse, 'greenhouse.html');
+    form.addEventListener('submit', () =>
+      document.getElementById('last_name')?.setAttribute('aria-invalid', 'true'),
+    );
+    await pageSubmit(deps, token);
+    expect((await pageFill(deps, { openForm: false })).token).toBeTruthy();
+  });
+
   it('refuses a button the site has switched off', async () => {
     const { deps, token } = await filled(greenhouse, 'greenhouse.html');
     document.querySelector('[type=submit]')?.setAttribute('aria-disabled', 'true');

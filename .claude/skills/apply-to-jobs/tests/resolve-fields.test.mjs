@@ -87,6 +87,14 @@ describe("resolve-fields never types a fact into a question that only mentions t
     "Do you consent to a background check?",
     "How many years of React Native experience do you have?",
     "Are you legally authorized to work in Germany?",
+    "Which city offices could you commute to?",
+    "Phone interview availability",
+    "Preferred time for a phone call",
+    "LinkedIn Learning courses completed",
+    "Team lead name",
+    "Email of your team lead",
+    "City where you studied",
+    "Do you currently work in Poland legally?",
   ];
   const RIGHT = {
     "Phone number (with country code)": "+48 000 000 000",
@@ -98,6 +106,8 @@ describe("resolve-fields never types a fact into a question that only mentions t
     "Where are you based?": "Warsaw",
     "Country of residence": "Poland",
     "Name": "Test",
+    "Notice period *": "2 weeks",
+    "Mobile phone": "+48 000 000 000",
     "Are you legally authorized to work in Poland?": "Yes — test data.",
   };
   let fields;

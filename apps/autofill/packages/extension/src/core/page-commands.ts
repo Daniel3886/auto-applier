@@ -32,6 +32,8 @@ interface LastRun {
   belowFloor: boolean;
 }
 let lastRun: LastRun | null = null;
+/** Submit was pressed and the site has not said what was wrong: the application may be out. */
+let maybeSent = false;
 
 /**
  * `spec` is part of a CV folder name (<Company>_<vacancyId>-<Title>): exactly one must match,
@@ -130,8 +132,11 @@ export async function pageFill(
     ...(deps.sleep ? { sleep: deps.sleep } : {}),
   });
   const summary = summarise(report, doc, adapter);
-  // A token only exists for a fill worth submitting on top of: something was filled.
-  if (summary.filled > 0) {
+  // A token only exists for a form with answers in it: typed now, or already there because the
+  // agent answered the last question by hand. After a press that may have gone out, finding the
+  // same answers again is no reason for a second one.
+  const answered = summary.left.some((l) => /^already (filled|chosen)$/.test(l.why));
+  if (summary.filled > 0 || (answered && summary.failed.length === 0 && !maybeSent)) {
     const token = crypto.randomUUID();
     lastRun = { token, belowFloor: summary.belowFloor };
     summary.token = token;
@@ -234,6 +239,7 @@ export async function pageSubmit(deps: PageDeps, token: string): Promise<SubmitR
   }
 
   lastRun = null; // one press per fill, whatever happens
+  maybeSent = true;
   const askedForCode = CODE_STEP.test(textOf(doc));
   const done = (): SubmitResult | null => {
     if (adapter.confirmationUrl?.(new URL(doc.location.href))) {
@@ -264,6 +270,7 @@ export async function pageSubmit(deps: PageDeps, token: string): Promise<SubmitR
     if (result) return result;
   }
   const wrong = markedInvalid(deps);
+  maybeSent = wrong.length === 0;
   return {
     submitted: false,
     signal: 'none',

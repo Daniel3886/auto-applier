@@ -92,9 +92,11 @@ export const FIELD_GUARDS = {
     "universit*", "school", "college", "referrer", "referee", "referred", "reference*", "recruiter",
     "manager", "supervisor", "emergency", "authori*", "eligib*", "entitled", "permit", "visa",
     "sponsor*", "citizen*", "national*", "birth", "born", "relocat*", "travel*", "middle",
-    "maiden", "hear about", "preferred location", "preferred city", "office", "tax", "issu*",
+    "maiden", "hear about", "preferred location", "preferred city", "office*", "commut*", "tax", "issu*",
+    "lead", "leader", "colleague*", "interview*", "availab*", "degree", "diploma", "studied", "studies",
   ],
-  phone: ["app", "apps", "application*", "framework*", "platform*", "native", "testing", "web", "phone country code", "phone code", "extension"],
+  linkedin: ["learning", "course*", "certif*"],
+  phone: ["time", "times", "call", "calls", "screening", "app", "apps", "application*", "framework*", "platform*", "native", "testing", "web", "phone country code", "phone code", "extension"],
   country: ["code", "calling"],
   bareName: ["company", "company name", "firm", "file", "file name", "user", "username", "nickname", "referrer", "referral", "full"],
 };

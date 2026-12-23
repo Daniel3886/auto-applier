@@ -22,6 +22,7 @@ import { requireDataDir } from "./lib/data-dir.mjs";
 export const BLOCKERS = [
   ["account", /\bsign[ -]?in\b|\blog[ -]?in\b|\baccount\b|\bpassword\b|session expired/i],
   ["captcha", /captcha|not a robot/i],
+  ["code", /\b(security|verification) code\b|\be-?mailed code\b/i],
   ["consent", /\bconsent\b|\bi agree\b|\backnowledge\b/i],
   ["upload", /\bupload\b|\battach\b/i],
   ["salary", /\b(under|below) the floor\b|apply at (this|that) money/i],

@@ -145,6 +145,11 @@ describe("parked.mjs", () => {
     assert.equal(data.run("parked.mjs", "--saved", data.path("rows.json")).status, 1);
   });
 
+  it("an e-mailed code is its own blocker, declared or in words", () => {
+    assert.deepEqual(blockersOf("Blocker: code"), ["code"]);
+    assert.deepEqual(blockersOf("Enter the security code from the e-mail"), ["code"]);
+  });
+
   it.each(["Blocker: captcha", "**Blocker:** captcha", "- Blocker: captcha", "- **Blocker**: `captcha`"])(
     "%s is the declared blocker, whatever else the text mentions",
     (line) => assert.deepEqual(blockersOf(`# Acme\n${line}\nSign in is done.`), ["captcha"]),

@@ -107,8 +107,7 @@ export async function execute(
         reason: entry.reason,
         // A list that already shows an answer (a default the page chose): say which, so the
         // person can check it without scrolling to the field.
-        ...(heldAnswer(control) ? { hint: `now: ${heldAnswer(control)}` } : {}),
-        ...(entry.hint ? { hint: entry.hint } : {}),
+        ...joinHints(heldAnswer(control) && `now: ${heldAnswer(control)}`, entry.hint),
       };
 
     case 'salary':
@@ -217,6 +216,11 @@ async function applySet(control: Control, value: string): Promise<Outcome> {
     default:
       return left(control, `cannot fill a ${d.kind}`);
   }
+}
+
+function joinHints(...hints: (string | undefined)[]): { hint?: string } {
+  const hint = hints.filter(Boolean).join('; ');
+  return hint ? { hint } : {};
 }
 
 /** The answer a select / dropdown already shows, or '' (no choice, or not a list). */

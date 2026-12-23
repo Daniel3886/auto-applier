@@ -58,17 +58,18 @@ export function jaccard(aTokens, bTokens) {
 
 // Words that can differ between two phrasings without changing what is asked. Any other
 // differing word can: "years of React" / "years of React Native", "work in Poland" / "in Germany".
-const NEUTRAL = new Set([
-  "what", "current", "currently", "exactly", "approximately", "legally", "enter", "provide",
-  "specify", "indicate", "select", "choose", "optional", "required",
-]);
+// FORM_WORDS never change it; the rest only pass in a long, nearly identical question: "Do you
+// currently work in Poland?" is not "Can you work in Poland?".
+const FORM_WORDS = new Set(["what", "enter", "provide", "specify", "indicate", "select", "choose", "optional"]);
+const NEUTRAL = new Set([...FORM_WORDS, "current", "currently", "exactly", "approximately", "legally", "required"]);
 const singular = (t) => (t.length > 3 && t.endsWith("s") ? t.slice(0, -1) : t);
 
-function sameQuestion(aTokens, bTokens) {
+function sameQuestion(aTokens, bTokens, neutral) {
   const a = new Set(aTokens.map(singular));
   const b = new Set(bTokens.map(singular));
-  const differs = (x, y) => [...x].some((t) => !y.has(t) && !NEUTRAL.has(t));
-  return !differs(a, b) && !differs(b, a);
+  const differs = (x, y) => [...x].some((t) => !y.has(t) && !neutral.has(t));
+  const asks = [...a].some((t) => !neutral.has(t));
+  return asks && !differs(a, b) && !differs(b, a);
 }
 
 // Score against each stored phrasing (question, then each alias) individually
@@ -78,7 +79,8 @@ function sameQuestion(aTokens, bTokens) {
 // words the query naturally won't contain. Tags are metadata for --tag
 // filtering, not phrasing to match against.
 //
-// `exact` also needs one phrasing with no differing content word (sameQuestion).
+// `exact` needs one phrasing with no differing content word (sameQuestion). A form word may
+// then cost score: "Notice period" is "What is your notice period?" at 0.67.
 export function matchEntry(queryTokens, entry) {
   let score = 0;
   let same = false;
@@ -86,9 +88,9 @@ export function matchEntry(queryTokens, entry) {
     const tokens = tokenize(phrasing);
     const s = jaccard(queryTokens, tokens);
     if (s > score) score = s;
-    if (s > 0.8 && sameQuestion(queryTokens, tokens)) same = true;
+    if (s >= 0.5 && sameQuestion(queryTokens, tokens, s > 0.8 ? NEUTRAL : FORM_WORDS)) same = true;
   }
-  return { score, verdict: verdictFor(score, same) };
+  return { score, verdict: same ? "exact" : verdictFor(score, false) };
 }
 
 export function verdictFor(score, same = true) {

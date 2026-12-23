@@ -217,7 +217,7 @@ never the whole form:
 
 Parking means: **do not submit**; leave the vacancy `SAVED`; record in its note
 (and in `data/runs/<run-id>/<Company>_<vacancyId>/pending.md`, whose first line under the
-heading is `Blocker: <account | captcha | consent | upload | salary | question>`, the one
+heading is `Blocker: <account | captcha | code | consent | upload | salary | question>`, the one
 thing the user has to do first, for `$PARKED` to group it by) exactly what is needed —
 the question worded as the form words it, or the action, plus every value already
 prepared so the user finishes in one pass; leave a filled tab open only where the
@@ -526,7 +526,7 @@ Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
 
 1. `autofill_open_and_fill({url: vacancy.link, cv: "<vacancyId>", band})` — `cv` is part of
    the tailored CV's folder name under `out/SAVED/` (the vacancy id is unique); `band` is the
-   published salary band, omitted when there is none. It opens a background tab, presses the
+   published salary band (`{min, max, unit: {currency, period: "month"|"hour"|"year", basis: "b2b-net"|"uop-gross"}}`), omitted when there is none. It opens a background tab, presses the
    offer's Apply (retrying a swallowed click), fills from `data/profile.json`/`qa[]`, attaches the
    CV and answers with `filled`, `manual`, `failed`, `choices`, `belowFloor`, `fields`, `token`.
 2. Read the answer, not a screenshot:
@@ -540,8 +540,8 @@ Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
    - `manual` non-empty → each entry is a question the profile could not answer: apply the
      usual rule (qa[]/policy → answer; a new fact → park the vacancy, § Parking a vacancy).
      The tools cannot type into an arbitrary field, so a field you must answer is typed with
-     the browser capability in that tab (find it by URL) and then `autofill_fill` /
-     `autofill_read_form` to verify. An optional free-text box stays empty (Phase 4 step 2).
+     the browser capability in that tab (find it by URL), then `autofill_fill` for a fresh token
+     (it leaves answered fields alone) and `autofill_read_form` to verify. An optional free-text box stays empty (Phase 4 step 2).
    - `choices` → a level or date the extension mapped onto the form's own scale; show them
      in the approval pause.
 3. `autofill_read_form({tab, sheet: "runs/<run-id>/<Company>_<vacancyId>"})` → the server
@@ -566,8 +566,11 @@ Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
      the page once (browser capability) before recording APPLIED.
    - `signal: "none"` → **do not press again** until you have looked at the page: it may be slow,
      have rejected the form (`note` names the questions it marked; fix them, then
-     `autofill_fill` for a new token), or have sent it. Record nothing until you know.
-6. `autofill_close_tab`. Evidence (`answers.md`, and a screenshot if the run asks for one)
+     `autofill_fill` for a new token), or have sent it. An error page ("Something went wrong")
+     proves neither: park it, ask the user whether a confirmation e-mail came, never send again
+     on your own. Record nothing until you know.
+6. `autofill_close_tab` (only tabs `autofill_open_and_fill` opened: § Tabs is about the browser
+   capability's own tabs). Evidence (`answers.md`, and a screenshot if the run asks for one)
    goes in `data/runs/<run-id>/<Company>_<vacancyId>/` as before.
 
 Leave `autofill_submit` out of any "always allow" setting: the permission prompt on that one
