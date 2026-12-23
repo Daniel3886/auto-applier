@@ -326,7 +326,7 @@ describe("fetch", () => {
       throw new HttpError(404, "Not Found");
     };
     await cli("fetch", ...range(40).map(String), "--workers", "99");
-    expect(most).toBe(10);
+    expect(most).toBe(4);
   });
 
   it("holds every worker back after a 429", async () => {
