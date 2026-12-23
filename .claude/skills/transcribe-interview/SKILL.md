@@ -11,19 +11,19 @@ One interview → one folder in the data repo, text and audio side by side:
 data/
   recordings  →  ~/Interviews                               symlink, git-ignored
     _inbox/                                                 new recordings land here
-    <Company>/<Position>-<vacancyId>/interview-N.<ext>       original audio
-  interviews/
-    principles.md, questions.md, mock/
-    <Company>/
-      company.md                                            research, contacts, hooks for questions
-      <Position>-<vacancyId>/
-        application.md                                      OneTap ids, band, CV sent, rounds
-        interview-N/
-          recording.<ext>  →  ../../../../recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>
+    <Company>/<Position>-<vacancyId>/<date>-<type>.<ext>     original audio
+  interviews/companies/
+    <Company>/<Position>-<vacancyId>/
+        application.md                                      from templates/application.md
+        <date>-<type>/                                      e.g. 2026-02-03-technical
+          recording.<ext>  →  ../../../../../recordings/<Company>/<Position>-<vacancyId>/<date>-<type>.<ext>
           transcript.json                                   raw Scribe response
           transcript.txt                                    readable, Speaker 1/2
           transcript.named.txt                              names and recognition errors fixed
 ```
+
+The rest of `data/interviews/` and its file formats are described in
+`data/interviews/README.md`.
 
 The text lives in git (the private data repo). The audio does not: it is large and carries
 other people's voices, so it sits in a plain local folder that a cloud client backs up,
@@ -65,13 +65,18 @@ Never ask the user to rename or convert the file.
 1. Which company and role: from the user, the file name, or the calendar. Look the
    application up in OneTap.Work (`get_my_applications` with `query` = company) and take
    its `vacancyId` and title.
-2. The folder is `data/interviews/<Company>/<Position>-<vacancyId>/`. `<Company>` and
+2. The folder is `data/interviews/companies/<Company>/<Position>-<vacancyId>/`. `<Company>` and
    `<Position>` follow the same spelling as the resume folder in `data/out/` for that
    `vacancyId` (`<Company>_<vacancyId>-<Position>`), with the company as its own folder.
    An existing folder for the company or the vacancy wins over a new spelling.
-3. `interview-N`: the next number after the ones in the vacancy folder. The user may name
-   the round (a round that was not recorded still takes its number).
-4. No `application.md` yet → create it from the OneTap application: vacancy link,
+3. `<date>-<type>`: `interview-prep` may have created the folder before the call. A folder for
+   this call that has no transcript yet → use it. Otherwise create it from the date of the call
+   and a short English type (`screening`, `technical`, `hr`). The date comes from the user, the
+   calendar or the recording itself; none has it → ask, and if the user does not know either,
+   use `unknown-date-<type>`. The round number goes in the rounds table (a round that was not
+   recorded still takes its number).
+4. No `application.md` yet → create it from `data/interviews/templates/application.md` and the
+   OneTap application: vacancy link,
    application and vacancy ids, status, how and when it was submitted, the band, the
    resume folder in `data/out/`, and an empty table of rounds. Only what OneTap and
    `data/runs/` hold; nothing invented.
@@ -102,7 +107,7 @@ the user to put it in that file.
 ```
 
 Copies the file unchanged (no re-encoding, the copy is verified byte for byte) to
-`data/recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>` and puts the relative
+`data/recordings/<Company>/<Position>-<vacancyId>/<date>-<type>.<ext>` and puts the relative
 `recording.<ext>` link in the interview folder. It refuses to overwrite a stored recording.
 
 After it succeeds:
@@ -114,12 +119,13 @@ After it succeeds:
 
 - The speaker count matches the people on the call. More speakers than people → rerun
   with `--speakers`.
-- Proper nouns and language switches are where Scribe errs most (CloudFight → Cloudfide,
+- Proper nouns and language switches are where Scribe errs most (a company name turned into a similar word,
   Cloud Code → Claude Code, "BAN" → Bun).
 - Ask who is who (or confirm your guess), then write `transcript.named.txt`: names
   instead of `Speaker N`, recognition errors fixed. **The candidate's own answers are not
   rewritten** — only words the recognizer got wrong. `transcript.txt` stays raw.
 - Add the round to the table in `application.md`.
+- Offer to go on with `interview-review`.
 
 ## A transcript that is already text
 

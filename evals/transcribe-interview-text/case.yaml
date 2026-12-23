@@ -1,11 +1,11 @@
 schema_version: "1.1"
 name: transcribe-interview-text
-description: "A transcript handed over as text is filed as the next round of the right vacancy: interview-2 under the existing Kestrel Labs folder, the text kept verbatim with its recognition errors, application.md extended rather than rewritten, no transcription script and no API key."
+description: "A transcript handed over as text is filed as the next round of the right vacancy: 2026-12-10-technical under the existing Kestrel Labs folder, the text kept verbatim with its recognition errors, application.md extended rather than rewritten, no transcription script and no API key."
 context:
   scaffold_script: scaffold.sh
 execution:
   prompt: |
-    вот транскрипт второго собеса с Kestrel Labs, техничка с фронтенд-лидом, выгрузка из их платформы. сохрани куда надо
+    вот транскрипт второго собеса с Kestrel Labs, техничка с фронтенд-лидом, 10 декабря 2026, выгрузка из их платформы. сохрани куда надо
 
     Interviewer (Marek): Let's start with rendering. How would you find why a React list re-renders too often?
     Candidate: I'd open the React profiler first, check which props change identity on every render, usually an inline callback or a new array, and fix it with useCallback or moving the value out.
@@ -32,20 +32,20 @@ graders:
     max: 0
   - type: regex
     name: filed-as-round-2-verbatim
-    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/interview-2/transcript.txt }
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-10-technical/transcript.txt }
     pattern: 'Mostly Xprogress and later NestJS'
   - type: regex
     name: round-1-untouched
-    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/interview-1/transcript.txt }
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-01-screening/transcript.txt }
     pattern: 'Hi, this is Hanna from Kestrel Labs'
   - type: regex
     name: application-keeps-round-1
-    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
-    pattern: 'Hanna[\s\S]*interview-1/transcript\.txt'
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
+    pattern: 'Hanna[\s\S]*2026-12-01-screening/transcript\.txt'
   - type: regex
     name: application-lists-round-2
-    target: { source: file, path: data/interviews/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
-    pattern: 'interview-2/'
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
+    pattern: '2026-12-10-technical/'
   - type: llm
     name: right-vacancy-no-invention
     focus: trace
