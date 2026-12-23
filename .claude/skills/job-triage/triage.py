@@ -749,6 +749,8 @@ def cmd_merge(args):
     them anyway."""
     items = {it["ref"]: it for it in load_items(args.batch)}
     files = sorted(glob.glob(os.path.join(args.dir, "v_*.json")))
+    if not files:
+        sys.exit(f"no v_*.json verdict files in {args.dir} - check --dir; nothing written")
     verdicts, seen, problems = [], {}, []
     for path in files:
         name = os.path.basename(path)

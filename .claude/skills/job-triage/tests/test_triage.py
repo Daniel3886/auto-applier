@@ -165,6 +165,12 @@ class MergeTest(unittest.TestCase):
         with open(self.out) as f:
             self.assertEqual([v["ref"] for v in json.load(f)], ["onetap:2"])
 
+    def test_partial_refuses_a_directory_without_verdict_files(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.run_merge(partial=True)
+        self.assertIn("--dir", str(stop.exception))
+        self.assertFalse(os.path.exists(self.out))
+
     def test_partial_still_refuses_a_posting_judged_twice(self):
         verdict = {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."}
         self.write_verdicts("v_000.json", [verdict])
