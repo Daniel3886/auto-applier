@@ -15,12 +15,11 @@ Thanks for helping. A few rules keep this repo safe to share:
 
 ```sh
 pnpm install && pnpm typecheck && pnpm test # skill scripts: .claude/skills/*/tests/, tests/
-uv run pytest                               # Python skills: job-triage, applications-check
 cd apps/autofill && pnpm install && pnpm check   # typecheck, lint, format, vitest
 ```
 
 `pnpm --filter @applier/e2e test` runs the Playwright suite and needs a browser. CI runs
-`pnpm typecheck`, `pnpm test` and `uv run pytest`.
+`pnpm typecheck` and `pnpm test`.
 
 Agent evals (`evals/run.sh`, see `evals/README.md`) are not part of CI. After changing a
 skill, re-run the evals it touches. The triage mocks are generated from
@@ -49,8 +48,7 @@ is a lookup, like `skills.mjs`, never a decision-maker.
 
 ### TypeScript (`.mts`)
 
-New scripts, and the Python ones as they are ported, are TypeScript that Node runs directly,
-with no build step.
+New scripts are TypeScript that Node runs directly, with no build step.
 
 - **`.mts`, never `.ts`.** A `.ts` file is an ES module or not depending on the nearest
   `package.json`, and skill scripts also run from copies without ours.
@@ -61,7 +59,7 @@ with no build step.
 ### Triage (`job-triage`, `applications-check`)
 
 - **The scripts stay stdlib-only, and their tests need no network and no `data/`.** The
-  triage runs on any machine with a bare Python; tests run through `uv`.
+  triage runs on any machine with a bare Node.
 - **A new source is a `normalise*` function and a `route` branch in `triage.mts`, nothing
   else.** A source changes how a vacancy is fetched and how its verdict is written back;
   `criteria.md` and `gates.md` decide in every case, so the judging never forks per source.

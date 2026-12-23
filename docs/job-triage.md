@@ -6,7 +6,7 @@ the copies of one job that several boards serve, has an agent read every full
 description against **your own** written criteria, and writes each verdict back with a
 reason. It never decides from a title.
 
-It is a set of Claude Code skills plus a few small Python scripts:
+It is a set of Claude Code skills plus a few small TypeScript scripts:
 
 | | |
 | --- | --- |
@@ -15,7 +15,7 @@ It is a set of Claude Code skills plus a few small Python scripts:
 | `.claude/skills/applications-check/` | is this job already known: duplicated in the batch, or already in your pipeline |
 | `.claude/skills/setup/` | creates your private data repo and walks you through filling it |
 | `templates/data-repo/` | the skeleton of that data repo |
-| `.claude/skills/*/tests/` | pytest via `uv`, no network |
+| `.claude/skills/*/tests/` | vitest, no network |
 | `evals/`, `fixtures/persona/` | agent evals: real runs of the skills against a fictional candidate and a mocked onetap |
 
 ## Your data stays out of this repo
@@ -69,7 +69,7 @@ node .claude/skills/apply-to-jobs/scripts/init-data-repo.mjs [--dir=PATH]
 
 ## Requirements
 
-- Python 3. Standard library only, nothing to install.
+- Node 22.18+. Standard library only, nothing to install.
 - Claude Code.
 - A [OneTap.Work](https://onetap.work) account with its MCP server connected. It is the
   source of the `onetap` feed, the place keepers are recorded as custom vacancies, and
@@ -121,11 +121,11 @@ how to create it. `data/README.md` maps every file in it; the repo map is in the
 ## Tests
 
 ```sh
-uv run pytest
+pnpm install && pnpm test
 ```
 
-They need no network and no data repo. The scripts stay stdlib-only; pytest is a dev
-dependency, installed by `uv` on first run.
+They need no network and no data repo. The scripts stay stdlib-only; vitest is a dev
+dependency.
 
 These check the scripts. The agent itself is checked by the evals in `evals/`: real
 Claude runs of the skills against a fictional candidate, with onetap mocked. They cost

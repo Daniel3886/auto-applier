@@ -63,7 +63,7 @@ evals/run.sh --case 'job-triage-onetap-*' --runs 2 -j 1 --keep-temp
 evals/run.sh --case 'skill-choice-*' --runs 2 -j 4
 ```
 
-`run.sh` copies the repo without `node_modules`, `.git`, `.venv` and your `data/`, and runs
+`run.sh` copies the repo without `node_modules`, `.git` and your `data/`, and runs
 `claude plugin eval` there with the flags every case needs; extra arguments go through
 (`--case`, `--runs`, `--json <file>`, `--keep-temp`). `claude plugin eval` takes one
 `--case`, so `run.sh` runs each `--case` it is given on its own, one after another, and
