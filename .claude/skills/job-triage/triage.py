@@ -42,7 +42,7 @@ import re
 import subprocess
 import sys
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +60,21 @@ def linkedin_snapshot():
     sys.path.insert(0, os.path.join(HERE, "sources"))
     import linkedin
     return linkedin.collect_paths()["out"]
+
+
+def judged_linkedin():
+    """The LinkedIn job ids the ledger already has a verdict for."""
+    path = data_dir.resolve("linkedin", "ledger.json")
+    if not os.path.exists(path):
+        return set()
+    with open(path) as f:
+        return set(json.load(f).get("jobs", {}))
+
+
+# How long a LinkedIn save counts as open. onetap's own default is 30 days, after which the
+# record leaves every "active" list although the posting may still be up; whether it is up is
+# decided by looking at it (apply-to-jobs, Phase 1 step 3).
+LINKEDIN_OPEN_DAYS = 90
 
 
 # Every source a ref can name. `route` dispatches on the prefix of each ref.
@@ -195,7 +210,8 @@ def normalise_linkedin(payload):
             "employment_tag": j.get("employment_type"),
             "published_at": j.get("posted_at") or j.get("posted_text"),
             "salary": None,
-            "salary_hints": j.get("salary_hints") or [],
+            "salary_hints": ([j["salary_text"]] if j.get("salary_text") else [])
+                            + (j.get("salary_hints") or []),
             "keywords": [],
             "description": j.get("description"),
             "link": j.get("link"),
@@ -254,7 +270,17 @@ def cmd_batch(args):
         records += onetap_pages(args.onetap)
     if args.linkedin:
         with open(args.linkedin) as f:
-            records += normalise_linkedin(json.load(f))
+            found = normalise_linkedin(json.load(f))
+        # A snapshot outlives its judging: one posting left open would otherwise bring all
+        # the settled ones back to be read again.
+        judged = set() if getattr(args, "rejudge", False) else judged_linkedin()
+        fresh = [r for r in found if r["source_id"] not in judged]
+        if len(fresh) < len(found):
+            sys.stderr.write(f"{len(found) - len(fresh)} LinkedIn postings left out: the ledger "
+                             f"has their verdict (--rejudge brings them back)\n")
+        if found and not fresh and not records:
+            sys.exit("nothing to judge: the ledger has a verdict for every posting here")
+        records += fresh
     if not records:
         sys.exit("nothing to batch — pass --onetap and/or --linkedin")
 
@@ -393,6 +419,20 @@ def cmd_sources(args):
     }, indent=2))
 
 
+def created_pair(text):
+    job, _, vacancy = text.partition("=")
+    if not (job.isdigit() and vacancy):
+        raise argparse.ArgumentTypeError(f"expected <LinkedIn job id>=<vacancyId>, got {text!r}")
+    return job, vacancy
+
+
+def full_text_link(item):
+    """Where the description that was judged is, when it came from another copy of the job:
+    the onetap record itself keeps its own, shorter one."""
+    ref = (item.get("enriched_from") or {}).get("description")
+    return next((o.get("link") for o in item.get("also_seen_as") or [] if o["ref"] == ref), None)
+
+
 FINAL_VERDICTS = ("SAVED", "NOT_INTERESTED", "UNREADABLE")
 PLACEHOLDER_NOTE = re.compile(r"placeholder|\btbd\b|\btodo\b|\bundecided\b|not a verdict",
                               re.IGNORECASE)
@@ -415,7 +455,8 @@ def cmd_route(args):
 
     onetap_items, linkedin_creates, ledger, undecided = [], [], [], []
     linkedin_actions = []
-    dropped, bad_notes, onetap_unreadable = [], [], []
+    dropped, bad_notes, onetap_unreadable, linkedin_unreadable = [], [], [], []
+    created = dict(getattr(args, "created", None) or [])
     skipped = 0
 
     for v in verdicts:
@@ -452,12 +493,20 @@ def cmd_route(args):
             if verdict == "UNREADABLE":
                 onetap_unreadable.append({"ref": ref, "reason": reason})
                 continue
+            full = full_text_link(item) if verdict == "SAVED" else None
+            tail = f"\nFull description: {full}" if full else ""
             onetap_items.append({
                 "vacancyId": sid,
                 "status": verdict,
-                "notes": reason[:1000],
+                "notes": reason[:1000 - len(tail)] + tail,
             })
         elif source == "linkedin":
+            # Only a removed posting is settled. A login wall or a changed layout is about this
+            # one read, and a ledger record would hide the job from every later run.
+            error = item.get("unreadable") or ""
+            if verdict == "UNREADABLE" and error and not error.startswith("gone"):
+                linkedin_unreadable.append({"ref": ref, "job_id": sid, "reason": error})
+                continue
             if verdict == "SAVED":
                 payload = {
                     "title": (item.get("title") or v.get("title") or "")[:100],
@@ -466,9 +515,11 @@ def cmd_route(args):
                     "description": (item.get("description") or "")[:20000],
                     "status": "SAVED",
                     "notes": f"Source: LinkedIn {sid}. {reason}"[:1000],
+                    "expiresAt": (datetime.now(timezone.utc)
+                                  + timedelta(days=LINKEDIN_OPEN_DAYS)).date().isoformat(),
                 }
                 for k in ("keywords", "workplaceType", "experienceLevels",
-                          "employmentTypes", "salary", "publishedAt",
+                          "employmentTypes", "salary", "publishedAt", "expiresAt",
                           "cityIds", "countryIds", "categoryIds"):
                     if v.get(k) is not None:
                         payload[k] = v[k]
@@ -488,7 +539,7 @@ def cmd_route(args):
                 "company": item.get("company") or v.get("company"),
                 "verdict": verdict,
                 "reason": reason,
-                "onetap_vacancy_id": v.get("onetap_vacancy_id"),
+                "onetap_vacancy_id": created.get(sid) or v.get("onetap_vacancy_id"),
             })
         else:
             sys.exit(f"unknown source in ref {ref!r}")
@@ -532,6 +583,12 @@ def cmd_route(args):
                          f"and were NOT written (onetap has no such status; they "
                          f"resurface next run): "
                          + ", ".join(u["ref"] for u in onetap_unreadable) + "\n")
+    if linkedin_unreadable:
+        sys.stderr.write(f"NOTE: {len(linkedin_unreadable)} LinkedIn postings could not be read "
+                         f"and were NOT settled. Read them again later: python3 "
+                         f".claude/skills/job-triage/sources/linkedin.py fetch "
+                         + " ".join(u["job_id"] for u in linkedin_unreadable)
+                         + " > <file>, then batch --linkedin <file>\n")
     if bad_notes:
         sys.exit("refusing to route: a written verdict needs a real note, not an empty "
                  "or placeholder one:\n"
@@ -543,6 +600,7 @@ def cmd_route(args):
         "linkedin_actions": linkedin_actions,
         "undecided": undecided,
         "onetap_unreadable": onetap_unreadable,
+        "linkedin_unreadable": linkedin_unreadable,
         "dropped": dropped,
         "counts": {
             "onetap_updates": len(onetap_items),
@@ -552,6 +610,7 @@ def cmd_route(args):
             "linkedin_ledger": len(ledger),
             "undecided": len(undecided),
             "onetap_unreadable": len(onetap_unreadable),
+            "linkedin_unreadable": len(linkedin_unreadable),
             "gateway_archived": len(gateway_archived),
         },
     }
@@ -602,6 +661,19 @@ def cmd_route(args):
                          f"ledger and are left alone on LinkedIn — ask the candidate "
                          f"before passing --dismiss-rejections\n")
 
+    linkedin_saves = [r for r in ledger if r["verdict"] == "SAVED"]
+    # A save counts once onetap holds it. Recorded before that, a create that failed would leave
+    # a job every later run skips and no queue has.
+    unsaved = []
+    if args.write_ledger:
+        unsaved = [r for r in linkedin_saves if not r["onetap_vacancy_id"]]
+        ledger = [r for r in ledger if r not in unsaved]
+    if unsaved:
+        result["ledger_withheld"] = [r["job_id"] for r in unsaved]
+        sys.stderr.write(f"NOTE: {len(unsaved)} LinkedIn saves NOT written to the ledger: no "
+                         f"onetap vacancy id. Create them, then run this again with --created "
+                         + " ".join(f"{r['job_id']}=<vacancyId>" for r in unsaved) + "\n")
+
     if ledger and args.write_ledger:
         p = subprocess.run([sys.executable, LINKEDIN, "record"],
                            input=json.dumps(ledger), text=True, capture_output=True)
@@ -623,12 +695,15 @@ def cmd_route(args):
     with open(args.out, "w") as f:
         json.dump(result, f, indent=1, ensure_ascii=False)
     brief = {"out": os.path.abspath(args.out), "counts": result["counts"]}
-    for key in ("undecided", "onetap_unreadable", "dropped", "linkedin_applied", "ledger_written"):
+    for key in ("undecided", "onetap_unreadable", "linkedin_unreadable", "dropped", "linkedin_applied",
+                "ledger_written", "ledger_withheld"):
         if result.get(key):
             brief[key] = result[key]
     if linkedin_creates:
+        saved = [r["job_id"] for r in linkedin_saves]
         brief["linkedin_create_custom_vacancy"] = [
-            f"[{i}] {c['companyName']} - {c['title']}" for i, c in enumerate(linkedin_creates)]
+            f"[{i}] {job}: {c['companyName']} - {c['title']}"
+            for i, (job, c) in enumerate(zip(saved, linkedin_creates))]
     print(json.dumps(brief, ensure_ascii=False))
 
 
@@ -861,6 +936,8 @@ def main():
                    help="a sources/linkedin.py collect or fetch output; with no "
                         "path, the snapshot of the last collect")
     b.add_argument("-o", "--out", help="write the batch here instead of stdout")
+    b.add_argument("--rejudge", action="store_true",
+                   help="keep the LinkedIn postings the ledger already has a verdict for")
     b.set_defaults(func=cmd_batch)
 
     c = sub.add_parser("collect", help="run one source's fetch end to end")
@@ -920,6 +997,9 @@ def main():
     r.add_argument("--saved-only", action="store_true",
                    help="write only SAVED: the other final verdicts go to `withheld` for the "
                         "report, for a run where the candidate asked for saves, not dismissals")
+    r.add_argument("--created", nargs="+", type=created_pair, metavar="JOB=VACANCY",
+                   help="the onetap vacancy id each LinkedIn save got, as <job id>=<vacancyId>: "
+                        "a save goes into the ledger only with one")
     r.set_defaults(func=cmd_route)
 
     rp = sub.add_parser("report", help="write the run report to data/triage/<date>-vacancies.md")

@@ -475,6 +475,47 @@ class CollectRunTest(CollectHarness):
         self.assertEqual(code, 0, err)
         self.assertGreater(len(self.urls), before)
 
+    def record(self, *ids):
+        entries = json.dumps([{"job_id": str(i), "verdict": "NOT_INTERESTED",
+                               "reason": "Gate 1."} for i in ids])
+        with mock.patch.object(sys, "stdin", io.StringIO(entries)):
+            _, err, code = self.run_cli("record")
+        self.assertEqual(code, 0, err)
+        with open(self.ledger_path) as f:
+            return json.load(f)["jobs"]
+
+    def test_the_next_window_starts_at_the_collect_not_at_the_judging(self):
+        self.finished()
+        with open(os.path.join(self.dir, "state.json")) as f:
+            started = json.load(f)["started_at"]
+        jobs = self.record(101, 102)
+        self.assertEqual(jobs["101"]["collected_at"], started)
+        # A correction later on, with that snapshot gone, does not move the start.
+        os.remove(os.path.join(self.dir, "linkedin.json"))
+        self.assertEqual(self.record(101)["101"]["collected_at"], started)
+
+    def test_a_run_over_some_queries_does_not_move_the_next_window(self):
+        self.judged(10)
+        self.pages[("React", 0)] = cards(101)
+        self.collect("--keyword", "React")
+        self.record(101)
+        self.collect()
+        self.assertEqual(self.tprs()[-1], f"r{11 * DAY}")
+
+    def test_a_posting_that_could_not_be_read_is_fetched_again_by_the_next_run(self):
+        self.pages[("React", 0)] = cards(101)
+        wall = {"job_id": "101", "ok": False, "error": "no description block"}
+        with mock.patch.object(linkedin, "fetch_posting", return_value=dict(wall)):
+            self.collect()
+        self.assertEqual(self.status()[0]["unjudged"], 0)
+        self.pages.clear()
+        read = {"job_id": "101", "ok": True, "description": "text"}
+        with mock.patch.object(linkedin, "fetch_posting", return_value=dict(read)):
+            summary, err, code = self.collect()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(summary["ok"], 1)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "unread.json")))
+
     def test_a_finished_and_judged_run_is_cleared_and_its_log_kept_once(self):
         self.finished()
         self.ledger(101, 102)

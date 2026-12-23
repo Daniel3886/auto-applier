@@ -1,4 +1,10 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
+from types import SimpleNamespace
 
 import check
 
@@ -175,6 +181,52 @@ class BuildClustersTest(unittest.TestCase):
         clusters, _, agencies = check.build_clusters(items)
         self.assertEqual([len(c) for c in clusters.values()], [2])
         self.assertEqual(agencies, [])
+
+
+class LinkedinCopyTest(unittest.TestCase):
+    def copies(self):
+        return [
+            {**rec("Acme", "Dev", TEXT + " and a paid day off", salary_hints=["100 EUR/h"]),
+             "ref": "linkedin:4100000001", "source": "linkedin",
+             "source_id": "4100000001", "salary": {"min": 1, "max": 2},
+             "link": "https://www.linkedin.com/jobs/view/4100000001"},
+            {**rec("Acme Talent Partners", "Developer", "a short teaser"),
+             "ref": "onetap:a", "source": "onetap", "source_id": "a",
+             "link": "https://onetap.work/job/a/",
+             "apply_url": "https://pl.linkedin.com/jobs/view/dev-at-acme-4100000001"},
+        ]
+
+    def test_one_linkedin_job_is_one_cluster_whatever_the_company_spelling(self):
+        clusters, suspects, agencies = check.build_clusters(self.copies())
+        self.assertEqual((len(clusters), suspects, agencies), (1, [], []))
+
+    def test_a_shared_tracking_id_does_not_make_two_jobs_one(self):
+        ad = "?utm_source=linkedin&utm_id=120210987654321"
+        items = [{**rec(c, c + " dev", c), "ref": f"onetap:{c}", "source": "onetap",
+                  "source_id": c, "apply_url": f"https://{c}.example/jobs/1{ad}"}
+                 for c in ("acme", "apex")]
+        self.assertEqual(len(check.build_clusters(items)[0]), 2)
+
+    def test_the_onetap_copy_is_kept_with_the_full_description(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "b.json"), os.path.join(d, "c.json")
+            with open(src, "w") as f:
+                json.dump({"items": self.copies()}, f)
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                check.cmd_cluster(SimpleNamespace(batch=src, out=out))
+            with open(out) as f:
+                [kept] = json.load(f)["items"]
+        self.assertEqual(kept["ref"], "onetap:a")
+        self.assertIn("paid day off", kept["description"])
+        self.assertIn("linkedin.com", kept["apply_url"])
+
+    def test_an_onetap_keeper_matches_the_linkedin_save_it_applies_through(self):
+        keeper = dict(self.copies()[1], verdict={"verdict": "SAVED"})
+        app = {"vacancyId": "z", "notes": "Source: LinkedIn 4100000001. Fits.",
+               "vacancy": {"id": "z", "companyName": "Acme", "title": "Dev"}}
+        found = check.match(keeper, [(app, check.normalise_application(app))], check.company_key)
+        self.assertEqual(found, (app, "linkedin job id"))
 
 
 class MatchUndecidedTest(unittest.TestCase):

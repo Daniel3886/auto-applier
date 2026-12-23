@@ -83,13 +83,15 @@ So the auto-merge line sits at **0.85**, clear of every observed different-job
 pair, and the band beneath it is reported rather than merged. A merge also
 requires the same normalised company (`Company E Ltd` = `Company E`, `Company D Ltd` =
 `Company D`) and no seniority conflict — `Junior` and `Senior` at one company are two
-jobs whatever the text shares. An identical link merges on sight; a posting
+jobs whatever the text shares. An identical link merges on sight, and so does one LinkedIn job id, whatever
+the company spelling; a posting
 with no description at all (a LinkedIn 404) merges on company plus title,
 since it carries nothing the other copy lacks.
 
 ### Which copy survives, and what it inherits
 
-The primary is the copy that tells the judge the most, scored on what it
+Beside a LinkedIn copy the primary is the onetap one: it holds the direct apply link and
+the application status. Otherwise it is the copy that tells the judge the most, scored on what it
 actually carries: salary 40 (Gate 4 turns on it and most postings omit it),
 description length up to 30, location 8, workplace 8, experience 8, employment
 5, keywords up to 8, published 4, and 3 for being an onetap record — a
@@ -106,7 +108,7 @@ The primary then absorbs the rest:
 - **fields the copies dispute** are reported on the record as
   `duplicates_disagree_on`, never resolved. One board saying Remote and another
   city is exactly what Gate 3 needs to see.
-- descriptions are never merged. The judge reads one posting, not a collage.
+- descriptions are never merged. The judge reads one posting, not a collage: the longest.
 
 ### The two things it refuses to decide
 
@@ -402,8 +404,11 @@ Hand `route` the **checked** verdicts, never the raw ones:
 
 ```bash
 python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
-        --apply-linkedin --write-ledger
+        -o /tmp/calls.json
 ```
+
+This only prepares the calls. The LinkedIn bookmarks and the ledger come after the onetap
+calls went through, in job-triage step 8.
 
 ## When the candidate overrules
 

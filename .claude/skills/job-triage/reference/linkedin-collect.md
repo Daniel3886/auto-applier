@@ -67,8 +67,9 @@ LinkedIn itself:
   any card dated before midnight N days ago (LinkedIn occasionally slips an
   older one in). The extra day is because `f_TPR` counts seconds back from now
   and the cutoff counts from midnight; without it the boundary day is cut short.
-- **No flag** is `--max-age-days` of the days since the latest `judged_at` in
-  `linkedin/ledger.json`, but never wider than the window in
+- **No flag** is `--max-age-days` of the days since the last judged collect started
+  (the latest `collected_at` in `linkedin/ledger.json`; a run over some of the queries
+  does not count), but never wider than the window in
   `linkedin/filters.json` (`defaults.timePosted`, 30 days today, synced from
   onetap). An empty ledger, or a last run older than that, uses the configured
   window as it is. A run that stopped before anything was judged leaves no

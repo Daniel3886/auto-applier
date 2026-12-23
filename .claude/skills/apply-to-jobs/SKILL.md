@@ -271,7 +271,10 @@ first N / none) — then run Phase 1.
 
 **Vacancies parked by an earlier run come first.** Before that question, save the
 SAVED queue — `get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`,
-every page — to a file in the scratchpad, and run `node $PARKED --saved <file>`
+every page — to a file in the scratchpad. Save the same query with `activityStatus: "expired"`
+too, every page, keeping only records whose `notes` say `Source: LinkedIn` and that are not in
+the first answer, as a bare JSON array without the answer's `total` (`$PARKED` refuses a file
+with fewer records than its `total`): their `expiresAt` is a default, not the posting's. Then run `node $PARKED --saved <file>`
 (one `--saved` per page). It reads every `data/runs/*/<Company>_<vacancyId>/pending.md`,
 keeps the newest run's per vacancy, and splits them into those OneTap.Work still holds
 as SAVED and those it does not. Then:
@@ -306,10 +309,13 @@ are SAVED now.
 
 1. The SAVED queue saved before the start-of-run question, filtered per what the
    user chose.
-2. `get_vacancy({vacancyId})` for each → `descriptionText`, `link`, `expiresAt`.
+2. `get_vacancy({vacancyId})` for each → `descriptionText`, `link`, `expiresAt`. When the notes
+   have a `Full description:` link, `descriptionText` is a teaser: take the posting's text from
+   that page for the resume and the requirements.
    Anything already expired is closed out, not silently skipped:
    `update_application_status({vacancyId, status: "ARCHIVED", notes:
-   "<date>: expired (expiresAt <date>) — not applied."})`, and it goes in the
+   "<date>: expired (expiresAt <date>) — not applied."})`, except a `Source: LinkedIn`
+   vacancy, which step 3 decides; and it goes in the
    end-of-run report. `ARCHIVED`, not `NOT_INTERESTED`: that status means the
    user dismissed it, and a dead posting was only closed. `expiresAt` is not
    authoritative on its own — the board is, which is what step 3 checks.
@@ -322,7 +328,7 @@ are SAVED now.
    ```js
    const t = document.body.innerText;
    const dead = /oferta wygas|offer expired|no longer active|nieaktualn|position (has been )?filled|has expired/i;
-   const apply = [...document.querySelectorAll("button,a")].filter((b) => /^\s*(apply|aplikuj)/i.test(b.innerText));
+   const apply = [...document.querySelectorAll("button,a")].filter((b) => /^\s*((easy\s+)?apply|aplikuj|łatwe aplikowanie)/i.test(b.innerText));
    JSON.stringify({ expired: dead.test(t), applyControls: apply.length, title: document.title });
    ```
 
@@ -693,7 +699,8 @@ Per vacancy, following its ATS file:
    `notes` unchanged. It takes the salary line from the folder's `quote.json`: when Phase 4
    re-ran `$SALARY_QUOTE` in the form's units, save that output over `quote.json` first, so the
    note names the figure that was sent. Use `--salary "<line>"` when the form asked no salary or
-   the user approved a figure, and `--caveat` only for a real risk (a hard requirement the
+   the user approved a figure, `--linkedin <job id>` when the vacancy's notes say `Source: LinkedIn <job id>`,
+   and `--caveat` only for a real risk (a hard requirement the
    profile does not meet). Everything else belongs in `answers.md`.
 10. **If you cannot actually apply**, never set `APPLIED`, and split the two
    cases by whether the vacancy could still be applied to by hand:

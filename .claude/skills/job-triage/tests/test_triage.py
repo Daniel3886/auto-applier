@@ -5,6 +5,7 @@ import os
 import tempfile
 import unittest
 import unittest.mock
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 import triage
@@ -293,7 +294,7 @@ class RouteTest(unittest.TestCase):
             triage.cmd_route(args)
         brief = json.loads(out.getvalue())
         self.assertLess(len(out.getvalue()), 1000)
-        self.assertEqual(brief["linkedin_create_custom_vacancy"], ["[0] Acme - Dev"])
+        self.assertEqual(brief["linkedin_create_custom_vacancy"], ["[0] 7: Acme - Dev"])
         self.assertEqual(brief["undecided"], [{"ref": "onetap:3", "question": "City X?"}])
         with open(path) as f:
             calls = json.load(f)
@@ -528,6 +529,62 @@ class ReportTest(unittest.TestCase):
             self.write_report("  \n")
 
 
+class LinkedinLedgerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        env = unittest.mock.patch.dict(os.environ, {triage.data_dir.ENV_VAR: self.tmp.name})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def route(self, verdicts, items, *argv):
+        paths = [os.path.join(self.tmp.name, n) for n in ("v.json", "b.json")]
+        for path, data in zip(paths, (verdicts, {"items": items})):
+            with open(path, "w") as f:
+                json.dump(data, f)
+        out = io.StringIO()
+        with unittest.mock.patch.object(triage.sys, "argv", [
+                "triage.py", "route", paths[0], "--batch", paths[1], *argv]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            triage.main()
+        return json.loads(out.getvalue())
+
+    def ledger(self):
+        with open(os.path.join(self.tmp.name, "linkedin", "ledger.json")) as f:
+            return json.load(f)["jobs"]
+
+    def test_a_save_stays_open_longer_than_the_thirty_day_default(self):
+        r = self.route([{"ref": "linkedin:7", "verdict": "SAVED", "reason": "Fits."}], [])
+        expires = date.fromisoformat(r["linkedin_create_custom_vacancy"][0]["expiresAt"])
+        self.assertGreater(expires, date.today() + timedelta(days=80))
+
+    def test_a_save_reaches_the_ledger_only_with_its_onetap_id(self):
+        verdicts = [{"ref": "linkedin:7", "verdict": "SAVED", "reason": "Fits."},
+                    {"ref": "linkedin:8", "verdict": "SAVED", "reason": "Fits."},
+                    {"ref": "linkedin:9", "verdict": "NOT_INTERESTED", "reason": "Gate 1."}]
+        r = self.route(verdicts, [], "--write-ledger", "--created", "7=cmabc")
+        self.assertEqual(r["ledger_withheld"], ["8"])
+        self.assertEqual(sorted(self.ledger()), ["7", "9"])
+        self.assertEqual(self.ledger()["7"]["onetap_vacancy_id"], "cmabc")
+
+    def test_a_save_judged_on_another_copys_text_says_where_that_text_is(self):
+        link = "https://www.linkedin.com/jobs/view/7"
+        item = {"ref": "onetap:a", "enriched_from": {"description": "linkedin:7"},
+                "also_seen_as": [{"ref": "linkedin:7", "link": link}]}
+        r = self.route([{"ref": "onetap:a", "verdict": "SAVED", "reason": "x" * 1000}], [item])
+        [call] = r["onetap_bulk_update_applications"]["items"]
+        self.assertEqual(len(call["notes"]), 1000)
+        self.assertTrue(call["notes"].endswith("Full description: " + link))
+
+    def test_only_a_removed_posting_is_settled_as_unreadable(self):
+        items = [{"ref": "linkedin:7", "unreadable": "gone (404) — posting removed or closed"},
+                 {"ref": "linkedin:8", "unreadable": "no description block — likely an auth wall"}]
+        r = self.route([{"ref": i["ref"], "verdict": "UNREADABLE"} for i in items], items,
+                       "--write-ledger")
+        self.assertEqual([u["job_id"] for u in r["linkedin_unreadable"]], ["8"])
+        self.assertEqual(list(self.ledger()), ["7"])
+
+
 class SourcesTest(unittest.TestCase):
     def test_every_source_has_a_normaliser(self):
         self.assertEqual(set(triage.SOURCES), {"linkedin", "onetap"})
@@ -565,6 +622,33 @@ class BatchLinkedInDefaultTest(unittest.TestCase):
         self.assertEqual(code, 0)
         with open(out) as f:
             self.assertEqual([i["ref"] for i in json.load(f)["items"]], ["linkedin:7"])
+
+    def snapshot(self, *jobs):
+        d = os.path.join(self.tmp.name, "cache", "linkedin-collect")
+        os.makedirs(d)
+        with open(os.path.join(d, "linkedin.json"), "w") as f:
+            json.dump({"jobs": [{"job_id": j, "ok": True, "description": "x"} for j in jobs]}, f)
+
+    def judged(self, *jobs):
+        os.makedirs(os.path.join(self.tmp.name, "linkedin"))
+        with open(os.path.join(self.tmp.name, "linkedin", "ledger.json"), "w") as f:
+            json.dump({"jobs": {j: {"verdict": "NOT_INTERESTED"} for j in jobs}}, f)
+
+    def test_postings_the_ledger_settled_are_not_judged_again(self):
+        self.snapshot("7", "8")
+        self.judged("7")
+        _, out = self.batch("--linkedin")
+        with open(out) as f:
+            self.assertEqual([i["ref"] for i in json.load(f)["items"]], ["linkedin:8"])
+        _, out = self.batch("--linkedin", "--rejudge")
+        with open(out) as f:
+            self.assertEqual(len(json.load(f)["items"]), 2)
+
+    def test_a_snapshot_with_every_verdict_in_has_nothing_to_judge(self):
+        self.snapshot("7")
+        self.judged("7")
+        code, _ = self.batch("--linkedin")
+        self.assertIn("nothing to judge", code)
 
     def test_no_snapshot_points_at_collect_status(self):
         code, _ = self.batch("--linkedin")

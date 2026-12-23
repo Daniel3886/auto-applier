@@ -4,7 +4,7 @@
 //
 //   applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats "<ATS>" --signal "<success text>"
 //                    --resume "<out-folder name>" [--salary "<line>"]
-//                    [--caveat "<one line>"] [--date YYYY-MM-DD] [--json]
+//                    [--caveat "<one line>"] [--linkedin <job id>] [--date YYYY-MM-DD] [--json]
 //
 // The salary line is the `note` of quote.json in the --dir folder, the saved output of
 // salary-quote.mjs --json. --salary replaces it, for "not asked on the form" or a figure
@@ -51,6 +51,8 @@ export function buildNote(dataDir, opts) {
     sentence(salary),
     `Details: ${dir}/ — ${described.join(", ")}.`,
   ];
+  // The note replaces the one from triage, and this id is how a re-listed copy is recognised.
+  if (opts.linkedin) lines.push(`Source: LinkedIn ${opts.linkedin}.`);
   if (opts.caveat) lines.push(sentence(opts.caveat));
   const note = lines.join("\n");
   if (note.length > NOTE_CAP) {
@@ -59,7 +61,7 @@ export function buildNote(dataDir, opts) {
   return { note, length: note.length, missing: EVIDENCE.filter((f) => !evidence.includes(f)) };
 }
 
-const FLAGS = ["dir", "ats", "signal", "resume", "salary", "caveat", "date"];
+const FLAGS = ["dir", "ats", "signal", "resume", "salary", "caveat", "date", "linkedin"];
 
 function main(argv) {
   const opts = {};
@@ -86,7 +88,7 @@ function main(argv) {
 function usage(msg) {
   console.error(
     `${msg}\nusage: applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats <ATS> --signal <text> ` +
-      `--resume <out-folder> [--salary <line>] [--caveat <line>] [--date YYYY-MM-DD] [--json]`,
+      `--resume <out-folder> [--salary <line>] [--caveat <line>] [--linkedin <job id>] [--date YYYY-MM-DD] [--json]`,
   );
   return 1;
 }

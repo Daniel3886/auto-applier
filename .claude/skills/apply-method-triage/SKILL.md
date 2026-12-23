@@ -123,7 +123,9 @@ code and extracted data. When they disagree, they win and the note gets correcte
 
 ### 2. Pull the SAVED queue
 
-`get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`.
+`get_my_applications({status: "SAVED", activityStatus: "active", limit: 100})`, and once more
+with `activityStatus: "expired"`, keeping from that answer only records whose `notes` say
+`Source: LinkedIn`: their expiry date is a default, not the posting's.
 
 The response is large — easily 1000+ lines. Let it land in its tool-results
 file and process that file with `grep` or a short script; do not try to hold it

@@ -110,7 +110,7 @@ none of these questions. Otherwise ask the candidate — one `AskUserQuestion`
 call, only the questions that apply to this run's sources:
 
 0. **LinkedIn window.** Read it first: `python3 $S/sources/linkedin.py ledger`
-   gives `last_judged_at` (the last run) and `default_window`. Offer
+   gives `last_run_at` (when the last judged collect started) and `default_window`. Offer
    **"since the last run (N days, from DD.MM)" (recommended)** — no flag, the
    default — then **7 days** (`--max-age-days 7`) and a number of their own.
    When the default is capped at the configured window (`origin` starts with
@@ -220,7 +220,8 @@ posting from Just Join IT, from Indeed and from the employer's own feed, and
 none of the copies is in the pipeline yet, so nothing later catches them.
 
 Judge `items` from the **clustered** file from here on. Each is the copy of its
-job that carries the most information — measured, not assumed: of the real Company D
+job that carries the most information (beside a LinkedIn copy, the onetap one, given the
+longer description) — measured, not assumed: of the real Company D
 pair, only the Just Join IT copy stated the rate, and it won on that. The
 primary absorbs what the others knew, and anything they disagreed about is
 attached as `duplicates_disagree_on` for Gates 3 and 4 to see.
@@ -278,8 +279,9 @@ Per-source traps, all the same trap:
   often a day rate (`400–500 EUR/day` ≈ 8.4–10.5k EUR/month at ~21 working days).
   Normalise per Gate 4. A posting with no salary is not rejected on that basis.
 
-Items marked `unreadable` were pulled or closed between search and fetch. Give
-them verdict `UNREADABLE` so they stop coming back; never guess from the card.
+Items marked `unreadable` were pulled or closed between search and fetch, or could
+not be read this time. Give them verdict `UNREADABLE`; never guess from the card.
+`route` settles only the ones that are gone; the next collect reads the rest again.
 
 ### 5. Apply the gates
 
@@ -402,7 +404,11 @@ It prints the counts and what needs an answer, and writes the exact arguments of
   The same list also carries the batch's `gateway_skipped` entries as
   `ARCHIVED` (`counts.gateway_archived` says how many); `cluster` passes that
   key through, so route the clustered batch.
-- `linkedin_create_custom_vacancy` → one `create_custom_vacancy` per entry.
+- `linkedin_create_custom_vacancy` → one `create_custom_vacancy` per entry, `expiresAt`
+  included: without it onetap drops the vacancy from the queue after 30 days. Keep each
+  `vacancyId` it returns with the entry's LinkedIn job id, for the ledger step.
+- `linkedin_unreadable` → LinkedIn postings behind a login wall or a changed layout. They
+  are not written to the ledger; list them in the report.
 - `linkedin_actions` → the save/dismiss calls to make on LinkedIn itself,
   sent by `--apply-linkedin` (next section).
 - `undecided` → report these to the user as questions.
@@ -442,7 +448,7 @@ and say so — do not shorten them to fit.
 
 `link` is unique per user. A repeat answers `VACANCY_LINK_ALREADY_EXISTS` with
 `payload.existingVacancyId` — never retry the create, call
-`update_custom_vacancy` on that id instead.
+`update_custom_vacancy` on that id instead, and use that id in the ledger step.
 
 #### Act on LinkedIn itself
 
@@ -458,8 +464,13 @@ never by hand:
 
 ```bash
 python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
-        --apply-linkedin --write-ledger -o /tmp/calls.done.json
+        --apply-linkedin --write-ledger -o /tmp/calls.done.json \
+        --created <LinkedIn job id>=<vacancyId> [<job id>=<vacancyId> ...]
 ```
+
+`--created` names the onetap vacancy of every LinkedIn save. A save without one is left
+out of the ledger (`ledger_withheld`), because every later run would skip a job that no
+queue holds: create it, then run the command again.
 
 Do this last, and always — it is what makes the next run cheap. Rejections are
 recorded in the ledger and deliberately **not** pushed to onetap: several

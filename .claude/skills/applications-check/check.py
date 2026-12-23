@@ -335,6 +335,17 @@ def has(rec, field):
     return bool(v)
 
 
+# The posting's own address only: a tracking parameter such as utm_source=linkedin&utm_id=…
+# is shared by unrelated jobs.
+LINKEDIN_JOB_URL = re.compile(r"linkedin\.com/jobs/view/(?:[^/\s?]*-)?(\d{9,11})(?!\d)", re.I)
+
+
+def linkedin_job(rec):
+    """The LinkedIn job a record is, or sends its applicants to; None for any other."""
+    m = LINKEDIN_JOB_URL.search(f"{rec.get('apply_url') or ''} {rec.get('link') or ''}")
+    return m.group(1) if m else None
+
+
 def info_score(rec):
     """How much this copy of a job actually tells the judge."""
     score = sum(w for f, w in WEIGHTS.items() if has(rec, f))
@@ -386,6 +397,13 @@ def build_clusters(items):
     for i in range(len(items)):
         buckets.setdefault(company[i], []).append(i)
 
+    # One LinkedIn job id is one job, however the two sources spell the company.
+    by_job = {}
+    for i, r in enumerate(items):
+        job = linkedin_job(r)
+        if job:
+            union(by_job.setdefault(job, i), i)
+
     suspects = []
     for key, idxs in buckets.items():
         if not key or len(idxs) < 2:
@@ -393,6 +411,8 @@ def build_clusters(items):
         for a in range(len(idxs)):
             for b in range(a + 1, len(idxs)):
                 i, j = idxs[a], idxs[b]
+                if find(i) == find(j):
+                    continue
                 verdict, score = compare(items[i], items[j],
                                          shingle_cache[i], shingle_cache[j],
                                          company[i], company[j])
@@ -411,7 +431,7 @@ def build_clusters(items):
     agencies = []
     for i in range(len(items)):
         for j in range(i + 1, len(items)):
-            if company[i] == company[j]:
+            if company[i] == company[j] or find(i) == find(j):
                 continue
             if not (shingle_cache[i] and shingle_cache[j]):
                 continue
@@ -437,9 +457,15 @@ def enrich(primary, others):
     field two copies fill differently is reported rather than resolved — one
     board saying Remote and another city is exactly what Gate 3 needs to see.
 
-    Descriptions are never merged: the judge reads one posting, not a collage.
+    Descriptions are never merged: the judge reads one posting, not a collage. It is
+    the longest one, since a board often publishes a teaser of the same text.
     """
     borrowed, disputed = {}, {}
+
+    longest = max(others, key=lambda r: len(r.get("description") or ""))
+    if len(longest.get("description") or "") > len(primary.get("description") or ""):
+        primary["description"] = longest["description"]
+        borrowed["description"] = longest["ref"]
 
     for field in ENRICH:
         if has(primary, field):
@@ -567,6 +593,7 @@ def keepers(verdicts, batch):
             "company": item.get("company") or v.get("company"),
             "title": item.get("title") or v.get("title"),
             "link": item.get("link") or v.get("link"),
+            "apply_url": item.get("apply_url"),
             "description": item.get("description"),
             "verdict": v,
         })
@@ -642,6 +669,7 @@ def match(keeper, candidates, company_of):
     job (iTeamly, 1.00).
     """
     k_link = link_key(keeper.get("link"))
+    k_job = keeper["source_id"] if keeper["source"] == "linkedin" else linkedin_job(keeper)
     k_company = company_of(keeper.get("company"))
     k_title = clean(keeper.get("title"))
     k_shingles = shingles(keeper.get("description"))
@@ -658,10 +686,9 @@ def match(keeper, candidates, company_of):
         if k_link and link_key(vac.get("link")) == k_link:
             return app, "link"
 
-        if keeper["source"] == "linkedin":
-            sid = keeper["source_id"]
-            haystack = f"{vac.get('link') or ''} {app.get('notes') or ''}"
-            if sid and sid in haystack:
+        if k_job:
+            target = (vac.get("applyTarget") or {}).get("url") or ""
+            if k_job in f"{vac.get('link') or ''} {target} {app.get('notes') or ''}":
                 return app, "linkedin job id"
 
         if not k_company or company_of(vac.get("companyName")) != k_company:
@@ -748,7 +775,10 @@ def cmd_cluster(args):
     primaries, duplicates, report = [], [], []
     for members in clusters.values():
         recs = sorted((items[i] for i in members),
+                      # Beside a LinkedIn copy the onetap one is kept: it has the direct apply
+                      # link and the status, and enrich() gives it the fuller text.
                       key=lambda r: (-status_rank(r) if by_status else 0,
+                                     r.get("source") != "onetap",
                                      -info_score(r), -len(r.get("description") or ""),
                                      r["ref"]))
         primary, others = recs[0], recs[1:]

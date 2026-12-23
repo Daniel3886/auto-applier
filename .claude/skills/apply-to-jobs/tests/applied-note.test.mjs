@@ -52,6 +52,11 @@ describe("applied-note.mjs", () => {
     assert.equal(r.stdout.trim().split("\n").at(-1), "Posting asks 5+ years; profile has 3.");
   });
 
+  it("keeps the LinkedIn job id, which the note from triage carried", () => {
+    const r = note("--linkedin", "4100000001");
+    assert.equal(r.stdout.trim().split("\n").at(-1), "Source: LinkedIn 4100000001.");
+  });
+
   it("refuses without answers.md, since the note points at it", () => {
     mkdirSync(data.path("runs/2026-12-08-saved/Beta_cmvac2"), { recursive: true });
     const r = data.run("applied-note.mjs", ...base.slice(2), "--dir", "runs/2026-12-08-saved/Beta_cmvac2", "--salary", "x");

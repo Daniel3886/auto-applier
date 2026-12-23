@@ -524,16 +524,19 @@ def config_window_seconds(filters):
     return max(seconds)
 
 
-def last_judged_at(ledger):
-    """When the last run judged anything: the latest `judged_at` in the ledger.
+def last_run_at(ledger):
+    """How far the judged postings reach: the latest `collected_at` in the ledger.
 
-    That is "the last run". A run that collected but never got as far as
-    judging leaves no mark, so the next window is wider, never narrower.
+    Not `judged_at`: a posting that went up between the collect and the judging
+    is in neither run. Records from before `collected_at` existed fall back to it.
+    A run that collected but never got as far as judging leaves no mark, so the
+    next window is wider, never narrower.
     """
     latest = None
     for rec in ledger.get("jobs", {}).values():
         try:
-            t = datetime.fromisoformat(rec.get("judged_at") or "")
+            t = datetime.fromisoformat(
+                (rec["collected_at"] if "collected_at" in rec else rec.get("judged_at")) or "")
         except ValueError:
             continue
         if t.tzinfo is None:
@@ -568,8 +571,8 @@ def resolve_window(since_days, max_age_days, filters, ledger, now=None):
       --since-days X     f_TPR of exactly X days (fractional), no cutoff. With
                          --max-age-days as well, f_TPR comes from this flag
                          and the cutoff from the other.
-      neither            since the last run: N = whole days since the latest
-                         `judged_at` in the ledger, as --max-age-days N — but
+      neither            since the last run: N = whole days since the last
+                         judged collect started (last_run_at), as --max-age-days N — but
                          never wider than filters.json's window, and with an
                          empty ledger that window as configured.
 
@@ -578,7 +581,7 @@ def resolve_window(since_days, max_age_days, filters, ledger, now=None):
     at the configured window. The run warns and goes on.
     """
     now = now or datetime.now(timezone.utc)
-    last = last_judged_at(ledger)
+    last = last_run_at(ledger)
     window = {"origin": None, "f_TPR": None, "cutoff": None,
               "last_run": last.isoformat() if last else None, "gap": None}
     if since_days is None and max_age_days is None:
@@ -1077,6 +1080,7 @@ def collect_paths(out=None, state=None):
         "jobs": os.path.join(run_dir, "jobs.jsonl"),
         "status": os.path.join(run_dir, STATUS_NAME),
         "log": os.path.join(run_dir, LOG_NAME),
+        "unread": os.path.join(run_dir, "unread.json"),
         "default": os.path.abspath(run_dir) == os.path.abspath(default_collect_dir()),
     }
 
@@ -1180,12 +1184,28 @@ def notify(text):
         pass
 
 
+def could_not_read(job):
+    """The read failed, not the posting: a login wall or a changed layout."""
+    return not job.get("ok") and not (job.get("error") or "").startswith("gone")
+
+
 def unjudged_in(snapshot):
-    """Postings in a snapshot the ledger has no verdict for yet."""
+    """Postings in a snapshot the ledger has no verdict for yet. One that could not be
+    read has nothing to judge; the next run fetches it again (unread_cards)."""
     if not snapshot:
         return 0
     judged = (read_json(LEDGER_PATH) or {}).get("jobs", {})
-    return sum(1 for j in snapshot.get("jobs", []) if j.get("job_id") not in judged)
+    return sum(1 for j in snapshot.get("jobs", [])
+               if j.get("job_id") not in judged and not could_not_read(j))
+
+
+def unread_cards(snapshot):
+    """The cards of the postings a finished run could not read, for the next run."""
+    judged = load_ledger()["jobs"]
+    return {j["job_id"]: {k: j[k] for k in ("job_id", "title", "company", *CARRY_OVER)
+                          if j.get(k) is not None} | {"queries": j.get("queries") or []}
+            for j in (snapshot or {}).get("jobs", [])
+            if could_not_read(j) and j["job_id"] not in judged}
 
 
 def collect_report(paths, now=None):
@@ -1374,7 +1394,10 @@ def prepare_launch(args, paths):
 
 
 def discard_run(paths):
-    """Clear the folder for a new run. The last log is kept once, as .1."""
+    """Clear the folder for a new run. The last log is kept once, as .1, and the
+    postings that could not be read go to the new run."""
+    unread = (read_json(paths["unread"]) or {}) | unread_cards(read_json(paths["out"]))
+    write_json_atomic(paths["unread"], unread)
     for p in (paths["state"], paths["jobs"], paths["out"], paths["status"]):
         if os.path.exists(p):
             os.remove(p)
@@ -1560,10 +1583,13 @@ def collect_run(args, paths, filters, queries):
         for p in (state_path, jobs_path):
             if os.path.exists(p):
                 os.remove(p)
+        judged = load_ledger()["jobs"]
+        unread = {jid: card for jid, card in (read_json(paths["unread"]) or {}).items()
+                  if jid not in judged}
         state = {"fingerprint": fingerprint,
                  "started_at": datetime.now(timezone.utc).isoformat(),
                  "complete": False, "searched": [], "current": None,
-                 "seen": {}, "new": [], "tally": {"already_judged": 0, "stale": 0}}
+                 "seen": unread, "new": list(unread), "tally": {"already_judged": 0, "stale": 0}}
 
     # The window is settled once, when the run starts, and kept in the
     # checkpoint: a resumed run collects what it set out to, however much has
@@ -1596,6 +1622,7 @@ def collect_run(args, paths, filters, queries):
         sys.stderr.write(f"resuming {run_dir}: {len(state['searched'])}/{len(queries)} "
                          f"queries searched, {len(fetched)} postings already fetched\n")
 
+    whole = not (args.query or args.location or args.keyword or args.max_pages)
     stop = Stop()
 
     def on_signal(signum, frame):
@@ -1640,6 +1667,10 @@ def collect_run(args, paths, filters, queries):
             "queries_total": len(queries),
             "window": window,
             "window_gap": window["gap"],
+            # What judging this snapshot covers. A run over some of the queries, or not
+            # finished, does not move the start of the next window.
+            "collected_at": (state["started_at"] if state["complete"] and whole
+                             else window.get("last_run")),
             "queries_pending": [q["name"] for q in queries
                                 if q["name"] not in state["searched"]],
             "total_seen": len(seen),
@@ -1720,6 +1751,9 @@ def collect_run(args, paths, filters, queries):
         result = write_output()
 
     if result["complete"]:
+        # Its unread postings are in the snapshot now, where the next run finds them.
+        if os.path.exists(paths["unread"]):
+            os.remove(paths["unread"])
         return result, "done", None
     return result, stop.reason or "stopped", stop.detail
 
@@ -1736,6 +1770,8 @@ def cmd_record(args):
 
     led = load_ledger()
     now = datetime.now(timezone.utc).isoformat()
+    snapshot = read_json(collect_paths()["out"]) or {}
+    collected = {j["job_id"]: snapshot.get("collected_at") for j in snapshot.get("jobs", [])}
     added = updated = 0
     for e in entries:
         jid = str(e["job_id"])
@@ -1750,6 +1786,10 @@ def cmd_record(args):
             "linkedin_action": e.get("linkedin_action"),   # save | dismiss | None
             "judged_at": e.get("judged_at", now),
         }
+        # A corrected verdict keeps its first date: it says nothing about a newer collect.
+        old = led["jobs"].get(jid)
+        rec["collected_at"] = (old.get("collected_at", old.get("judged_at")) if old
+                               else collected.get(jid))
         if jid in led["jobs"]:
             updated += 1
         else:
@@ -1772,7 +1812,7 @@ def cmd_ledger(args):
         return
     window = resolve_window(None, None, load_filters(), led)
     print(json.dumps({"total": len(jobs), "by_verdict": counts,
-                      "last_judged_at": window["last_run"],
+                      "last_run_at": window["last_run"],
                       "default_window": window}, indent=2))
 
 
@@ -1795,7 +1835,7 @@ def main():
     s.add_argument("--max-age-days", type=int, default=None,
                    help="search LinkedIn's last N+1 days (f_TPR) and drop cards dated "
                         "before midnight N days ago. Default: since the last run "
-                        "(latest judged_at in the ledger), capped at filters.json's "
+                        "(when the last judged collect started), capped at filters.json's "
                         "window; the configured window when the ledger is empty")
     s.add_argument("--since-days", type=float, default=None,
                    help="search exactly this window at the source (fractional days "

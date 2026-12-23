@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { SCRIPTS, makeDataDir } from "./helpers.mjs";
-import { blockersOf } from "../scripts/parked.mjs";
+import { blockersOf, savedIndex } from "../scripts/parked.mjs";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
@@ -174,5 +174,15 @@ describe("parked.mjs", () => {
     } finally {
       empty.cleanup();
     }
+  });
+});
+
+describe("the saved queue", () => {
+  it("takes the kept LinkedIn records of the expired answer as a bare array", () => {
+    const active = { ...saved("cmvac1"), total: 1 };
+    const expired = saved("cmvac8", "cmvac9");
+    const kept = expired.applications.slice(0, 1);
+    assert.equal(savedIndex([active, kept]).size, 2);
+    assert.throws(() => savedIndex([active, { applications: kept, total: 40 }]), /incomplete SAVED queue/);
   });
 });
