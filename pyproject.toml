@@ -11,7 +11,7 @@ dev = ["pytest>=8"]
 package = false
 
 [tool.pytest.ini_options]
-testpaths = [".claude/skills", "tests"]
+testpaths = [".claude/skills"]
 pythonpath = [
     ".claude/skills/applications-check",
     ".claude/skills/job-triage/sources",

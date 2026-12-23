@@ -45,7 +45,7 @@ args=(speech-to-text convert --model-id scribe_v2 --diarize true --file "$input"
 tmp="$outdir/transcript.json.tmp"
 trap 'rm -f "$tmp"' EXIT
 npx -y @elevenlabs/cli "${args[@]}" > "$tmp"
-python3 -I "$here/format_transcript.py" < "$tmp" > "$outdir/transcript.txt"
+node "$here/format-transcript.mts" < "$tmp" > "$outdir/transcript.txt"
 mv "$tmp" "$outdir/transcript.json"
 
 echo "$outdir/transcript.txt"

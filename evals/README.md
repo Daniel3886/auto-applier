@@ -116,7 +116,7 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and
   `inputs/` (the OneTap.Work feeds and the pipeline) for the triage cases.
 - The triage cases' OneTap.Work mocks are **generated** from `inputs/`. Never edit them by
-  hand: change the fixture and run `python3 evals/build_mocks.py`; `tests/test_eval_mocks.py`
+  hand: change the fixture and run `node evals/build-mocks.mts`; `tests/eval-mocks.test.mts`
   fails when a mock drifts. `get_my_filters`, `bulk_update_applications` and
   `update_application_status` have no fixture and are written by hand.
 

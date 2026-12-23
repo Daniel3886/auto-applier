@@ -52,5 +52,5 @@ a browser-specific detail belongs there, never in the phases.
 ## Changing the code
 
 Before changing a skill, a script or `apps/`, read `CONTRIBUTING.md` (§ Changing the code):
-it holds the rules that are easy to break from inside one file. Tests: `pnpm test` and
-`uv run pytest` at the root.
+it holds the rules that are easy to break from inside one file. Checks: `pnpm typecheck`,
+`pnpm test` and `uv run pytest` at the root.

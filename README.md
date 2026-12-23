@@ -42,7 +42,7 @@ that essay questions are answered from. After that:
 
 ## Requirements
 
-- Node 22+.
+- Node 22.18+ (it runs the TypeScript scripts directly).
 - A [OneTap.Work](https://onetap.work) account with its MCP server connected: it is
   where saved vacancies come from and where each application is recorded.
 - Claude Code with Chrome and the Claude in Chrome extension.

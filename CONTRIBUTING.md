@@ -14,17 +14,17 @@ Thanks for helping. A few rules keep this repo safe to share:
 ## Checks
 
 ```sh
-pnpm install && pnpm test                   # skill scripts: .claude/skills/*/tests/
-uv run pytest                               # Python skills: job-triage, applications-check, tests/
+pnpm install && pnpm typecheck && pnpm test # skill scripts: .claude/skills/*/tests/, tests/
+uv run pytest                               # Python skills: job-triage, applications-check
 cd apps/autofill && pnpm install && pnpm check   # typecheck, lint, format, vitest
 ```
 
 `pnpm --filter @applier/e2e test` runs the Playwright suite and needs a browser. CI runs
-`pnpm test` and `uv run pytest`.
+`pnpm typecheck`, `pnpm test` and `uv run pytest`.
 
 Agent evals (`evals/run.sh`, see `evals/README.md`) are not part of CI. After changing a
 skill, re-run the evals it touches. The triage mocks are generated from
-`fixtures/persona/inputs/`: change the fixture, then run `python3 evals/build_mocks.py`.
+`fixtures/persona/inputs/`: change the fixture, then run `node evals/build-mocks.mts`.
 
 ## Changing the code
 
@@ -46,6 +46,17 @@ is a lookup, like `skills.mjs`, never a decision-maker.
 - A helper written a second time, or one every run would need, is named in the end-of-run
   report as a proposed script: what it reads, what it prints, which step it replaces. Adding
   it here is its own change, with tests in the skill's `tests/`, stdlib only.
+
+### TypeScript (`.mts`)
+
+New scripts, and the Python ones as they are ported, are TypeScript that Node runs directly,
+with no build step.
+
+- **`.mts`, never `.ts`.** A `.ts` file is an ES module or not depending on the nearest
+  `package.json`, and skill scripts also run from copies without ours.
+- **Node strips the types and does not check them.** `pnpm typecheck` does. Only syntax that
+  can be stripped works: no `enum`, `namespace` or parameter properties.
+- Relative imports carry the extension: `import { x } from "./linkedin.mts"`.
 
 ### Triage (`job-triage`, `applications-check`)
 

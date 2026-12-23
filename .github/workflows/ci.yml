@@ -16,6 +16,8 @@ jobs:
           package_json_file: apps/autofill/package.json
       - name: Install script tests
         run: pnpm install --frozen-lockfile
+      - name: Typecheck scripts
+        run: pnpm typecheck
       - name: Script tests
         run: pnpm test
       - name: Install autofill
