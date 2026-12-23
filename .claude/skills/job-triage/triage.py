@@ -63,12 +63,12 @@ def linkedin_snapshot():
 
 
 def judged_linkedin():
-    """The LinkedIn job ids the ledger already has a verdict for."""
+    """The ledger's record of every LinkedIn job it has a verdict for, by job id."""
     path = data_dir.resolve("linkedin", "ledger.json")
     if not os.path.exists(path):
-        return set()
+        return {}
     with open(path) as f:
-        return set(json.load(f).get("jobs", {}))
+        return json.load(f).get("jobs", {})
 
 
 # How long a LinkedIn save counts as open. onetap's own default is 30 days, after which the
@@ -340,7 +340,7 @@ def cmd_batch(args):
             found = normalise_linkedin(json.load(f))
         # A snapshot outlives its judging: one posting left open would otherwise bring all
         # the settled ones back to be read again.
-        judged = set() if getattr(args, "rejudge", False) else judged_linkedin()
+        judged = {} if getattr(args, "rejudge", False) else judged_linkedin()
         fresh = [r for r in found if r["source_id"] not in judged]
         if len(fresh) < len(found):
             sys.stderr.write(f"{len(found) - len(fresh)} LinkedIn postings left out: the ledger "
@@ -524,6 +524,15 @@ def cmd_route(args):
     linkedin_actions = []
     dropped, bad_notes, onetap_unreadable, linkedin_unreadable = [], [], [], []
     created = dict(getattr(args, "created", None) or [])
+    if created:
+        saved = {v["ref"] for v in verdicts if v.get("verdict") == "SAVED"}
+        unknown = [job for job in created if f"linkedin:{job}" not in saved]
+        if unknown:
+            sys.exit(f"--created names jobs with no SAVED verdict here: {', '.join(unknown)}")
+    if args.write_ledger:
+        # A rerun need not repeat the ids an earlier one recorded.
+        created = {job: rec["onetap_vacancy_id"] for job, rec in judged_linkedin().items()
+                   if rec.get("onetap_vacancy_id")} | created
     skipped = 0
 
     for v in verdicts:
@@ -571,7 +580,8 @@ def cmd_route(args):
             # Only a removed posting is settled. A login wall or a changed layout is about this
             # one read, and a ledger record would hide the job from every later run.
             error = item.get("unreadable") or ""
-            if verdict == "UNREADABLE" and error and not error.startswith("gone"):
+            # The same goes for one collapsed into a readable copy on its title alone.
+            if verdict != "SAVED" and error and not error.startswith("gone"):
                 linkedin_unreadable.append({"ref": ref, "job_id": sid, "reason": error})
                 continue
             if verdict == "SAVED":
@@ -696,6 +706,11 @@ def cmd_route(args):
     to_send = [a for a in linkedin_actions
                if a["action"] == "save" or args.dismiss_rejections]
     withheld = len(linkedin_actions) - len(to_send)
+    linkedin_saves = [r for r in ledger if r["verdict"] == "SAVED"]
+    unsaved = [r for r in linkedin_saves if not r["onetap_vacancy_id"]] if args.write_ledger else []
+    # The last step bookmarks only what onetap holds.
+    no_vacancy = {r["job_id"] for r in unsaved}
+    to_send = [a for a in to_send if a["job_id"] not in no_vacancy]
     result["counts"]["linkedin_dismissals_withheld"] = withheld
 
     if to_send and args.apply_linkedin:
@@ -728,13 +743,9 @@ def cmd_route(args):
                          f"ledger and are left alone on LinkedIn — ask the candidate "
                          f"before passing --dismiss-rejections\n")
 
-    linkedin_saves = [r for r in ledger if r["verdict"] == "SAVED"]
     # A save counts once onetap holds it. Recorded before that, a create that failed would leave
     # a job every later run skips and no queue has.
-    unsaved = []
-    if args.write_ledger:
-        unsaved = [r for r in linkedin_saves if not r["onetap_vacancy_id"]]
-        ledger = [r for r in ledger if r not in unsaved]
+    ledger = [r for r in ledger if r not in unsaved]
     if unsaved:
         result["ledger_withheld"] = [r["job_id"] for r in unsaved]
         sys.stderr.write(f"NOTE: {len(unsaved)} LinkedIn saves NOT written to the ledger: no "

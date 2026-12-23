@@ -634,6 +634,41 @@ class LinkedinLedgerTest(unittest.TestCase):
         self.assertEqual(sorted(self.ledger()), ["7", "9"])
         self.assertEqual(self.ledger()["7"]["onetap_vacancy_id"], "cmabc")
 
+    def test_a_rerun_after_a_failed_create_needs_only_the_new_id(self):
+        verdicts = [{"ref": f"linkedin:{n}", "verdict": "SAVED", "reason": "Fits."} for n in (7, 8)]
+        self.route(verdicts, [], "--write-ledger", "--created", "7=cmabc")
+        r = self.route(verdicts, [], "--write-ledger", "--created", "8=cmdef")
+        self.assertNotIn("ledger_withheld", r)
+        self.assertEqual({j: rec["onetap_vacancy_id"] for j, rec in self.ledger().items()},
+                         {"7": "cmabc", "8": "cmdef"})
+        self.assertNotIn("ledger_withheld", self.route(verdicts, [], "--write-ledger"))
+
+    def test_a_created_id_for_an_unknown_job_is_refused(self):
+        with self.assertRaises(SystemExit) as e:
+            self.route([{"ref": "linkedin:7", "verdict": "SAVED", "reason": "Fits."}], [],
+                       "--write-ledger", "--created", "999=cmabc")
+        self.assertIn("999", str(e.exception.code))
+
+    def test_only_saves_that_onetap_holds_are_bookmarked(self):
+        verdicts = [{"ref": f"linkedin:{n}", "verdict": "SAVED", "reason": "Fits."} for n in (7, 8)]
+        sent = []
+
+        def run(cmd, input, **_):
+            if triage.LINKEDIN_ACTIONS in cmd:
+                sent.extend(a["job_id"] for a in json.loads(input))
+            return SimpleNamespace(stdout='{"results": []}', stderr="", returncode=0)
+
+        with unittest.mock.patch.object(triage.subprocess, "run", run):
+            self.route(verdicts, [], "--apply-linkedin", "--write-ledger", "--created", "7=cmabc")
+        self.assertEqual(sent, ["7"])
+
+    def test_a_walled_copy_of_a_readable_posting_is_not_settled(self):
+        items = [{"ref": "linkedin:8", "unreadable": "no description block — likely an auth wall"}]
+        self.route([{"ref": "linkedin:8", "verdict": "NOT_INTERESTED", "reason": "Duplicate of x."},
+                    {"ref": "linkedin:9", "verdict": "NOT_INTERESTED", "reason": "Gate 1."}],
+                   items, "--write-ledger")
+        self.assertEqual(list(self.ledger()), ["9"])
+
     def test_a_save_judged_on_another_copys_text_says_where_that_text_is(self):
         link = "https://www.linkedin.com/jobs/view/7"
         item = {"ref": "onetap:a", "enriched_from": {"description": "linkedin:7"},
