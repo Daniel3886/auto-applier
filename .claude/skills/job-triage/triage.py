@@ -209,25 +209,92 @@ def normalise_linkedin(payload):
 # commands
 # --------------------------------------------------------------------------
 
-def onetap_pages(paths):
+def onetap_page_arg(arg):
+    """One `--onetap` argument -> (the cursor that fetched the page, its path).
+
+    The first page was fetched with no cursor and is passed bare; every later
+    one is `<cursor>=<path>`. A cursor is base64 and may end in up to two `=`
+    of padding, so the separator is the `=` after that padding, not the first
+    one. A path may contain `=` itself: an argument that names an existing file
+    is always a bare path, and everything after the separator is the path."""
+    if not os.path.exists(arg):
+        match = re.match(r"([^=]+={0,2})=(.+)", arg)
+        if match:
+            return match[1], match[2]
+    return None, arg
+
+
+def check_onetap_chain(pages):
+    """Refuse unless the pages link into one chain, first page to last.
+
+    `pages` holds (cursor, path, payload). A saved response names only the next
+    cursor, and a cursor does not say which page precedes it, so the cursor each
+    page was fetched with is the only way to see that none is missing."""
+    by_cursor = {}
+    for cursor, path, payload in pages:
+        following = None if isinstance(payload, list) else payload.get("nextCursor") or None
+        if cursor in by_cursor:
+            other = by_cursor[cursor][0]
+            if cursor is None:
+                sys.exit(f"{other} and {path} were both passed bare, and only the first "
+                         "page is. Pass every later page with the cursor that fetched it: "
+                         "batch --onetap page1.txt '<cursor>=page2.txt' '<cursor>=page3.txt'")
+            sys.exit(f"{other} and {path} are different responses for the same cursor "
+                     f"{cursor}: pass only one of them")
+        by_cursor[cursor] = (path, following)
+
+    produced = {following for _, following in by_cursor.values()}
+    gaps = [f"the nextCursor of {path} has no page: fetch it with cursor {following} and "
+            f"pass '{following}=<file>'"
+            for path, following in by_cursor.values()
+            if following and following not in by_cursor]
+    gaps += [f"the page before {path} is missing: no passed page has nextCursor {cursor}"
+             for cursor, (path, _) in by_cursor.items()
+             if cursor and cursor not in produced]
+    if None not in by_cursor:
+        gaps.append("the first page is missing: pass the response fetched without a "
+                    "cursor as a bare path")
+    if gaps:
+        sys.exit("the onetap pages do not form one chain:\n  " + "\n  ".join(gaps))
+
+    unvisited = dict(by_cursor)
+    cursor = None
+    while True:
+        path, following = unvisited.pop(cursor)
+        if not following:
+            break
+        if following not in unvisited:
+            sys.exit(f"the onetap pages loop: the nextCursor of {path} leads back to "
+                     "a page already in the chain. Fetch the feed again from the first page")
+        cursor = following
+    if unvisited:
+        stray = ", ".join(path for path, _ in unvisited.values())
+        sys.exit(f"not part of the chain that starts at the first page: {stray}. "
+                 "Pass the pages of one paging run only")
+
+
+def onetap_pages(args):
     """Every saved search_vacancies page, in any order, as one list of records.
 
-    The feed is complete only when a page came back without `nextCursor`; when
-    every page still has one, the last page was never fetched, and judging what
-    is here would report part of the feed as all of it. A posting on two pages
-    (the feed moved while it was paged) is kept once."""
-    if isinstance(paths, str):
-        paths = [paths]
+    Each argument is read by `onetap_page_arg`, and the pages must form one
+    chain (`check_onetap_chain`): judging an incomplete set would report part of
+    the feed as all of it. A page passed twice is read once, and a posting on
+    two pages (the feed moved while it was paged) is kept once."""
+    if isinstance(args, str):
+        args = [args]
     pages = []
-    for path in paths:
+    for arg in args:
+        cursor, path = onetap_page_arg(arg)
+        if not os.path.isfile(path):
+            sys.exit(f"no onetap page file at {path} (from the argument {arg})")
         with open(path) as f:
-            pages.append(json.load(f))
-    if not any(isinstance(p, list) or not p.get("nextCursor") for p in pages):
-        sys.exit(f"every one of the {len(pages)} onetap page(s) still has a nextCursor: "
-                 "fetch the next page with it, until a response has none")
+            page = (cursor, path, json.load(f))
+        if not any((cursor, page[2]) == (c, p) for c, _, p in pages):
+            pages.append(page)
+    check_onetap_chain(pages)
     records, seen = [], set()
-    for page in pages:
-        for rec in normalise_onetap(page):
+    for _, _, payload in pages:
+        for rec in normalise_onetap(payload):
             if rec["ref"] not in seen:
                 seen.add(rec["ref"])
                 records.append(rec)
@@ -811,9 +878,10 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
 
     b = sub.add_parser("batch", help="normalise every source into one batch to judge")
-    b.add_argument("--onetap", nargs="+",
-                   help="every saved search_vacancies page, in any order; refused while the "
-                        "last page is missing (every page still has a nextCursor)")
+    b.add_argument("--onetap", nargs="+", metavar="[CURSOR=]FILE",
+                   help="every saved search_vacancies page, in any order: the first as a "
+                        "bare path, each later one as '<cursor>=<path>' with the cursor "
+                        "that fetched it; refused unless they form one chain")
     b.add_argument("--linkedin", nargs="?", const=DEFAULT_SNAPSHOT,
                    help="a sources/linkedin.py collect or fetch output; with no "
                         "path, the snapshot of the last collect")

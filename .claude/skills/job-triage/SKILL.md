@@ -67,10 +67,11 @@ python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.cluster
 ```
 
 **onetap only:** keep **every page** of the `search_vacancies` response (follow
-`nextCursor` to the end — see step 1), then pass them all:
+`nextCursor` to the end — see step 1), then pass them all, each later page with
+the cursor that fetched it:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt /path/page2.txt ... -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' ... -o /tmp/batch.json
 ```
 
 **Both:** pass both flags to `batch`. Prefer it for a full sweep — the two
@@ -267,7 +268,7 @@ risk.
 `useSavedFilters: true` and `applicationStatus: "NONE"`. Prefer
 `useSavedFilters` over transcribing the fields by hand — a forgotten
 per-workplace `cities` / `countries` silently returns worldwide results.
-Keep each page's saved file for `batch`.
+Keep each page's saved file for `batch`, along with the cursor that fetched it.
 
 A small response comes back inline instead of as a saved file. Then write it
 to a page file of its own with `Write` **verbatim**: every vacancy, every field,
@@ -283,13 +284,17 @@ held 90 more, and the candidate had to catch it. The feed is finished only when
 `nextCursor` is absent. Use `limit: 100`, pass each `nextCursor` back as
 `cursor` unchanged, and stop only when a response has none. Responses this size
 are saved by the harness to a `tool-results/*.txt` file. Never read them by eye
-or merge them by hand: pass every page to step 2's `batch`, which reads them in
-any order, keeps a posting that moved between pages once, and **refuses** while
-every page still has a `nextCursor` (the last page was never fetched):
+or merge them by hand: pass every page to step 2's `batch`, the first as a bare
+path and every later one as `'<cursor>=<path>'`, the cursor copied verbatim from
+the call that fetched that page:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt /path/page2.txt ... -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' '<cursor>=/path/page3.txt' -o /tmp/batch.json
 ```
+
+It reads them in any order, keeps a posting that moved between pages once, and
+**refuses** unless they chain from the first page to one with no `nextCursor`,
+naming the gap.
 
 Report the real count it prints ("190 new over 2 pages"), never the `total`.
 
@@ -460,7 +465,7 @@ trust `posted_at` over position.
 ### 2. Batch
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page*.txt --linkedin -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' --linkedin -o /tmp/batch.json
 ```
 
 This normalises both shapes into one record type. Everything that came back is
