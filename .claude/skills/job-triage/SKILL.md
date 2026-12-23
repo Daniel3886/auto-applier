@@ -695,10 +695,10 @@ That prints the exact arguments for each call:
 **When the candidate asked only for saves** ("save me 50 jobs", not "triage the
 feed"), add `--saved-only`. The calls then carry the keepers alone, every other
 final verdict lands in `withheld`, gateway `ARCHIVED` entries included, and the
-report lists them as not written: a rejection, a duplicate or a gateway skip is a status the candidate did not ask to change, and
-the feed serves it again next run. Never filter `route`'s output by hand to get
-the same effect. The LinkedIn ledger still records every verdict, which is a
-local file and not a dismissal.
+report lists them as not written: a rejection, a duplicate or a gateway skip is
+a status the candidate did not ask to change, and the feed serves it again next
+run. Never filter `route`'s output by hand to get the same effect. The LinkedIn
+ledger still records every verdict, which is a local file and not a dismissal.
 
 `route` exits non-zero, writing nothing, when a verdict it would write has an
 empty note or a placeholder one (`placeholder`, `tbd`, `todo`, `undecided`,
@@ -860,6 +860,8 @@ never report a file that was not written. The report covers:
   the **onetap** link — never the original job board or LinkedIn URL
 - every `UNDECIDED` item with the question you want answered
 - anything unreadable, and any source that failed outright
+- after `merge --partial`, how many postings are `unjudged` and come back next run
+- after `route --saved-only`, the `withheld` verdicts, as not written
 - the LinkedIn window that was collected, and any `window_gap` from the collect
   summary: the dates after the last run that were not collected
 
