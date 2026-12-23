@@ -17,13 +17,13 @@ file is the procedure.
 
 **One judgement, many sources.** `criteria.md` decides regardless of where a
 posting came from. What differs per source is only how vacancies are fetched
-and how a verdict is recorded, and `triage.py` absorbs both so the middle of
+and how a verdict is recorded, and `triage.mts` absorbs both so the middle of
 the run — reading and judging — is identical.
 
 | Source | Fetched with | "Already judged" is tracked by | Verdict written with |
 |---|---|---|---|
 | onetap.work | `search_vacancies` (MCP) | server-side application status | `bulk_update_applications` |
-| LinkedIn | `sources/linkedin.mts` | `linkedin/ledger.json` | `sources/linkedin_actions.py` + `create_custom_vacancy` + ledger |
+| LinkedIn | `sources/linkedin.mts` | `linkedin/ledger.json` | `sources/linkedin-actions.mts` + `create_custom_vacancy` + ledger |
 
 A LinkedIn verdict lands in **three** places, and all three matter:
 
@@ -52,18 +52,18 @@ just pass fewer flags.
 
 ```bash
 S=.claude/skills/job-triage
-python3 $S/triage.py sources          # what exists, its state, its filters
+node $S/triage.mts sources          # what exists, its state, its filters
 ```
 
 **LinkedIn only:**
 
 ```bash
-python3 $S/triage.py collect-status          # step 1: is a run there already?
-python3 $S/triage.py collect --source linkedin --workers 2   # returns at once
-python3 $S/triage.py batch --linkedin -o /tmp/batch.json      # once it is done
+node $S/triage.mts collect-status          # step 1: is a run there already?
+node $S/triage.mts collect --source linkedin --workers 2   # returns at once
+node $S/triage.mts batch --linkedin -o /tmp/batch.json      # once it is done
 python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 # ... judge, then check the keepers against the pipeline ...
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
 ```
 
 **onetap only:** keep **every page** of the `search_vacancies` response (follow
@@ -71,7 +71,7 @@ python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.cluster
 the cursor that fetched it:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' ... -o /tmp/batch.json
+node $S/triage.mts batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' ... -o /tmp/batch.json
 ```
 
 **Both:** pass both flags to `batch`. Prefer it for a full sweep — the two
@@ -210,8 +210,8 @@ out of the body.
 ## Procedure
 
 **The scripts are the only way a verdict is written, whatever the batch size.**
-Five vacancies go through the same steps as five thousand: `triage.py batch`,
-`check.py cluster`, judging, `check.py match`, then `triage.py route`, and the
+Five vacancies go through the same steps as five thousand: `triage.mts batch`,
+`check.py cluster`, judging, `check.py match`, then `triage.mts route`, and the
 writes are exactly the calls `route` prints. Never call
 `bulk_update_applications`, `update_application_status` or
 `create_custom_vacancy` with verdicts that did not come out of `route`, and
@@ -224,7 +224,7 @@ under a new title, so only `match`, which compares descriptions, catches it.
 
 ### 0. Ask the window and how hard to parallelise
 
-Before collecting, run `triage.py collect-status` (step 1, LinkedIn): a run
+Before collecting, run `triage.mts collect-status` (step 1, LinkedIn): a run
 that is going, finished but not judged, or interrupted comes first, and asks
 none of these questions. Otherwise ask the candidate — one `AskUserQuestion`
 call, only the questions that apply to this run's sources:
@@ -290,7 +290,7 @@ path and every later one as `'<cursor>=<path>'`, the cursor copied verbatim from
 the call that fetched that page:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' '<cursor>=/path/page3.txt' -o /tmp/batch.json
+node $S/triage.mts batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' '<cursor>=/path/page3.txt' -o /tmp/batch.json
 ```
 
 It reads them in any order, keeps a posting that moved between pages once, and
@@ -310,7 +310,7 @@ Closing Claude or the terminal does not end it. **Always start with the
 status**, before step 0's questions and before starting anything:
 
 ```bash
-python3 $S/triage.py collect-status          # --json for the same, as data
+node $S/triage.mts collect-status          # --json for the same, as data
 ```
 
 It says the state, how far the run got (query N of M, postings new and
@@ -338,7 +338,7 @@ next. Go by the state:
 Starting a run:
 
 ```bash
-python3 $S/triage.py collect --source linkedin --workers 2
+node $S/triage.mts collect --source linkedin --workers 2
 ```
 
 It returns at once with `{"started": "new" | "resume", "pid": …}`; the run
@@ -348,7 +348,7 @@ none. Then, in this session, **always set a watcher**: one background task
 that waits for that pid to end and wakes you, for example
 
 ```bash
-while kill -0 <pid> 2>/dev/null; do sleep 60; done; python3 $S/triage.py collect-status
+while kill -0 <pid> 2>/dev/null; do sleep 60; done; node $S/triage.mts collect-status
 ```
 
 and go on with other work (onetap, judging the snapshot). When it fires, read
@@ -429,7 +429,7 @@ ok) and applies no date cutoff. With `--max-age-days` as well, `f_TPR` comes
 from `--since-days` and the cutoff from `--max-age-days`.
 
 ```bash
-python3 $S/triage.py collect --source linkedin --since-days 2.5 --workers 2
+node $S/triage.mts collect --source linkedin --since-days 2.5 --workers 2
 ```
 
 **Cutting down a run under way.** A run that is taking too long can be
@@ -466,7 +466,7 @@ trust `posted_at` over position.
 ### 2. Batch
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' --linkedin -o /tmp/batch.json
+node $S/triage.mts batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' --linkedin -o /tmp/batch.json
 ```
 
 This normalises both shapes into one record type. Everything that came back is
@@ -575,7 +575,7 @@ run once the candidate has answered. Do not guess and do not silently reject.
 When step 0 chose agents, split the clustered batch and hand the files out:
 
 ```bash
-python3 $S/triage.py chunk --batch /tmp/batch.clustered.json --agents 5 -o /tmp/chunks
+node $S/triage.mts chunk --batch /tmp/batch.clustered.json --agents 5 -o /tmp/chunks
 ```
 
 That writes `chunk_000.txt`… of 15 postings each, rendered the way a judge
@@ -593,7 +593,7 @@ frontmatter sets it.
 Then merge and check what came back:
 
 ```bash
-python3 $S/triage.py merge --batch /tmp/batch.clustered.json --dir /tmp/chunks -o /tmp/verdicts.json
+node $S/triage.mts merge --batch /tmp/batch.clustered.json --dir /tmp/chunks -o /tmp/verdicts.json
 ```
 
 It **refuses** to write on a structural gap — a posting with no verdict, one
@@ -663,7 +663,7 @@ indistinguishable from a keeper that never existed.
 Route the **checked** file, not the raw one:
 
 ```bash
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
 ```
 
 That prints the exact arguments for each call:
@@ -726,11 +726,11 @@ the rejections alone:
 
 ```bash
 # see the calls first — these are writes on a real account
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
         --apply-linkedin --dry-run
 
 # keepers bookmarked, rejections untouched
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json --apply-linkedin
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json --apply-linkedin
 ```
 
 A verdict that only lives in this repo leaves the candidate's own LinkedIn feed
@@ -741,7 +741,7 @@ held back as `linkedin_dismissals_withheld`, so the offer stays visible:
 
 ```bash
 # only on an explicit yes
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
         --apply-linkedin --dismiss-rejections
 ```
 
@@ -749,7 +749,7 @@ This is the one part of the LinkedIn source that needs a **login**. Set the
 session up once:
 
 ```bash
-python3 $S/sources/linkedin_actions.py check     # says who you are, changes nothing
+node $S/sources/linkedin-actions.mts check     # says who you are, changes nothing
 ```
 
 If that fails, write `linkedin/session.json` (gitignored) from DevTools →
@@ -767,11 +767,11 @@ never commit it.
 Single jobs, outside a triage run:
 
 ```bash
-A=$S/sources/linkedin_actions.py
-python3 $A dismiss 4443605886 4455410901   # "not interested", hides them from search
-python3 $A undo-dismiss 4443605886         # the undo, when a verdict was wrong
-python3 $A save 4455784336
-python3 $A unsave 4455784336
+A=$S/sources/linkedin-actions.mts
+node $A dismiss 4443605886 4455410901   # "not interested", hides them from search
+node $A undo-dismiss 4443605886         # the undo, when a verdict was wrong
+node $A save 4455784336
+node $A unsave 4455784336
 ```
 
 **`undo-dismiss` is the repair tool.** When the candidate corrects a rejection,
@@ -790,7 +790,7 @@ The ledger is written only by `route --write-ledger` or `linkedin.mts record`,
 never by hand:
 
 ```bash
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
         --apply-linkedin --write-ledger
 ```
 
@@ -822,12 +822,12 @@ in the stack, 12-month contract.
 
 ### 10. Report
 
-Save the report with `triage.py report`, then show it in the chat. The file is
+Save the report with `triage.mts report`, then show it in the chat. The file is
 the record a later run and `apply-method-triage` read; a report that lives only
 in the chat is lost.
 
 ```bash
-python3 $S/triage.py report <<'EOF'
+node $S/triage.mts report <<'EOF'
 # Triage <date>
 ...
 EOF
@@ -868,19 +868,19 @@ memory of this whole system; a correction that lives only in the conversation
 is lost.
 
 For a LinkedIn job, undo the action too, or the correction never reaches the
-site: `linkedin_actions.py undo-dismiss <job_id>` for a wrongly rejected one,
+site: `linkedin-actions.mts undo-dismiss <job_id>` for a wrongly rejected one,
 `unsave` for a wrongly saved one. Then re-record the verdict so the ledger
 agrees.
 
 ## Adding a source
 
-`triage.py` is the only place that knows about source shapes. A new source
-needs a `normalise_*` function producing the unified record, a branch in
+`triage.mts` is the only place that knows about source shapes. A new source
+needs a `normalise*` function producing the unified record, a branch in
 `route` for its write call, and its own "already judged" mechanism. Nothing
 about the judgement changes.
 
 Keep reading and writing in separate modules the way LinkedIn does —
-`linkedin.mts` needs no credentials and `linkedin_actions.py` needs a live
+`linkedin.mts` needs no credentials and `linkedin-actions.mts` needs a live
 session, and a collection run should never be able to fail on an expired
 login.
 

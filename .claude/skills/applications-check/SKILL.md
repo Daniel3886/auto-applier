@@ -48,7 +48,7 @@ C=.claude/skills/applications-check
 python3 $C/check.py cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 ```
 
-Run it **after `triage.py batch` and before judging**, and judge
+Run it **after `triage.mts batch` and before judging**, and judge
 `items` from the clustered file.
 
 ### What counts as the same job
@@ -401,7 +401,7 @@ Two cases deserve calling out rather than listing:
 Hand `route` the **checked** verdicts, never the raw ones:
 
 ```bash
-python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
+node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
         --apply-linkedin --write-ledger
 ```
 
@@ -413,7 +413,7 @@ Restore the record instead:
 
 - on onetap, `update_application_status` back to `SAVED` with a note saying why
   it is not a duplicate
-- on LinkedIn, `sources/linkedin_actions.py undo-dismiss <job_id>` and re-record
+- on LinkedIn, `sources/linkedin-actions.mts undo-dismiss <job_id>` and re-record
   the ledger verdict, or the correction never reaches the site
 
 If the same pair is wrongly matched twice, the fix belongs in `check.py` — a

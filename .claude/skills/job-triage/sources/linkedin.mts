@@ -1203,7 +1203,7 @@ const REASONS: Record<string, string> = {
 } satisfies Record<Reason, string>;
 const STOP_EXIT: Record<StopReason, number> = { stopped: 130, no_network: 75 };
 
-const TRIAGE_CMD = "python3 .claude/skills/job-triage/triage.py";
+const TRIAGE_CMD = "node .claude/skills/job-triage/triage.mts";
 
 const defaultCollectDir = () => dataDir.resolve(...COLLECT_DIR);
 

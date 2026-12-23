@@ -170,7 +170,7 @@ Run the lines for the parts they use:
 
 ```sh
 node .claude/skills/job-triage/sources/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
-python3 .claude/skills/job-triage/triage.py sources               # triage: lists both sources
+node .claude/skills/job-triage/triage.mts sources               # triage: lists both sources
 node .claude/skills/resume-blocks/skills.mjs list --min=4         # resumes: their strongest skills
 node .claude/skills/apply-to-jobs/scripts/profile-qa.mjs list     # applying: "No matching qa entries." for a new profile
 node .claude/skills/apply-to-jobs/scripts/check-resume.mjs        # applying: which resume mode works

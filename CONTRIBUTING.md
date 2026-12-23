@@ -39,7 +39,7 @@ answer on every run. The agent keeps the judgment: verdicts, answers, what to su
 is a lookup, like `skills.mjs`, never a decision-maker.
 
 - Save a large MCP response to a file and let a script read it, rather than reading it in the
-  conversation (`parked.mjs --saved`, `remaining.mjs --saved`, `triage.py batch`,
+  conversation (`parked.mjs --saved`, `remaining.mjs --saved`, `triage.mts batch`,
   `check.py companies`).
 - During a run, a one-off helper goes in the session's scratch directory, never in `data/` or
   this repo.
@@ -62,11 +62,11 @@ with no build step.
 
 - **The scripts stay stdlib-only, and their tests need no network and no `data/`.** The
   triage runs on any machine with a bare Python; tests run through `uv`.
-- **A new source is a `normalise_*` function and a `route` branch in `triage.py`, nothing
+- **A new source is a `normalise*` function and a `route` branch in `triage.mts`, nothing
   else.** A source changes how a vacancy is fetched and how its verdict is written back;
   `criteria.md` and `gates.md` decide in every case, so the judging never forks per source.
 - **Keep reading and writing a source in separate modules** (`linkedin.mts` reads with no
-  login, `linkedin_actions.py` writes with a session). A collection run must never fail
+  login, `linkedin-actions.mts` writes with a session). A collection run must never fail
   because a login expired.
 - **Never parallelise writes to LinkedIn.** Save and dismiss stay one call at a time with
   their pause: a burst of writes is what puts the account at risk.

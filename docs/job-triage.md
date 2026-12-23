@@ -10,8 +10,8 @@ It is a set of Claude Code skills plus a few small Python scripts:
 
 | | |
 | --- | --- |
-| `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.py` moves batches and verdicts around |
-| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.mts` reads, `linkedin_actions.py` saves and dismisses on the site |
+| `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.mts` moves batches and verdicts around |
+| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.mts` reads, `linkedin-actions.mts` saves and dismisses on the site |
 | `.claude/skills/applications-check/` | is this job already known: duplicated in the batch, or already in your pipeline |
 | `.claude/skills/setup/` | creates your private data repo and walks you through filling it |
 | `templates/data-repo/` | the skeleton of that data repo |
@@ -39,7 +39,7 @@ LinkedIn ────┘  (one     (copies    against           └→ ledger   
 Scripts do the mechanical part: fetching, parsing, normalising, clustering duplicates,
 routing verdicts. The agent does the part that needs reading: it applies the gates in
 `gates.md` with the numbers from your `criteria.md`, and for every rejection quotes the
-line of the posting that decides it. `triage.py merge` refuses a batch with gaps and
+line of the posting that decides it. `triage.mts merge` refuses a batch with gaps and
 flags any quote that is not actually in the posting.
 
 Every keeper is then checked against your OneTap pipeline before it is written, and any
