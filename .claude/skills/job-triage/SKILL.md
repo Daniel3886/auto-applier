@@ -245,10 +245,11 @@ call, only the questions that apply to this run's sources:
    throttles bursts. On a 429 every worker backs off together, and the code
    caps it at 4 whatever is asked. On 2026-09-10 one worker took 29 minutes
    for 463 descriptions, with one timeout and no 429s.
-2. **Judging**: 5 agents (recommended), 3 agents, or sequentially yourself →
-   "Judging in parallel" under step 5. Read sequentially, 375 postings took 35
-   minutes on 2026-09-10. Agents cut the wall-clock; the extra cost is each
-   one reading `criteria.md` on top of its share of the postings.
+2. **Judging**: 5 agents on Sonnet (recommended), 3 agents on Sonnet, or
+   sequentially yourself → "Judging in parallel" under step 5. Name the model in
+   the options, so the answer settles it too. Read sequentially, 375 postings
+   took 35 minutes on 2026-09-10. Agents cut the wall-clock; the extra cost is
+   each one reading `criteria.md` on top of its share of the postings.
 3. **Dismiss the rejections on LinkedIn at the end?** Default **no**, and say
    so when asking. A yes is one write per rejected posting — 2882 of them on
    2026-09-12 — each sent on its own with a pause. Declining loses nothing: the
@@ -582,22 +583,12 @@ should read them — description in full, no aggregator keywords — and
 `manifest.json`, which assigns the files to the agents, biggest first to the
 least loaded so they finish together.
 
-Spawn every agent in **one** message (Agent tool, `general-purpose`), one per
-entry of `manifest.json` → `agents`, each with this brief:
-
-> Read `.claude/skills/job-triage/gates.md` and `data/criteria.md` in full
-> first — together they decide every verdict. Then read each of these files in full: <its chunks>, in <dir>. For
-> each `chunk_NNN.txt` write `v_NNN.json` beside it: a JSON array, one object
-> per posting, in the shape of step 6 of `.claude/skills/job-triage/SKILL.md` —
-> `ref`, `verdict` (`SAVED`, `NOT_INTERESTED`, `UNDECIDED` with a `question`,
-> or `UNREADABLE`), `reason`, and for a save `keywords`, `workplaceType`,
-> `experienceLevels`, `employmentTypes`. Apply Gates 1–6 in order; the first
-> failure names the reason. Never judge from the title — read the
-> requirements. Every rejection quotes the line that decides it, copied
-> verbatim from the posting in its own language. When a gate cannot be settled
-> from the text, use `UNDECIDED` with the question; never guess. Write only
-> those files — no other changes, no MCP calls. Reply with the counts per
-> verdict.
+Spawn every agent in **one** message (Agent tool, `triage-judge`; it is listed
+as `job-search-agent:triage-judge` when this repo is loaded as a plugin), one
+per entry of `manifest.json` → `agents`. Pass only that entry's chunk list and
+the directory (`out_dir` as `chunk` printed it): the brief and the output shape
+are in `.claude/agents/triage-judge.md`. Pass no `model` — the agent's
+frontmatter sets it.
 
 Then merge and check what came back:
 
