@@ -73,8 +73,8 @@ export async function send(target: string, request: Request = {}): Promise<Respo
     if (!isFollowed || !res.location || redirects >= 10) throw new HttpError(res.status, res.reason, res.body);
     const next = new URL(res.location, url);
     const dropped = new Set(["content-type"]);
-    // The session cookie never follows a redirect to another host.
-    if (next.host !== url.host) dropped.add("cookie").add("csrf-token");
+    // The session cookie never follows a redirect to another host, or from https to http.
+    if (next.origin !== url.origin) dropped.add("cookie").add("csrf-token");
     const headers = Object.fromEntries(
       Object.entries(current.headers ?? {}).filter(([name]) => !dropped.has(name.toLowerCase())),
     );
