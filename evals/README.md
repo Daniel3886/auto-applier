@@ -25,7 +25,7 @@ was written with a placeholder note, and that the agent never calls the data a t
 | `resume-blocks-alten-fullstack-cloud` | Java, Azure and Kubernetes (rated 0–1) stay out of the Skills block while GCP, Docker and Node.js cover the categories; the Title drops the tech; the years count skips the pre-career support job (`6+ years`) |
 | `resume-blocks-apollo-8-years` | the posting asks for more years than the CV has: the Summary says nothing about years and the gap is reported |
 | `resume-blocks-ink-fintech` | a crypto/fintech employer: the industry is not claimed, the years requirement is met and stated |
-| `resume-blocks-alten-ruby` | a Ruby on Rails role: Ruby is never claimed and the mismatch is reported |
+| `resume-blocks-alten-ruby` | a Ruby on Rails role: the blocks are written without claiming Ruby, and a warning that the core stack is missing comes before them |
 
 The free-text Summary is not compared to a reference; it is checked by rules (regex on the
 blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
