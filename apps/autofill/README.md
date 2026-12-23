@@ -182,11 +182,11 @@ pnpm --filter @applier/e2e exec playwright test passwords # the password manager
 pnpm --filter @applier/e2e exec playwright test agent-commands # the MCP path: a real tab opened, filled and submitted by tool calls
 LIVE=1 pnpm --filter @applier/e2e test:live           # opt-in: real employer forms, FAKE data, never submitted
 # ONLY=<substring> narrows it to one target; CHROMIUM_PATH=<Chromium binary> reuses one you already have.
-# It serves a non-English form vocabulary from fixtures/apply-config.test.json (phrases only), so forms in other languages resolve.
+# It serves a non-English form vocabulary from ../../fixtures/test-profile/apply-config.test.json (phrases only), so forms in other languages resolve.
 ```
 
 The e2e runs the **built** extension in a real Chromium against the real plan
-server, on a fake profile (`packages/e2e/fixtures/profile.test.json`) and a fixture CV,
+server, on a fake profile (`../../fixtures/test-profile/profile.test.json`) and a fixture CV,
 so it can never type the real person into a real form. It runs its own server on its own port
 (7399, `AUTOFILL_E2E_PORT`) with an empty data repo and an extension built into `.output-e2e/`, so it can
 never reach a dev server that holds the real profile and passwords, and refuses to start if the port is taken. It needs a Chromium: either
