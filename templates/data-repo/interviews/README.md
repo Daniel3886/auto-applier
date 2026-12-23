@@ -1,0 +1,160 @@
+# Interviews
+
+Which files exist, what goes into each, and how they connect. Templates: [question](templates/question.md), [prep](templates/prep.md), [review](templates/review.md), [application](templates/application.md), [company](templates/company.md).
+
+Three rules hold everything together:
+
+- Each question has one file in `questions/`, the only home of its best answer.
+- Each interview has its own folder: preparation before the call, review after it.
+- Prep, reviews and mocks link to questions, so a question's history shows where it was asked and how it went.
+
+## Structure
+
+| Path | What it holds |
+|---|---|
+| `questions/<slug>.md` | One question and its best answer |
+| `principles.md` | General rules for behaviour and delivery, no ready answers |
+| `mock/<date>-<topic>/` | One practice session: `mock.md` and `transcript.md` |
+| `templates/` | Templates for questions, prep, reviews, applications and companies |
+| `companies/<Company>/company.md` | Company facts, contacts, hooks for questions; shared by all hiring processes |
+| `companies/<Company>/<Position>-<id>/application.md` | OneTap link and ids, terms, the CV that was sent, rounds, the company's hiring steps, outcome |
+| `companies/<Company>/<Position>-<id>/feedback.md` | Written feedback from the company: date, original text. Can cover several rounds. Spoken feedback goes in `application.md` |
+| `…/<date>-<type>/prep.md` | Preparation for this call |
+| `…/<date>-<type>/transcript.*` | What was said. Use `transcript.named.txt` if it exists: names and recognition errors are fixed there |
+| `…/<date>-<type>/recording.*` | Symlink to the audio |
+| `…/<date>-<type>/review.md` | How the call went |
+
+- **Hiring processes.** `<id>` is the OneTap vacancy id. Another vacancy at the same company gets its own folder. Applying again to the same vacancy stays in the same folder, and `application.md` records the new application.
+- **Interview folder.** Its name is the date of the call and a short English type: `2026-01-20-screening`, `2026-02-03-technical`. It is created when the call is scheduled, and the transcript goes into the same folder later. If the call moves, rename the folder and fix its links in `application.md`. If nobody knows the date, use `unknown-date-<type>`.
+- **Round number.** `#1`, `#2` count the calls of one vacancy. The number lives in the `Rounds` table and in headings, not in folder names. A round with no materials still takes its number.
+- **Other files** about a call, such as a follow-up letter, can live in its interview folder.
+- **Language.** Everything that belongs to a template is in English: file names, fields, headings, markers. Answers are in the interview's language. Notes and the text of a review can be in any language.
+
+## Questions
+
+- **Slug:** short, English, hyphenated, unique. Other files link to it as `[[slug]]`.
+- **`aliases`:** how interviewers really asked it, in their words but without "uh" and repeats. They help find the question when it is worded differently.
+- **`tags`:** the first is one of `motivation`, `about-me`, `behavioral`, `ai`, `technical`, `logistics`. The rest are free.
+- **`sources`:** where the facts come from: `story:<id>` in `data/stories.json`, `profile:<field>` in `data/profile.json`, `file:<path>` for a fact recorded in another file in `data/` (the path starts inside `data/`), `user:<YYYY-MM-DD>` for facts the candidate gave for this answer only, in a chat or on a call (then the date of the call); those facts are written in `Notes`. When a fact changes, this shows which answers to fix.
+- **`updated`:** when the answer last changed. Whoever changes the answer changes the date in the same edit. Typo fixes do not count.
+- **`updated_after`:** the interview or mock that led to the change; empty if none did.
+- **One line per field,** so a plain search returns the whole list of questions.
+- **`## Answer` is always there.** A line that starts with `TODO` means the answer is not finished; without one it is ready. There is no other status.
+- **One question, one file,** even when the answer is one line.
+- **Nothing that expires.** An answer holds the rule ("one month, to the end of a calendar month"); a date worked out for one call goes in `prep.md`.
+- **`Follow-ups`, `Avoid` and `Notes`** are optional. A follow-up gets its own file once an interviewer asks it on its own.
+- **`Notes`** holds what is not said aloud: what the question really tests, why a phrase was dropped, theory behind a technical answer. Facts about the candidate go here only when the source is `user:<date>`.
+
+`stories.json` holds what happened, in full. A story goes there only if the candidate wants it there. Job applications use `stories.json` and `profile.json` and never read `questions/`. An answer is how to tell it for one question, with no facts the source does not have.
+
+Before adding a file, check the existing questions and aliases for the same question. Old versions live in git, not in the file.
+
+### Working on an answer
+
+One question at a time:
+
+1. Show the real question, what the candidate said last time and what was weak.
+2. Ask for their real facts and opinion. Write no text before that.
+3. Offer the points to make; the candidate picks.
+4. Write 30 to 60 seconds of speech in their words: no polished corporate phrases, no repeated thoughts, no examples for the sake of examples.
+5. Save the draft in the question file right away, with a `TODO` on top, never only in `prep.md`.
+6. Edit until they accept it, then remove the `TODO`. An accepted answer changes only with their yes, and every change is shown.
+
+### `TODO`
+
+`TODO` lines go right under `## Answer`, at the start of the line, and say in plain words what is missing:
+
+| What is missing | Line |
+|---|---|
+| The whole answer | `TODO` |
+| A real fact. Never invent it | `TODO: how many users before and after?` |
+| The candidate's choice between versions, written below as A, B | `TODO: choose A or B` |
+| The candidate's yes to a finished text | `TODO: accept the text` |
+
+When it is settled, delete the line and the versions that were not chosen.
+
+### A slot for the company
+
+`{{…}}` marks a place that is different for every company: "I want to own a product end to end, and {{what in their product gives that}}." It stays in the answer for good and does not make it unfinished. It is filled in `prep.md`.
+
+## Prep
+
+A working note for getting ready that also serves as a short cheat sheet on the call.
+
+- **`date`:** the day only. The time and call link live in the calendar.
+- **`Plan`:** the only checklist. The template gives four items, the candidate adds the rest. Unfinished items stay, so the review can show what was not prepared.
+- **`Questions to prepare`:** what needs work for this call, not everything that could be asked. A link if the question is in `questions/`, plain text if it is a one-off. After it, why it is on the list: a past mistake, or what this company cares about.
+- **Under a question** goes only what belongs to this call: the `{{…}}` slots filled in for this company, and a few key words if they help on the call. The answer itself, drafts included, is written in the question file. A question with a `{{…}}` slot always has it filled in here.
+- **`Questions to ask`:** by priority, no checkboxes.
+- **`Notes`:** optional.
+
+## Review
+
+A review covers one call and answers six questions:
+
+| Section | Answers |
+|---|---|
+| `Summary` | How did it end, and why? |
+| `Fix first` | What to fix before the next interview? Three items at most |
+| `What they tested` | What did they care about? This decides which mistakes matter |
+| `Questions` | How did each question go? |
+| `Not shown` | What did the candidate have but never say? |
+| `Patterns` | What repeated, with examples from the call? |
+
+`Summary`, `Fix first` and `Questions` are required. Skip the others when there is nothing to say. If the company did not give the reason for a rejection, `Summary` says it is unknown.
+
+- **Question heading:** link, score, time in the transcript when the question was asked. Leave the time out if there is no transcript; `Summary` then says the review is from memory.
+- **Every real question is listed,** in the order asked. For one that went well, a single `Worked` line says why. Anything left out of a good answer goes in `Not shown`.
+- **Two questions in one turn** are two entries with the same time. A follow-up is its own entry only if another company could ask it too.
+- **The candidate's questions to them** are reviewed as one entry, `My questions`. It can have a `Problem`.
+- **A new question** gets a file in `questions/` right away, with `TODO` as the answer, if another company could ask it too. A one-off stays as plain text.
+- **Recognition errors** are not the candidate's mistakes. They are fixed in the named transcript.
+
+What belongs elsewhere:
+
+| What | Where |
+|---|---|
+| Better answers and theory, and what is left to do on them | `questions/` |
+| General rules, and patterns seen in several interviews, once the candidate accepts them | `principles.md` |
+| Terms, rounds, participants | `application.md` |
+| What the company wrote | `feedback.md` |
+
+### Score and cause
+
+The score says how the answer landed:
+
+| | Meaning |
+|---|---|
+| 1 | No answer |
+| 2 | Worked against the candidate |
+| 3 | Neutral |
+| 4 | Good |
+| 5 | Strong, made the candidate stand out |
+
+The cause says why it fell short, and so what to do. It goes in brackets after `Problem`:
+
+| Cause | Meaning | What to do |
+|---|---|---|
+| `knowledge` | Did not know the topic | Learn it |
+| `example` | No fact, story or opinion of their own | Find a real one |
+| `delivery` | Knew it but told it badly | Shorten it and say it aloud |
+
+If several apply, name the main one. Claude sets the score and the cause, and the candidate can correct them. They describe this call and do not change later, not even when the company sends feedback.
+
+A review holds no to-do list. If the answer has to change, its question file gets a `TODO`. If the text is good and was only told badly, say it aloud in a mock.
+
+## Mocks
+
+A mock can be anything: a full interview, one question, live coding, system design.
+
+- **`mock.md`:** feedback and conclusions in free form. Questions from `questions/` are mentioned as links, and the best version of an answer goes to `questions/`.
+- **`transcript.md`:** the readable conversation with Claude, messages only, with the session id at the top. It is generated by `interview-mock` at the end, covers the whole mock without unrelated talk, and is never edited by hand. If the mock continues, it is generated again.
+
+## Finding things
+
+- **A question by meaning:** collect the `question`, `aliases` and `tags` lines from all question files; Claude reads the list and picks the match.
+- **A question's history:** search for `[[slug]]`. It returns every prep, review and mock that mentions the question, with the scores.
+- **Unfinished answers:** `grep -rn '^TODO' questions/`.
+- **Weak questions:** scores 1–3 in reviews. One is settled when a later call or mock went well.
+
+Renaming a question file means changing every link to it.
