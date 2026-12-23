@@ -48,7 +48,8 @@ do not edit the file.
    central each is to *this* posting.
 3. **Rate them in one call.** For `ambiguous` rows, look at the candidates and choose the row that
    really matches (or conclude there is none). For `NOT IN BASE`, try `search` with a different
-   wording before treating it as unknown.
+   wording before treating it as unknown. Then settle whether the **core stack** is missing
+   (§ Core stack missing).
 4. **Write the Title, then the Summary, then the Skills block**, using only what survived the
    gates below.
 5. **Self-check**: `rate` every meaningful noun phrase in the Title and Summary — not just the
@@ -78,6 +79,25 @@ Same rule for domains: `FinTech`, `Healthcare`, `E-commerce` etc. are rows in th
 If the domain rates below 3, describe the product neutrally ("high-traffic consumer platforms",
 "global products") instead of claiming industry experience.
 
+## Core stack missing
+
+Whether to apply is not this skill's decision: triage and the user make it. Always write the
+blocks, and when the core stack is missing, say so **before** them, where it cannot be overlooked.
+
+The core stack is the primary language or framework the role is built on: the one the title
+names, or, when the title names none, the one the must-haves centre on. It is missing when `rate`
+answers `NEVER claim`, `NEVER claim (no rating yet)` or `NOT IN BASE`.
+
+- **Alternatives count as one requirement.** `Java or Node.js` is met by either; no warning.
+- **Two required halves are two requirements.** `React and Go` with no Go is missing its backend.
+- **A secondary requirement is not the core stack** (a cloud, an orchestrator, a nice-to-have). It
+  goes in the gap list after the blocks, as usual.
+
+The first line of the reply is then the warning, in the user's language: which technology is the
+core, that the base does not have it (or its rating), and that the resume does not claim it. The
+blocks follow the same gates as ever. Never present a neighbouring technology as covering the core
+stack: Node.js is not an answer to Ruby.
+
 ## Title
 
 Mirror the vacancy's title — an ATS compares it literally — then clean it.
@@ -99,7 +119,7 @@ Mirror the vacancy's title — an ATS compares it literally — then clean it.
 | `Senior Frontend Engineer (m/f/d) — Berlin, Hybrid` | Senior Frontend Engineer |
 | `Middle/Senior Full Stack Engineer @ Acme` | Senior Full Stack Engineer |
 | `Senior React Developer (Next.js)` | Senior React Developer |
-| `Senior Go Engineer` (Go rates 1) | — refuse the block, tell the user the stack does not match |
+| `Senior Go Engineer` (Go rates 1, or is not in the base) | Senior Engineer, with the core-stack warning above the blocks |
 
 ## Summary
 
@@ -285,6 +305,8 @@ NestJS/Express → `Node.js`; FastAPI/Flask/Django → `Python`; PostgreSQL/MySQ
 ## Output
 
 ```
+<core-stack warning, only when the core stack is missing>
+
 **Title:** <title>
 
 **Summary:** <2–3 sentences>

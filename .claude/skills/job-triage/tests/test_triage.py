@@ -82,6 +82,9 @@ class FoldAndQuotesTest(unittest.TestCase):
 
 
 class OnetapPagesTest(unittest.TestCase):
+    # Padded like real cursors: the `=` must not be read as the separator.
+    C1, C2 = "Y3Vyc29yLTE=", "Y3Vyc29yLTAy=="
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -92,22 +95,80 @@ class OnetapPagesTest(unittest.TestCase):
             json.dump({"vacancies": [{"id": i} for i in ids], "nextCursor": cursor}, f)
         return path
 
-    def test_every_page_becomes_one_list_and_a_repeat_is_kept_once(self):
-        first = self.page("p1.json", ["a", "b"], "c1")
-        last = self.page("p2.json", ["b", "c"], None)
-        refs = [r["ref"] for r in triage.onetap_pages([last, first])]
-        self.assertEqual(sorted(refs), ["onetap:a", "onetap:b", "onetap:c"])
+    def chain(self):
+        return [self.page("p1.json", ["a", "b"], self.C1),
+                f"{self.C1}={self.page('p2.json', ['b', 'c'], self.C2)}",
+                f"{self.C2}={self.page('p3.json', ['d'], None)}"]
 
-    def test_refuses_when_the_last_page_was_never_fetched(self):
-        first = self.page("p1.json", ["a"], "c1")
-        second = self.page("p2.json", ["b"], "c2")
+    def refs(self, args):
+        return sorted(r["ref"] for r in triage.onetap_pages(args))
+
+    def refusal(self, args):
         with self.assertRaises(SystemExit) as stop:
-            triage.onetap_pages([first, second])
-        self.assertIn("nextCursor", str(stop.exception))
+            triage.onetap_pages(args)
+        return str(stop.exception)
 
-    def test_one_complete_page_and_a_single_path_still_work(self):
+    def test_a_chain_in_any_order_becomes_one_list_and_a_repeat_is_kept_once(self):
+        first, second, third = self.chain()
+        self.assertEqual(self.refs([third, first, second, second]),
+                         ["onetap:a", "onetap:b", "onetap:c", "onetap:d"])
+
+    def test_a_missing_middle_page_is_refused_and_the_gap_named(self):
+        first, _, third = self.chain()
+        message = self.refusal([first, third])
+        self.assertIn(f"p1.json has no page: fetch it with cursor {self.C1} ", message)
+        self.assertIn("the page before ", message)
+        self.assertIn("p3.json is missing", message)
+
+    def test_a_missing_first_page_is_refused(self):
+        _, second, third = self.chain()
+        message = self.refusal([second, third])
+        self.assertIn("the first page is missing", message)
+        self.assertIn("p2.json is missing", message)
+
+    def test_a_missing_last_page_is_refused(self):
+        first, second, _ = self.chain()
+        self.assertIn(f"p2.json has no page: fetch it with cursor {self.C2} ",
+                      self.refusal([first, second]))
+
+    def test_several_bare_pages_are_refused_and_the_form_shown(self):
+        first = self.page("p1.json", ["a"], self.C1)
+        last = self.page("p2.json", ["b"], None)
+        self.assertIn("'<cursor>=page2.txt'", self.refusal([first, last]))
+
+    def test_two_responses_for_one_cursor_are_refused(self):
+        first, second, third = self.chain()
+        again = f"{self.C1}={self.page('again.json', ['e'], self.C2)}"
+        self.assertIn("same cursor", self.refusal([first, second, again, third]))
+
+    def test_a_loop_is_refused(self):
+        first = self.page("p1.json", ["a"], self.C1)
+        second = f"{self.C1}={self.page('p2.json', ['b'], self.C1)}"
+        self.assertIn("loop", self.refusal([first, second]))
+
+    def test_a_detached_loop_is_refused(self):
+        first = self.page("p1.json", ["a"], None)
+        stray = f"{self.C1}={self.page('p2.json', ['b'], self.C1)}"
+        self.assertIn("not part of the chain", self.refusal([first, stray]))
+
+    def test_cursor_padding_is_not_the_separator(self):
+        for cursor in ("abc", "abc=", "abc=="):
+            self.assertEqual(triage.onetap_page_arg(f"{cursor}=a=b.json"), (cursor, "a=b.json"))
+
+    def test_an_existing_file_with_equals_in_its_name_is_a_bare_path(self):
+        only = self.page("run=1.json", ["a"], None)
+        self.assertEqual(self.refs([only]), ["onetap:a"])
+
+    def test_a_path_that_does_not_exist_is_named(self):
+        self.assertIn("nope.json", self.refusal([f"{self.C1}=nope.json"]))
+
+    def test_one_complete_page_a_single_path_and_a_bare_list_still_work(self):
         only = self.page("p1.json", ["a"], None)
-        self.assertEqual([r["ref"] for r in triage.onetap_pages(only)], ["onetap:a"])
+        self.assertEqual(self.refs(only), ["onetap:a"])
+        listed = os.path.join(self.tmp.name, "list.json")
+        with open(listed, "w") as f:
+            json.dump([{"id": "z"}], f)
+        self.assertEqual(self.refs([listed]), ["onetap:z"])
 
 
 class MergeTest(unittest.TestCase):
@@ -165,6 +226,12 @@ class MergeTest(unittest.TestCase):
         self.assertEqual([r["ref"] for r in report["recheck"]], ["onetap:2"])
         with open(self.out) as f:
             self.assertEqual([v["ref"] for v in json.load(f)], ["onetap:2"])
+
+    def test_partial_refuses_a_directory_without_verdict_files(self):
+        with self.assertRaises(SystemExit) as stop:
+            self.run_merge(partial=True)
+        self.assertIn("--dir", str(stop.exception))
+        self.assertFalse(os.path.exists(self.out))
 
     def test_partial_still_refuses_a_posting_judged_twice(self):
         verdict = {"ref": "onetap:1", "verdict": "SAVED", "reason": "Fits."}

@@ -67,10 +67,11 @@ python3 $S/triage.py route /tmp/verdicts.checked.json --batch /tmp/batch.cluster
 ```
 
 **onetap only:** keep **every page** of the `search_vacancies` response (follow
-`nextCursor` to the end — see step 1), then pass them all:
+`nextCursor` to the end — see step 1), then pass them all, each later page with
+the cursor that fetched it:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt /path/page2.txt ... -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' ... -o /tmp/batch.json
 ```
 
 **Both:** pass both flags to `batch`. Prefer it for a full sweep — the two
@@ -125,10 +126,11 @@ call, only the questions that apply to this run's sources:
    throttles bursts. On a 429 every worker backs off together, and the code
    caps it at 4 whatever is asked. On 2026-09-10 one worker took 29 minutes
    for 463 descriptions, with one timeout and no 429s.
-2. **Judging**: 5 agents (recommended), 3 agents, or sequentially yourself →
-   "Judging in parallel" under step 5. Read sequentially, 375 postings took 35
-   minutes on 2026-09-10. Agents cut the wall-clock; the extra cost is each
-   one reading `criteria.md` on top of its share of the postings.
+2. **Judging**: 5 agents on Sonnet (recommended), 3 agents on Sonnet, or
+   sequentially yourself → "Judging in parallel" under step 5. Name the model in
+   the options, so the answer settles it too. Read sequentially, 375 postings
+   took 35 minutes on 2026-09-10. Agents cut the wall-clock; the extra cost is
+   each one reading `criteria.md` on top of its share of the postings.
 3. **Dismiss the rejections on LinkedIn at the end?** Default **no**, and say
    so when asking. A yes is one write per rejected posting — 2882 of them on
    2026-09-12 — each sent on its own with a pause. Declining loses nothing: the
@@ -148,7 +150,7 @@ risk.
 `useSavedFilters: true` and `applicationStatus: "NONE"`. Prefer
 `useSavedFilters` over transcribing the fields by hand — a forgotten
 per-workplace `cities` / `countries` silently returns worldwide results.
-Keep each page's saved file for `batch`.
+Keep each page's saved file for `batch`, along with the cursor that fetched it.
 
 A small response comes back inline instead of as a saved file. Then write it
 to a page file of its own with `Write` **verbatim**: every vacancy, every field,
@@ -164,13 +166,17 @@ held 90 more, and the candidate had to catch it. The feed is finished only when
 `nextCursor` is absent. Use `limit: 100`, pass each `nextCursor` back as
 `cursor` unchanged, and stop only when a response has none. Responses this size
 are saved by the harness to a `tool-results/*.txt` file. Never read them by eye
-or merge them by hand: pass every page to step 2's `batch`, which reads them in
-any order, keeps a posting that moved between pages once, and **refuses** while
-every page still has a `nextCursor` (the last page was never fetched):
+or merge them by hand: pass every page to step 2's `batch`, the first as a bare
+path and every later one as `'<cursor>=<path>'`, the cursor copied verbatim from
+the call that fetched that page:
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page1.txt /path/page2.txt ... -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' '<cursor>=/path/page3.txt' -o /tmp/batch.json
 ```
+
+It reads them in any order, keeps a posting that moved between pages once, and
+**refuses** unless they chain from the first page to one with no `nextCursor`,
+naming the gap.
 
 Report the real count it prints ("190 new over 2 pages"), never the `total`.
 
@@ -188,7 +194,7 @@ interrupted is carried on, never restarted with `--fresh` unless the candidate s
 ### 2. Batch
 
 ```bash
-python3 $S/triage.py batch --onetap /path/page*.txt --linkedin -o /tmp/batch.json
+python3 $S/triage.py batch --onetap /path/page1.txt '<cursor>=/path/page2.txt' --linkedin -o /tmp/batch.json
 ```
 
 This normalises both shapes into one record type. Everything that came back is
@@ -307,14 +313,14 @@ read it (description in full, no aggregator keywords), and `manifest.json`, whic
 files across judges. A large batch gets more judges than `at_once`: a judge re-reads everything
 it holds on every call, so several short-lived ones cost less than a few that carry it all.
 
-Spawn one **`triage-judge`** agent per entry of `agents` (it may be listed as
-`job-search-agent:triage-judge`), at most `at_once` at a time, the first ones in one message and
-the next as each finishes. The agent holds the brief, the model and the tools; the prompt is only:
-
-> Directory: <dir>. Files: <its chunks>.
+Spawn one agent per entry of `manifest.json` → `agents` (Agent tool, `triage-judge`; it is listed
+as `job-search-agent:triage-judge` when this repo is loaded as a plugin), at most `at_once` at a
+time: the first ones in **one** message and the next as each finishes. Pass only that entry's chunk
+list and the directory (`out_dir` as `chunk` printed it): the brief and the output shape are in
+`.claude/agents/triage-judge.md`. Pass no `model` — the agent's frontmatter sets it.
 
 When that agent type is not available, use `general-purpose` with `model: sonnet` and put "Read
-`.claude/agents/triage-judge.md` and follow it" before those two lines.
+`.claude/agents/triage-judge.md` and follow it" before those two.
 
 Then merge and check what came back:
 
@@ -422,10 +428,10 @@ It prints the counts and what needs an answer, and writes the exact arguments of
 **When the candidate asked only for saves** ("save me 50 jobs", not "triage the
 feed"), add `--saved-only`. The calls then carry the keepers alone, every other
 final verdict lands in `withheld`, gateway `ARCHIVED` entries included, and the
-report lists them as not written: a rejection, a duplicate or a gateway skip is a status the candidate did not ask to change, and
-the feed serves it again next run. Never filter `route`'s output by hand to get
-the same effect. The LinkedIn ledger still records every verdict, which is a
-local file and not a dismissal.
+report lists them as not written: a rejection, a duplicate or a gateway skip is
+a status the candidate did not ask to change, and the feed serves it again next
+run. Never filter `route`'s output by hand to get the same effect. The LinkedIn
+ledger still records every verdict, which is a local file and not a dismissal.
 
 `route` exits non-zero, writing nothing, when a verdict it would write has an
 empty note or a placeholder one (`placeholder`, `tbd`, `todo`, `undecided`,
@@ -534,6 +540,8 @@ never report a file that was not written. The report covers:
   the **onetap** link — never the original job board or LinkedIn URL
 - every `UNDECIDED` item with the question you want answered
 - anything unreadable, and any source that failed outright
+- after `merge --partial`, how many postings are `unjudged` and come back next run
+- after `route --saved-only`, the `withheld` verdicts, as not written
 - the LinkedIn window that was collected, and any `window_gap` from the collect
   summary: the dates after the last run that were not collected
 

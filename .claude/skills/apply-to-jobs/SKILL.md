@@ -179,6 +179,8 @@ it and start the next one immediately**:
 - an essay draft that needs the user's pick among options (§ Essays and "tell us about"
   questions) — only when no story fits cleanly;
 - a `$SALARY_QUOTE` that exited 3 — "apply at this money at all?";
+- a resume that came back with a core-stack warning — "apply without <technology> at all?"
+  (Phase 1 step 6);
 - a CAPTCHA that wants more than a tick — a picture / audio challenge, or a box
   `autofill_captcha` could not tick (§ CAPTCHAs); a plain "I'm not a robot" box is
   yours and never parks anything —, an e-mail-only application, a sign-in the extension
@@ -389,6 +391,13 @@ are SAVED now.
    so they may run in parallel — one subagent per vacancy is safe here and nowhere
    else in this skill. Use absolute paths for every script and argument, and do not
    `cd` into that repo.
+   - **A core-stack warning from `resume-blocks`** (the role is built on a technology the
+     user does not have) means triage may have saved the vacancy by mistake, and a sent
+     application cannot be taken back. Finish the resume, then park the vacancy
+     (§ Parking a vacancy) with the question "the core stack is <technology>, which you do
+     not have. Apply at all?". Skip the question only when the user has already said yes to
+     that stack for this vacancy, in this chat or in its OneTap note. A subagent that builds
+     a resume returns the warning with the PDF path.
    - Note the resume's folder name in that repo: it identifies the resume later
      (every PDF has the same filename) and goes into the OneTap note in Phase 4.
    - Copy the PDF in with `node $RUN_FOLDER --run <run-id> --company "<companyName>"
