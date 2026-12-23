@@ -2,11 +2,11 @@
 
 An apply run asks two questions of every queued vacancy before a band or a resume
 is spent on it: **is this job already in the pipeline**, and **what does the
-candidate already have going at this company**. `check.py companies` answers both
+candidate already have going at this company**. `check.mts companies` answers both
 and decides `apply`, `ask` or `skip` for each one. It never changes a status: a
 `skip` comes with a `NOT_INTERESTED` offer, set only after the user says yes.
 
-**The decision comes from `check.py companies`, whatever the size of the queue.**
+**The decision comes from `check.mts companies`, whatever the size of the queue.**
 Never decide by reading the records yourself, even for two or three vacancies:
 the script compares descriptions, resolves company spellings and reads the user's
 policies, and a decision by eye skips all three. Saving the MCP answers and the
@@ -15,7 +15,7 @@ change: do it even when the user said to change nothing.
 
 Run it in Phase 1 after the liveness probe, on the survivors only. `D` is
 `data/runs/<run-id>/check/`; save every MCP answer there verbatim, from Bash (a
-`python3 - <<'EOF'` heredoc), where `data/` resolves the same way it does for the
+`cat > <file> <<'EOF'` heredoc), where `data/` resolves the same way it does for the
 scripts. If a write is refused, try it from Bash before stopping.
 
 ```bash
@@ -37,21 +37,21 @@ CACHE=data/cache/applications-check
    `SAVED`, `APPLIED`, `REJECTED`, `TEST_TASK`, `INTERVIEW`, `OFFER_MADE`, `HIRED`,
    every page up to its `total`, one file per status → `$D/live-<status>.json`. Then
    ```bash
-   python3 $C/check.py pipeline --applications $D/live-*.json --cache "$CACHE" \
+   node $C/check.mts pipeline --applications $D/live-*.json --cache "$CACHE" \
        --descriptions "$CACHE/descriptions.json" -o $D/pipeline.json
-   python3 $C/check.py cluster --batch $D/pipeline.json -o $D/pipeline.clustered.json
+   node $C/check.mts cluster --batch $D/pipeline.json -o $D/pipeline.clustered.json
    ```
    The cache keeps every page and LinkedIn text across runs, so only new records
    are fetched; the data repo's `.gitignore` keeps it out of git. Records `pipeline` lists with no description: read them with
    `get_vacancy`, add the raw answers to `$CACHE/descriptions.json` keyed by
    vacancy id (create it as `{}` the first time), and run both commands again.
-4. **The companies.** `python3 $C/check.py queries --queue $D/queue.json`, then each
+4. **The companies.** `node $C/check.mts queries --queue $D/queue.json`, then each
    `get_my_applications({query, limit: 100})` it lists, with no status filter, all
    in one message → `$D/companies.json`, keyed by query. The free-text search also
    matches notes, which is how an agency's posting for a client turns up.
 5. **Decide.**
    ```bash
-   python3 $C/check.py companies --queue $D/queue.json \
+   node $C/check.mts companies --queue $D/queue.json \
        --pipeline $D/pipeline.clustered.json --candidates $D/companies.json \
        --apply-targets "$CACHE/targets.json" --config data/apply-config.json \
        -o $D/decisions.json

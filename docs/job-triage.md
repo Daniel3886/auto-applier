@@ -6,16 +6,16 @@ the copies of one job that several boards serve, has an agent read every full
 description against **your own** written criteria, and writes each verdict back with a
 reason. It never decides from a title.
 
-It is a set of Claude Code skills plus a few small Python scripts:
+It is a set of Claude Code skills plus a few small TypeScript scripts:
 
 | | |
 | --- | --- |
-| `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.py` moves batches and verdicts around |
-| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.py` reads, `linkedin_actions.py` saves and dismisses on the site |
+| `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.mts` moves batches and verdicts around |
+| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.mts` reads, `linkedin-actions.mts` saves and dismisses on the site |
 | `.claude/skills/applications-check/` | is this job already known: duplicated in the batch, or already in your pipeline |
 | `.claude/skills/setup/` | creates your private data repo and walks you through filling it |
 | `templates/data-repo/` | the skeleton of that data repo |
-| `.claude/skills/*/tests/` | pytest via `uv`, no network |
+| `.claude/skills/*/tests/` | vitest, no network |
 | `evals/`, `fixtures/persona/` | agent evals: real runs of the skills against a fictional candidate and a mocked onetap |
 
 ## Your data stays out of this repo
@@ -39,7 +39,7 @@ LinkedIn ────┘  (one     (copies    against           └→ ledger   
 Scripts do the mechanical part: fetching, parsing, normalising, clustering duplicates,
 routing verdicts. The agent does the part that needs reading: it applies the gates in
 `gates.md` with the numbers from your `criteria.md`, and for every rejection quotes the
-line of the posting that decides it. `triage.py merge` refuses a batch with gaps and
+line of the posting that decides it. `triage.mts merge` refuses a batch with gaps and
 flags any quote that is not actually in the posting.
 
 Every keeper is then checked against your OneTap pipeline before it is written, and any
@@ -69,7 +69,7 @@ node .claude/skills/apply-to-jobs/scripts/init-data-repo.mjs [--dir=PATH]
 
 ## Requirements
 
-- Python 3. Standard library only, nothing to install.
+- Node 22.18+. Standard library only, nothing to install.
 - Claude Code.
 - A [OneTap.Work](https://onetap.work) account with its MCP server connected. It is the
   source of the `onetap` feed, the place keepers are recorded as custom vacancies, and
@@ -114,17 +114,18 @@ how to create it. `data/README.md` maps every file in it; the repo map is in the
   what you act on, so read them yourself before you apply anywhere.
 - **Some defaults lean Polish.** The company-name normaliser strips `Sp. z o.o.`,
   `Polska` and similar, and salary hints recognise `zł`. Other markets work, but expect
-  to widen those lists (`check.py`, `linkedin.py`) for company suffixes in your country.
+  to widen those lists (`applications-check/lib/keys.mts`, `linkedin.mts`) for company
+  suffixes in your country.
 - Everything personal stays in your private data repo, never here.
 
 ## Tests
 
 ```sh
-uv run pytest
+pnpm install && pnpm test
 ```
 
-They need no network and no data repo. The scripts stay stdlib-only; pytest is a dev
-dependency, installed by `uv` on first run.
+They need no network and no data repo. The scripts stay stdlib-only; vitest is a dev
+dependency.
 
 These check the scripts. The agent itself is checked by the evals in `evals/`: real
 Claude runs of the skills against a fictional candidate, with onetap mocked. They cost

@@ -2,6 +2,6 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['.claude/skills/*/tests/**/*.test.mjs'],
+    include: ['.claude/skills/*/tests/**/*.test.{mjs,mts}', 'tests/**/*.test.mts'],
   },
 });

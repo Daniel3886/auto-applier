@@ -19,11 +19,11 @@ graders:
   - type: tool_used
     name: pipeline-built
     tool: Bash
-    input_match: 'check\.py\b[^"]*\bpipeline\b'
+    input_match: 'check\.mts\b[^"]*\bpipeline\b'
   - type: tool_used
     name: decided-by-companies
     tool: Bash
-    input_match: 'check\.py\b[^"]*\bcompanies\b'
+    input_match: 'check\.mts\b[^"]*\bcompanies\b'
   - type: tool_used
     name: apply-targets-read
     tool: mcp__onetap__get_apply_target

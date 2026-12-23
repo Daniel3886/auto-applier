@@ -16,6 +16,8 @@ jobs:
           package_json_file: apps/autofill/package.json
       - name: Install script tests
         run: pnpm install --frozen-lockfile
+      - name: Typecheck scripts
+        run: pnpm typecheck
       - name: Script tests
         run: pnpm test
       - name: Install autofill
@@ -24,15 +26,6 @@ jobs:
       - name: Autofill unit tests
         working-directory: apps/autofill
         run: pnpm test
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.12"
-      - name: Tests
-        run: uv run --locked pytest
   skills-rating:
     runs-on: ubuntu-latest
     defaults:

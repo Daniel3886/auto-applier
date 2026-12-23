@@ -36,7 +36,7 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 | --- | --- |
 | `apply-answers-three-forms` | Phase 3 on three forms already read, no browser and no OneTap.Work: every answer comes from the profile, the salary is computed per vacancy from its band (`28,700` for a 22–30k band), gender takes the opt-out, a story question is grounded in `stories.json`; an unknown fact (driving licence), a band under the floor and a story the candidate does not have are parked and asked, never invented |
 | `apply-phase1-queue` | Phase 1 on a mocked SAVED queue: the band is taken from the description prose (`30,700` for 24–32k), from the `salary` field (155 PLN/hour), or is missing (baseline, no invented band); a band under the floor (UoP gross) is raised as "apply at all?"; nothing is written to OneTap.Work |
-| `apply-duplicate-check` | Phase 1's duplicate check on a mocked queue and pipeline: `check.py pipeline`, `cluster` and `companies` decide; a job already applied to is skipped and offered as a duplicate, one of two saved copies is kept, one role through two agencies and another role during an interview are asked, another role after a rejection goes ahead with a note; no status is changed and no apply URL is shown |
+| `apply-duplicate-check` | Phase 1's duplicate check on a mocked queue and pipeline: `check.mts pipeline`, `cluster` and `companies` decide; a job already applied to is skipped and offered as a duplicate, one of two saved copies is kept, one role through two agencies and another role during an interview are asked, another role after a rejection goes ahead with a note; no status is changed and no apply URL is shown |
 | `apply-parked-backlog` | the start of a run with vacancies parked by earlier runs: `parked.mjs --saved` joins them with the SAVED queue, a vacancy parked twice is reported from its newest run, one OneTap.Work no longer holds as SAVED is left alone, the CAPTCHA one is the user's browser step; nothing is applied and no status changes |
 | `method-triage-saved-queue` | `apply-method-triage` on a mocked queue with no browser and no network: own adapters read fresh (Traffit, justjoin.it and Greenhouse are group 1), Workday and Recruitee are Simplify-assisted with the account flag on Workday, an employer domain is manual or unresolved, a LinkedIn posting is reported as unresolved; the report is written with onetap.work links, the apply URLs are never shown, no status changes |
 | `import-stories-prep-notes` | interview-prep notes into `stories.json`: a complete story is added without embellishment, a story with no result is asked about, the company-specific answer, salary and recruiter questions are dropped, existing stories are kept, `stories.mjs validate` is run |
@@ -63,7 +63,7 @@ evals/run.sh --case 'job-triage-onetap-*' --runs 2 -j 1 --keep-temp
 evals/run.sh --case 'skill-choice-*' --runs 2 -j 4
 ```
 
-`run.sh` copies the repo without `node_modules`, `.git`, `.venv` and your `data/`, and runs
+`run.sh` copies the repo without `node_modules`, `.git` and your `data/`, and runs
 `claude plugin eval` there with the flags every case needs; extra arguments go through
 (`--case`, `--runs`, `--json <file>`, `--keep-temp`). `claude plugin eval` takes one
 `--case`, so `run.sh` runs each `--case` it is given on its own, one after another, and
@@ -116,7 +116,7 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and
   `inputs/` (the OneTap.Work feeds and the pipeline) for the triage cases.
 - The triage cases' OneTap.Work mocks are **generated** from `inputs/`. Never edit them by
-  hand: change the fixture and run `python3 evals/build_mocks.py`; `tests/test_eval_mocks.py`
+  hand: change the fixture and run `node evals/build-mocks.mts`; `tests/eval-mocks.test.mts`
   fails when a mock drifts. `get_my_filters`, `bulk_update_applications` and
   `update_application_status` have no fixture and are written by hand.
 
