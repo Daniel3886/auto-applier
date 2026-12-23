@@ -7,7 +7,7 @@ import { chromium, test as base, type BrowserContext, type Page } from '@playwri
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const EXTENSION = resolve(ROOT, 'packages/extension/.output-e2e/chrome-mv3');
-const FIXTURES = resolve(ROOT, 'fixtures');
+const FIXTURES = resolve(ROOT, '../../fixtures/test-profile');
 /**
  * Its own port, not the dev server's 7357: that one runs against the real profile and the real
  * credentials, and an e2e that answered from it once wrote a test account into them.
@@ -17,7 +17,7 @@ const PORT = E2E_PORT;
 
 /**
  * The server's data repo for the whole run: empty, so credentials written by the password
- * manager land here and never in fixtures/ (or, worse, in a real data repo).
+ * manager land here and never in fixtures/test-profile/ (or, worse, in a real data repo).
  */
 export const DATA_DIR = mkdtempSync(join(tmpdir(), 'applier-e2e-data-'));
 

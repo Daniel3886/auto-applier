@@ -3,7 +3,7 @@
 Thanks for helping. A few rules keep this repo safe to share:
 
 - **No personal data, ever** — not in code, skills, ATS notes, tests or fixtures. Use
-  the fake person in `apps/autofill/fixtures/` (tests) and the fictional candidate in
+  the fake person in `fixtures/test-profile/` (tests) and the fictional candidate in
   `fixtures/persona/` (evals), and placeholders like `123456789` or `<config.resumeFileName>`.
   A quirk goes in `.claude/skills/apply-to-jobs/ats/<host>.md` as "the rate field
   rejects non-integers", never as one person's answer.
