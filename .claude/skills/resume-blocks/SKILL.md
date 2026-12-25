@@ -4,7 +4,7 @@ description: Tailor a resume to one specific job posting — Title, Summary and 
 argument-hint: <vacancy file path or full vacancy text> [company] [blocks only]
 context: fork
 agent: resume-writer
-allowed-tools: Bash(node .claude/skills/resume-blocks/*)
+allowed-tools: Bash(node .claude/skills/resume-blocks/tailor.mts:*)
 ---
 
 # Tailor a resume to one vacancy
@@ -73,7 +73,7 @@ standard one.
 ## Summary
 
 2–3 sentences, 40–75 words (aim for 55; the build counts), third person without pronouns, 8–12 technology keywords in the
-vacancy's spelling (the build rejects more than 14), no keyword repeated across sentences, no
+vacancy's spelling (name about 10 skills; the build counts every skill and rejects more than 14), no keyword repeated across sentences, no
 `passionate` or `results-driven`, no invented numbers.
 
 1. Seniority + role from the Title + `specializing in` 3–4 highest-rated technologies the vacancy
