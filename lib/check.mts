@@ -297,8 +297,8 @@ export async function matchKeepers(args: MatchArgs): Promise<void> {
       const shelved = found.candidates.filter((c) => c.isShelved);
       const lookalikes = found.candidates.filter((c) => !c.isShelved);
       const question = firstChars([
-        ...(shelved.length ? ["This job was archived with no known application and is posted again - "
-          + `do you want it now? ${list(shelved)}`] : []),
+        ...(shelved.length ? [`This job was archived ${args.events ? "with no known application" : "(application history not checked)"}`
+          + ` and is posted again - do you want it now? ${list(shelved)}`] : []),
         ...(lookalikes.length ? ["Possibly a duplicate of something already in the pipeline - "
           + `confirm before writing it: ${list(lookalikes)}`] : []),
       ].join(". "), 1000);
@@ -358,6 +358,12 @@ export async function matchKeepers(args: MatchArgs): Promise<void> {
     log(`${asked.length} keeper(s) look like something already tracked `
       + "and were set UNDECIDED - ask the candidate (ask_candidate):\n");
     for (const a of asked) log(`  ${a.ref}  ${shown(a.company)} / ${shown(a.title)}\n`);
+  }
+  const unread = args.events ? [] : asked.flatMap((a) => a.archived_applications ?? []);
+  if (unread.length) {
+    log("Before asking about the archived ones, call get_application_events with "
+      + `applicationIds ${dumps(unread, { ascii: true })} (at most 100 a call, limit 100), save the answers `
+      + "of every page as one JSON list and run this `match` again with --events <that file>.\n");
   }
   if (suspected.length || crossCompany.length) {
     log(`${suspected.length} suspected-duplicate group(s) -> `
