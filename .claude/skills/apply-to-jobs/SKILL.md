@@ -438,17 +438,19 @@ are SAVED now.
      that one PDF (copy it per vacancy as below; the resume "folder name" in the OneTap
      note is `base resume`). Skip the rest of this step's tailoring.
    - **Neither is set:** stop and ask the user for a PDF; never apply without one.
-   - **`resumeRepo`:** get the tailored resume from it. When it is this repo's
-   `data/`, the resume skills are this repo's own — `resume-blocks` → `resume-render`
-   → `resume-pdf`, finished resumes under `data/out/` — so follow those skills.
-   For any other repo, **do not assume how it works** — read its `README.md` and its
-   `.claude/skills/` first, and follow them. They say where finished resumes live
-   (check for an existing one by `vacancyId` before building anything: the user
-   usually tailors ahead of a run, and a second render leaves two divergent PDFs)
-   and how to build a missing one. Builds are independent and touch nothing shared,
-   so they may run in parallel — one subagent per vacancy is safe here and nowhere
-   else in this skill. Use absolute paths for every script and argument, and do not
-   `cd` into that repo.
+   - **`resumeRepo`:** get the tailored resume from it. Look for a finished one first (by
+   `vacancyId`): the user usually tailors ahead of a run, and a second render leaves two
+   divergent PDFs.
+     - When the repo is this repo's `data/`, call the `resume-blocks` skill once for each
+       missing resume, all calls in one message, with the company name and the posting's full
+       text (or a file that holds it). It runs in its own small context, builds the PDF under
+       `data/out/` and replies with the blocks and the path. **Do not wrap it in a subagent**,
+       do not load `resume-render` or `resume-pdf`, and do not re-check what it built.
+     - For any other repo, **do not assume how it works** — read its `README.md` and its
+       `.claude/skills/` first, and follow them. They say where finished resumes live and how
+       to build a missing one. Builds are independent and touch nothing shared, so they may
+       run in parallel — one subagent per vacancy is safe here and nowhere else in this skill.
+       Use absolute paths for every script and argument, and do not `cd` into that repo.
    - **A core-stack warning from `resume-blocks`** (the role is built on a technology the
      user does not have) means triage may have saved the vacancy by mistake, and a sent
      application cannot be taken back. Finish the resume, then park the vacancy
