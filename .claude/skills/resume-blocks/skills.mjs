@@ -378,7 +378,8 @@ function main(argv) {
   if (command === 'check') {
     const [draftPath, ...vacancyTerms] = rest;
     if (!draftPath || vacancyTerms.length === 0) { console.error(USAGE); process.exit(2); }
-    const draft = readFileSync(resolve(process.cwd(), draftPath), 'utf8');
+    // "-" reads the draft from stdin, so a caller needs no temporary file
+    const draft = readFileSync(draftPath === '-' ? 0 : resolve(process.cwd(), draftPath), 'utf8');
     const report = check(draft, vacancyTerms, skills);
     process.stdout.write(asJson ? `${JSON.stringify(report, null, 2)}\n` : renderCheck(report));
     const blocking = report.missing.length + report.forbidden.length

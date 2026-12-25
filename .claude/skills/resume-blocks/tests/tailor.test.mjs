@@ -96,7 +96,7 @@ describe('build gates', () => {
     ['a keyword-stuffed Summary', { summary: `${SUMMARY} JavaScript, Next.js, GraphQL, Docker, OAuth 2.0, Angular, Redis, Java, Go, Kubernetes, Data Pipelines.` }, /reads as keyword stuffing/],
     ['the first person', { summary: `${SUMMARY} I ship.` }, /first person/],
     ['a skill the base rates 1', { skills: 'Frontend: React, Kubernetes' }, /rated 1 or lower: Kubernetes/],
-    ['an item that is not in the base', { skills: 'Frontend: React, Zig' }, /not in the base.*Zig/],
+    ['an item that is not in the base', { skills: 'Frontend: React, Zig' }, /not rows of the base.*Zig/],
     ['a rating-2 item nobody asked for', { skills: 'Frontend: React, Angular' }, /did not ask for: Angular/],
   ];
   for (const [name, parts, message] of rejected) {
@@ -132,7 +132,7 @@ describe('build gates', () => {
 
   it('checks category names and overlong items', () => {
     assert.match(gate({ skills: 'Kubernetes: React' }).stderr, /Category "Kubernetes"/);
-    assert.match(gate({ skills: 'Frontend: React, shipping large services at a very big scale' }).stderr, /not sentences/);
+    assert.match(gate({ skills: 'Frontend: React, shipping large services at a very big scale' }).stderr, /not rows of the base/);
   });
 
   it('refuses a flag written without =, which would skip the completeness check', () => {
@@ -155,8 +155,60 @@ describe('build gates', () => {
     assert.match(r.stderr, /misses vacancy requirements rated 3\+: GraphQL/);
   });
 
-  it('accepts an extra spelling passed to --allow', () => {
-    assert.equal(gate({ skills: 'Frontend: React, ReactJS SPA' }, ['--allow=ReactJS SPA']).status, 0);
+  it('has no switch that waves an unknown item through', () => {
+    const r = gate({ skills: 'Frontend: React, COBOL' }, ['--allow=COBOL']);
+    assert.match(r.stderr, /Unknown flag: --allow/);
+  });
+
+  // a technology with no row must not pass even when the writer leaves it out of --terms
+  for (const [where, parts] of [
+    ['the Summary', { summary: SUMMARY.replace('system design', 'Elixir') }],
+    ['the start of a sentence', { summary: `Elixir services. ${SUMMARY}` }],
+    ['the Title', { title: 'Senior Rails Engineer' }],
+    ['a category name', { skills: 'CoffeeScript: React' }],
+    ['a spelling with a digit', { summary: SUMMARY.replace('system design', 'web3') }],
+  ]) {
+    it(`rejects a technology with no row, unlisted in --terms, in ${where}`, () => {
+      assert.match(gate(parts).stderr, /no rated row backs/);
+    });
+  }
+
+  it('judges an alias by its row', () => {
+    assert.equal(gate({ skills: 'Frontend: React, TypeScript, TS, ReactJS' }).status, 1, 'ReactJS repeats React');
+    assert.equal(gate({ skills: 'Frontend: React, TypeScript, TS' }).status, 0);
+    assert.match(gate({ summary: SUMMARY.replace('system design', 'golang') }).stderr, /Go \(1\)/);
+    assert.match(gate({ skills: 'Cloud: React, k8s' }).stderr, /rated 1 or lower: k8s/);
+  });
+
+  // skills.mjs matches loosely for a human-judged lookup; the gate must not
+  for (const item of ['Preact', 'MSSQL', 'DB', 'UI', 'CSS']) {
+    it(`does not accept ${item} as a near match of another row`, () => {
+      assert.match(gate({ skills: `Frontend: React, ${item}` }).stderr, new RegExp(`not rows of the base.*${item}`));
+    });
+  }
+
+  it('accepts the plain spelling variants of a row', () => {
+    const r = gate({ skills: 'Frontend: React, NextJS, NodeJS, System Design, Redis' });
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  it('accepts part of a row name, and an ordinary heading', () => {
+    const r = gate({
+      summary: SUMMARY.replace('system design', 'System'),
+      skills: 'Messaging & Experimentation: React, TypeScript',
+    });
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  it('does not strip the s of a name that ends in one', () => {
+    assert.doesNotMatch(gate({ skills: 'Frontend: React, Redi' }).stderr + '', /^$/);
+    assert.equal(gate({ skills: 'Cloud: React, Redis' }).status, 0);
+  });
+
+  it('caps a line, the block and repeats', () => {
+    assert.match(gate({ skills: 'Frontend: React, React' }).stderr, /lists these twice: React/);
+    assert.match(gate({ skills: Array.from({ length: 8 }, (_, i) => `C${'abcdefgh'[i]}: React`).join('\n') }).stderr, /8 categories/);
+    assert.match(gate({ skills: `Frontend: ${Array.from({ length: 15 }, () => 'React').join(', ')}` }).stderr, /15 items/);
   });
 
   it('writes nothing when a gate fails, and the file when all pass', () => {

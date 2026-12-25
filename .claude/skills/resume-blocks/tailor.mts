@@ -6,14 +6,13 @@
  *   node tailor.mts build --terms="React,Kafka" [--company=Acme] <<'EOF' … EOF
  *                                        — gate the blocks, then write the HTML and the PDF
  *
- * Flags of build: --blocks-only (gate, write nothing), --allow="TS,JS" (skills items that are not
- * rows of the base but are fine), --force (overwrite), --csv=<path>, --base=<path>, --out=<path>
+ * Flags of build: --blocks-only (gate, write nothing), --force (overwrite), --csv=<path>,
+ * --base=<path>, --out=<path>
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -60,18 +59,10 @@ function readBase(csv: string | undefined): Skill[] {
   return JSON.parse(r.stdout) as Skill[];
 }
 
-/** `skills.mjs check` takes the draft as a file path, and a child's piped stdin has none. */
 function checkSkills(draft: string, terms: string[], csv: string | undefined): CheckReport {
-  const dir = mkdtempSync(join(tmpdir(), 'tailor-'));
-  try {
-    const file = join(dir, 'skills.txt');
-    writeFileSync(file, draft);
-    const r = run(SKILLS, ['check', file, ...terms, '--json', ...(csv ? [`--csv=${csv}`] : [])]);
-    if (!r.stdout) fail(r.stderr);
-    return JSON.parse(r.stdout) as CheckReport;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const r = run(SKILLS, ['check', '-', ...terms, '--json', ...(csv ? [`--csv=${csv}`] : [])], draft);
+  if (!r.stdout) fail(r.stderr);
+  return JSON.parse(r.stdout) as CheckReport;
 }
 
 // ─────────────────────────────────────────── brief
@@ -112,14 +103,60 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Spellings of a row: "RAG / Retrieval-Augmented Generation" is mentioned by either half. */
 const spellings = (name: string) => [name, ...name.split(' / ').filter((p) => p !== name && p !== 'Data')];
 
+/** Other names people write for a row. An alias is judged by its row's rating, never on its own. */
+const ALIASES: Record<string, string> = {
+  TS: 'TypeScript', JS: 'JavaScript', k8s: 'Kubernetes', golang: 'Go', Postgres: 'PostgreSQL',
+  ReactJS: 'React', NodeJS: 'Node.js', Mongo: 'MongoDB',
+};
+
+const spellingsOf = (skills: Skill[]) => [
+  ...skills.flatMap((skill) => spellings(skill.name).map((spelling) => ({ spelling, skill }))),
+  ...Object.entries(ALIASES).flatMap(([spelling, name]) => skills
+    .filter((skill) => skill.name === name)
+    .map((skill) => ({ spelling, skill }))),
+].sort((a, b) => b.spelling.length - a.spelling.length);
+
 /** Short and all-caps names (Go, LESS, SRE) are ordinary words in lower case, so they match exactly. */
 const mention = (name: string) => new RegExp(
-  `(?<![A-Za-z0-9])${escapeRegex(name)}(?![A-Za-z0-9+#])`,
+  `(?<![A-Za-z0-9])${escapeRegex(name)}(?:s(?![A-Za-z0-9]))?(?![A-Za-z0-9+#])`,
   name.length <= 3 || name === name.toUpperCase() ? 'g' : 'gi',
 );
 
+const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, '');
+/** "Express" is "Express.js" and "REST" is "REST API"; "DB" is not "SQL", so a stem needs 3 letters. */
+const stem = (s: string) => {
+  const cut = key(s).replace(/(js|apis?)$/, '');
+  return cut.length >= 3 ? cut : key(s);
+};
+const same = (a: string, b: string) => stem(a) === stem(b) || `${key(a)}s` === key(b) || `${key(b)}s` === key(a);
+
+/**
+ * The row a skills item names, by spelling only. `skills.mjs` matches loosely on purpose, for the
+ * agent to judge; nothing judges here, so "Preact" must not pass as "React".
+ */
+export function rowOf(item: string, skills: Skill[]): Skill | null {
+  const all = spellingsOf(skills);
+  const found = all.find((c) => key(c.spelling) === key(item)) ?? all.find((c) => same(c.spelling, item));
+  return found?.skill ?? null;
+}
+
 /** Role wording and area labels: not skills, so they need no row. */
 const PLAIN_WORDS = /^(full[- ]?stack|front[- ]?end|back[- ]?end|software|web|cloud|security|ui|ux|ui\/ux)$/i;
+
+/** Capitalised words that claim nothing: seniority, role nouns, area labels and sentence openers. */
+const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
+  senior mid junior lead staff principal engineer engineers developer architect consultant specialist
+  programmer manager software web frontend backend front back end full stack fullstack platform product
+  application applications system systems cloud security ui ux team tech technical
+  experienced strong hands skilled also works brings comfortable focused deep proven backed known
+  combines mentors leads delivers designs ships owns builds building develops creates maintains
+  broad versatile practical reliable pragmatic adept proficient accomplished versed specializes
+  specializing specialising provides handles drives supports partners turns takes writes applies uses
+  focus focuses background beyond plus across currently further end
+  contributes solid familiar working engineering experience data weighted practices quality delivery
+  architecture leadership collaboration tooling tools databases database languages frameworks testing
+  performance integration integrations operations observability devops growth practice design real
+  time api apis accessibility`.split(/\s+/));
 
 /** A CV entry's years bound any "N+ years": which entry counts is the writer's call. */
 export function inflatedYears(summary: string, dated: string[], year: number): number | null {
@@ -130,38 +167,69 @@ export function inflatedYears(summary: string, dated: string[], year: number): n
 }
 
 /** What the lookup over the base cannot see: the posting's own terms that have no row. */
-export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: Skill[], allowed: string[]): string[] {
+export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: Skill[]): string[] {
   // "migrations" is backed by the row "Database Migrations"
   const claimable = skills.filter((s) => (s.rating ?? 0) >= 3).map((s) => s.name);
   const backed = (term: string) => claimable.some((name) => mention(term).test(name));
   const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
   const borrowed = unresolved.filter(
-    (t) => !PLAIN_WORDS.test(t) && !allowed.includes(t) && !backed(t) && mention(t).test(prose),
+    (t) => !PLAIN_WORDS.test(t) && !backed(t) && !rowOf(t, skills) && mention(t).test(prose),
   );
   return borrowed.length
     ? [`Title, Summary or a category names vacancy terms with no row in the base: ${borrowed.join(', ')}`]
     : [];
 }
 
+/** The items of a skills line: parentheses group, and "/" splits unless the whole chunk is a row. */
+export function itemsOf(line: string, skills: Skill[]): string[] {
+  return line.split(/[,;|]/)
+    .flatMap((chunk) => (rowOf(chunk, skills) ? [chunk] : chunk.split(/[()]/)))
+    .map((item) => item.replace(/[*_`]/g, '').trim())
+    .filter(Boolean)
+    .flatMap((item) => (item.includes('/') && !rowOf(item, skills) ? item.split('/').map((p) => p.trim()) : [item]));
+}
+
 export function skillsShapeProblems(blocks: Blocks, skills: Skill[]): string[] {
   const problems: string[] = [];
+  const unknown: string[] = [];
+  const weak: string[] = [];
+  const repeated: string[] = [];
+  const seen = new Map<Skill, string>();
+  let total = 0;
   for (const { category, items } of blocks.skills) {
     const bad = mentions(category, skills).filter((s) => s.rating === null || s.rating < 2);
     if (bad.length) problems.push(`Category "${category}" names skills rated 1 or lower: ${bad.map((s) => s.name).join(', ')}`);
-    const long = items.split(/[,;|()]/).map((i) => i.trim()).filter((i) => i.split(/\s+/).length > 5);
-    if (long.length) problems.push(`Skills items are names, not sentences: ${long.join(', ')}`);
+    const line = itemsOf(items, skills);
+    total += line.length;
+    if (line.length > MAX_LINE) problems.push(`Category "${category}" has ${line.length} items, at most ${MAX_LINE}`);
+    for (const item of line) {
+      const row = rowOf(item, skills);
+      if (!row) unknown.push(item);
+      else if (row.rating === null || row.rating < 2) weak.push(item);
+      else {
+        const first = seen.get(row);
+        // "TypeScript, TS" is the one allowed repetition: a short form beside its full name
+        if (first !== undefined && (key(first) === key(item) || !(SHORT_FORMS.has(item) || SHORT_FORMS.has(first)))) repeated.push(item);
+        seen.set(row, item);
+      }
+    }
   }
-  return problems;
+  const list = (title: string, items: string[]) => (items.length ? [`${title}: ${items.join(', ')}`] : []);
+  return [
+    ...problems,
+    ...(blocks.skills.length > MAX_CATEGORIES ? [`${blocks.skills.length} categories, at most ${MAX_CATEGORIES}`] : []),
+    ...(total > MAX_ITEMS ? [`${total} skills items, at most ${MAX_ITEMS}`] : []),
+    ...list('Skills items that are not rows of the base (write the row\'s name or remove)', unknown),
+    ...list('Skills has items rated 1 or lower', weak),
+    ...list('Skills lists these twice', repeated),
+  ];
 }
 
 /** Which rows a text mentions, longest first, so "System Design" does not also count as "Design". */
 export function mentions(text: string, skills: Skill[]): Skill[] {
-  const names = skills
-    .flatMap((skill) => spellings(skill.name).map((spelling) => ({ spelling, skill })))
-    .sort((a, b) => b.spelling.length - a.spelling.length);
   let rest = text;
   const found = new Set<Skill>();
-  for (const { spelling, skill } of names) {
+  for (const { spelling, skill } of spellingsOf(skills)) {
     const pattern = mention(spelling);
     if (!pattern.test(rest)) continue;
     found.add(skill);
@@ -170,7 +238,44 @@ export function mentions(text: string, skills: Skill[]): Skill[] {
   return [...found];
 }
 
+const NAME_LIKE = /[A-Z#]|[a-z]\d|\d[a-z]|[a-z]\.[a-z]|\+\+/;
+/** A heading is in Title Case, so only what is unmistakably a technology's spelling counts there. */
+const TECH_SPELLING = /[#]|\+\+|[a-z]\d|\d[a-z]|[a-z]\.[a-z]|\.[A-Z]|[a-z][A-Z]|^[A-Z]{2,}/;
+
+/**
+ * A closed vocabulary: a word that looks like a name must come from a claimable row or be ordinary.
+ * This is what catches a technology the base has no row for, whatever the writer put in --terms.
+ */
+export function unbacked(text: string, skills: Skill[], minRating: number, looks = NAME_LIKE): string[] {
+  const claimable = skills.filter((s) => (s.rating ?? 0) >= minRating);
+  let rest = text;
+  for (const { spelling } of spellingsOf(claimable)) rest = rest.replace(mention(spelling), ' ');
+  // "REST" alone is backed by the row "REST API"
+  const parts = new Set(claimable.flatMap((s) => s.name.toLowerCase().split(/[^a-z0-9+#.]+/)));
+  const known = (part: string) => ORDINARY.has(part) || parts.has(part);
+  const words = rest.split(/[\s,;:()[\]"'—–/&|]+/).map((w) => w.replace(/^[\-+]+|[.\-]+$/g, ''));
+  return [...new Set(words.filter(
+    (w) => looks.test(w) && !/^\d+\+?$/.test(w) && !w.toLowerCase().split('-').every(known),
+  ))];
+}
+
+export function vocabularyProblems(blocks: Blocks, skills: Skill[]): string[] {
+  const places: [string, string, number, RegExp][] = [
+    ['Title', blocks.title, 3, NAME_LIKE],
+    ['Summary', blocks.summary, 3, NAME_LIKE],
+    ['A category name', blocks.skills.map((s) => s.category).join(', '), 2, TECH_SPELLING],
+  ];
+  return places.flatMap(([where, text, min, looks]) => {
+    const words = unbacked(text, skills, min, looks);
+    return words.length ? [`${where} has words no rated row backs (reword or drop): ${words.join(', ')}`] : [];
+  });
+}
+
 const MAX_KEYWORDS = 14;
+const MAX_CATEGORIES = 7;
+const MAX_LINE = 14;
+const MAX_ITEMS = 60;
+const SHORT_FORMS = new Set(['TS', 'JS']);
 
 export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   const problems: string[] = [];
@@ -197,15 +302,12 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   return problems;
 }
 
-export function skillsProblems(report: CheckReport, allowed: string[]): string[] {
-  const unknown = report.unknown.filter((term) => !allowed.includes(term));
+export function coverageProblems(report: CheckReport): string[] {
   const list = (title: string, items: string[]) => (items.length ? [`${title}: ${items.join(', ')}`] : []);
   return [
     ...list('Skills misses vacancy requirements rated 3+', report.missing.map((s) => s.name)),
-    ...list('Skills has items rated 1 or lower', report.forbidden.map((f) => f.term)),
     ...list('Skills has rating-2 items the vacancy did not ask for', report.weakNotRequired.map((f) => f.term)),
     ...list('Move these rating-2 items to the end of their line', report.misplaced.map((f) => `${f.term} (${f.category})`)),
-    ...list('Skills items that are not in the base (remove, or pass --allow if it is only another spelling)', unknown),
   ];
 }
 
@@ -225,7 +327,6 @@ async function build(flags: Map<string, string>): Promise<void> {
   const skillLines = blocks.skills.map((s) => `${s.category}: ${s.items}`).join('\n');
   const report = checkSkills(skillLines, terms, csv);
 
-  const allowed = (flags.get('allow') ?? 'TS,JS').split(',').map((t) => t.trim());
   const base = readBase(csv);
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile(flags.get('base'), 'CV_Base.html'), 'utf8');
@@ -233,13 +334,16 @@ async function build(flags: Map<string, string>): Promise<void> {
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [`Summary claims ${years} years, more than the CV's dates cover`]),
-    ...borrowedProblems(blocks, report.unresolvedVacancyTerms, base, allowed),
+    ...vocabularyProblems(blocks, base),
+    ...borrowedProblems(blocks, report.unresolvedVacancyTerms, base),
     ...skillsShapeProblems(blocks, base),
-    ...skillsProblems(report, allowed),
+    ...coverageProblems(report),
   ];
   if (problems.length) fail(`Nothing written. Fix these and run build again:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
+  const items = blocks.skills.reduce((n, s) => n + itemsOf(s.items, base).length, 0);
   const notes = [
+    ...(blocks.skills.length < 4 || items < 35 ? [`Thin Skills block: ${blocks.skills.length} categories, ${items} items`] : []),
     ...(report.unresolvedVacancyTerms.length ? [`Vacancy terms with no clear row: ${report.unresolvedVacancyTerms.join(', ')}`] : []),
     ...(report.optionalMissing.length ? [`Rated 2, not in the block: ${report.optionalMissing.map((s) => s.name).join(', ')}`] : []),
   ];
@@ -261,9 +365,10 @@ async function build(flags: Map<string, string>): Promise<void> {
 
 const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
-  node tailor.mts build --terms="A,B" [--company=Acme] [--blocks-only] [--allow="TS,JS"] [--force]  < blocks`;
+  node tailor.mts build --terms="A,B" [--company=Acme] [--blocks-only] [--force]  < blocks`;
 
-const VALUE_FLAGS = ['terms', 'company', 'allow', 'csv', 'base', 'out'];
+const VALUE_FLAGS = ['terms', 'company', 'csv', 'base', 'out'];
+const SWITCHES = ['blocks-only', 'force'];
 
 async function main(argv: string[]): Promise<void> {
   const args = argv.slice(2);
@@ -276,6 +381,9 @@ async function main(argv: string[]): Promise<void> {
   if (bare.length || extra.length || (command === 'build' && file)) {
     fail(`Nothing written. Write values as --flag="value": ${[...bare, ...(command === 'build' && file ? [file] : extra)].join(' ')}`);
   }
+
+  const stray = [...flags.keys()].filter((f) => !VALUE_FLAGS.includes(f) && !SWITCHES.includes(f));
+  if (stray.length) fail(`Nothing written. Unknown flag: --${stray.join(', --')}`);
 
   if (command === 'brief') {
     const missing = [['csv', 'skills.csv'], ['base', 'CV_Base.html']]
