@@ -794,6 +794,11 @@ never sent. Tell the candidate. Once the session works again, send those with
 stopped on was refused if the reason is the session, so send it too; for any
 other reason check it on LinkedIn first.
 
+A call marked `unknown` got no usable answer (a timeout, a 5xx, a page that
+is not JSON), so LinkedIn may or may not have done it. It is not sent again and not stamped on the ledger.
+Give the candidate those jobs to check on LinkedIn, and send one again only when
+they say it is not saved or dismissed. Three in a row stop the batch.
+
 #### Then the ledger
 
 Once the writes have gone through, commit the LinkedIn verdicts to the ledger.
