@@ -72,10 +72,10 @@ describe('brief', () => {
 });
 
 describe('a missing data file', () => {
-  it('points at the setup skill instead of crashing', () => {
+  it('tells the writer to stop, and still lets the skill load', () => {
     const r = spawnSync(process.execPath, [SCRIPT, 'brief', `--csv=${file('nope.csv')}`, `--base=${file('base.html')}`], { encoding: 'utf8' });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /run the setup skill/);
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /setup skill has to run/);
   });
 });
 
@@ -106,6 +106,44 @@ describe('build gates', () => {
       assert.match(r.stderr, message);
     });
   }
+
+  it('rejects vacancy terms with no row, in the prose or a category', () => {
+    const build = (parts) => tailor(['build', '--terms=React,Ruby on Rails,Full Stack', '--blocks-only'], blocks(parts));
+    for (const parts of [
+      { title: 'Senior Ruby on Rails Engineer' },
+      { summary: SUMMARY.replace('system design', 'Ruby on Rails') },
+      { skills: 'Ruby on Rails: React' },
+    ]) assert.match(build(parts).stderr, /no row in the base: Ruby on Rails/);
+    assert.equal(build({ title: 'Senior Full Stack Engineer' }).status, 0);
+  });
+
+  it('accepts a term that is part of a claimable row, or a plain area word', () => {
+    const r = tailor(
+      ['build', '--terms=React,design,cloud', '--blocks-only'],
+      blocks({ summary: SUMMARY.replace('careful delivery', 'careful design and cloud delivery') }),
+    );
+    assert.doesNotMatch(r.stderr, /no row in the base/);
+  });
+
+  it('rejects more years than the CV dates cover', () => {
+    const r = gate({ summary: SUMMARY.replace('Senior Engineer', 'Senior Engineer with 40+ years,') });
+    assert.match(r.stderr, /claims 40 years/);
+  });
+
+  it('checks category names and overlong items', () => {
+    assert.match(gate({ skills: 'Kubernetes: React' }).stderr, /Category "Kubernetes"/);
+    assert.match(gate({ skills: 'Frontend: React, shipping large services at a very big scale' }).stderr, /not sentences/);
+  });
+
+  it('refuses a flag written without =, which would skip the completeness check', () => {
+    const r = tailor(['build', '--terms', 'React', '--blocks-only'], blocks());
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /--flag="value"/);
+  });
+
+  it('does not read I/O as the first person', () => {
+    assert.equal(gate({ summary: SUMMARY.replace('reusable interfaces', 'I/O handling') }).status, 0);
+  });
 
   it('does not read ordinary words as skills', () => {
     const r = gate({ summary: SUMMARY.replace('first idea', 'the first go at an idea') });

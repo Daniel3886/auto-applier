@@ -1,6 +1,6 @@
 ---
 name: resume-blocks
-description: Tailor a resume to one specific job posting — Title, Summary and Skills blocks grounded in the rated skills in skills.csv, then the resume file and its PDF. Use whenever the user pastes a vacancy (or a link/ID to one) and wants a tailored resume, headline, professional summary, skills section, or "adapt my resume to this job". Pass a vacancy file by its path, without reading it first. It runs apart and returns the finished answer: copy it to the user from its first character, with nothing written before it, nothing reworded and nothing re-checked.
+description: Tailor a resume to one specific job posting — Title, Summary and Skills blocks grounded in the rated skills in skills.csv, then the resume file and its PDF. Use whenever the user gives a vacancy and wants a tailored resume, headline, professional summary, skills section, or "adapt my resume to this job". Pass the posting's text, or a vacancy file by its path without reading it first; open a link or ID yourself and pass the text. To change a resume it built, pass the previous blocks and the change too. It runs apart and returns the finished answer: copy it to the user from its first character, with nothing written before it, nothing reworded and nothing re-checked.
 argument-hint: <vacancy file path or full vacancy text> [company] [blocks only]
 context: fork
 agent: resume-writer
@@ -23,7 +23,7 @@ If no rated base is shown above, run that `brief` command yourself first.
 ## Do this, in as few calls as possible
 
 If the vacancy above is a file path, `cat` it. If it is only a link or ID, reply that you need the
-text. Then make **one** build call with your finished draft:
+text. If previous blocks and a change are given, change only that and build with `--force`. Then make **one** build call with your finished draft:
 
 ```bash
 node .claude/skills/resume-blocks/tailor.mts build --company="Acme" --terms="React,TypeScript,Azure" <<'BLOCKS'
@@ -39,7 +39,8 @@ BLOCKS
 `--terms` is every technology, practice and domain the posting names, in its own spelling, whether
 or not the base has it. Add `--blocks-only` when only the text was asked for. The call writes
 nothing and lists what to fix when a gate fails: fix exactly that and run it again. `--force` only
-to regenerate on request. Do not render or convert any other way, and never edit anything in
+for a change the user asked for; if a file already exists otherwise, say so. Always pass
+`--company` when it is known. Do not render or convert any other way, and never edit anything in
 `data/`.
 
 ## Rating gates
@@ -54,7 +55,7 @@ to regenerate on request. Do not render or convert any other way, and never edit
 
 **Core stack missing.** The core stack is the language or framework the title names, or else the one
 the must-haves centre on. `Java or Node.js` is one requirement met by either; `React and Go` is two.
-A cloud or a nice-to-have is not core. If the core stack is not listed or only rated 2, still write
+A cloud or a nice-to-have is not core. If the core stack is not listed above, still write
 the blocks, and make the first line of your reply a warning in the user's language: what the core
 is, that the base lacks it and the resume does not claim it. A neighbouring technology never covers
 it.
@@ -69,8 +70,9 @@ standard one.
 
 ## Summary
 
-2–3 sentences, 40–75 words, third person without pronouns, 8–12 technology keywords in the
-vacancy's spelling, no `passionate` or `results-driven`, no invented numbers.
+2–3 sentences, 40–75 words (aim for 55; the build counts), third person without pronouns, 8–12 technology keywords in the
+vacancy's spelling (the build rejects more than 14), no keyword repeated across sentences, no
+`passionate` or `results-driven`, no invented numbers.
 
 1. Seniority + role from the Title + `specializing in` 3–4 highest-rated technologies the vacancy
    asks for + the class of product.

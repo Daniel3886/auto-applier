@@ -11,3 +11,6 @@ for dir in "$repo"/.claude/skills/*/; do
   mkdir -p ".claude/skills/$name"
   find "$dir" -maxdepth 1 \( -name '*.mjs' -o -name '*.mts' \) -exec cp {} ".claude/skills/$name/" \;
 done
+# the skill names this agent without the plugin prefix
+mkdir -p .claude/agents
+cp "$repo/.claude/agents/resume-writer.md" .claude/agents/

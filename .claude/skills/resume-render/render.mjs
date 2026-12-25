@@ -280,7 +280,8 @@ function main(argv) {
   const target = outputPath(blocks, flags);
 
   if (target === '-') { process.stdout.write(html); return; }
-  if (existsSync(target) && !flags.has('force')) {
+  // an identical file is not an overwrite, so a run that failed after this step can be repeated
+  if (existsSync(target) && !flags.has('force') && readFileSync(target, 'utf8') !== html) {
     console.error(`${relative(ROOT, target)} already exists — add --force to overwrite`);
     process.exit(1);
   }

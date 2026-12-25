@@ -275,4 +275,12 @@ describe('command line', () => {
       assert.equal(run(['blocks.md', '--base=base.html', '--out=cv.html', '--force'], dir).status, 0);
     });
   });
+
+  it('repeats a run that would write the same file, so a failed PDF step can be retried', () => {
+    withFiles(page('<p><span>[skills placeholder]</span></p>'), BLOCKS_MD, (dir) => {
+      const build = () => run(['blocks.md', '--base=base.html', '--out=cv.html'], dir);
+      assert.equal(build().status, 0);
+      assert.equal(build().status, 0);
+    });
+  });
 });
