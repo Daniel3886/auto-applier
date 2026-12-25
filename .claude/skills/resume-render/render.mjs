@@ -281,12 +281,13 @@ function main(argv) {
 
   if (target === '-') { process.stdout.write(html); return; }
   // an identical file is not an overwrite, so a run that failed after this step can be repeated
-  if (existsSync(target) && !flags.has('force') && readFileSync(target, 'utf8') !== html) {
+  const identical = existsSync(target) && readFileSync(target, 'utf8') === html;
+  if (existsSync(target) && !flags.has('force') && !identical) {
     console.error(`${relative(ROOT, target)} already exists — add --force to overwrite`);
     process.exit(1);
   }
   mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, html, 'utf8');
+  if (!identical) writeFileSync(target, html, 'utf8');
 
   console.log(`${relative(ROOT, target)}`);
   console.log(`  Title:   ${blocks.title}`);

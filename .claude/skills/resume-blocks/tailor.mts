@@ -6,12 +6,15 @@
  *   node tailor.mts build --terms="React,Kafka" [--company=Acme] <<'EOF' … EOF
  *                                        — gate the blocks, then write the HTML and the PDF
  *
- * Flags of build: --blocks-only (gate, write nothing), --force (overwrite), --csv=<path>,
- * --base=<path>, --out=<path>
+ * Flags of build: --blocks-only (gate, write nothing), --force (overwrite)
+ *
+ * No flag names a file to read the base from or to write to: the skill runs this without asking,
+ * so a path flag would let a draft bring its own skills.csv or overwrite any file. Tests point
+ * TAILOR_DATA at another data folder.
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +23,8 @@ const ROOT = resolve(HERE, '../../..');
 const SKILLS = resolve(HERE, 'skills.mjs');
 const RENDER = resolve(HERE, '../resume-render/render.mjs');
 const TOPDF = resolve(HERE, '../resume-pdf/topdf.mjs');
+const OTHER_DATA = process.env.TAILOR_DATA;
+const DATA = OTHER_DATA ? resolve(OTHER_DATA) : resolve(ROOT, 'data');
 
 interface Skill { name: string; rating: number | null }
 interface Blocks { title: string; summary: string; skills: { category: string; items: string }[] }
@@ -46,21 +51,20 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function dataFile(flag: string | undefined, name: string): string {
-  const path = flag ?? resolve(ROOT, 'data', name);
+function dataFile(name: string): string {
+  const path = resolve(DATA, name);
   if (!existsSync(path)) fail(`No data repo found or ${name} is missing (${path}) — run the setup skill.`);
   return path;
 }
 
-function readBase(csv: string | undefined): Skill[] {
-  dataFile(csv, 'skills.csv');
-  const r = run(SKILLS, ['list', '--json', ...(csv ? [`--csv=${csv}`] : [])]);
+function readBase(): Skill[] {
+  const r = run(SKILLS, ['list', '--json', `--csv=${dataFile('skills.csv')}`]);
   if (r.status !== 0) fail(r.stderr);
   return JSON.parse(r.stdout) as Skill[];
 }
 
-function checkSkills(draft: string, terms: string[], csv: string | undefined): CheckReport {
-  const r = run(SKILLS, ['check', '-', ...terms, '--json', ...(csv ? [`--csv=${csv}`] : [])], draft);
+function checkSkills(draft: string, terms: string[]): CheckReport {
+  const r = run(SKILLS, ['check', '-', ...terms, '--json', `--csv=${dataFile('skills.csv')}`], draft);
   if (!r.stdout) fail(r.stderr);
   return JSON.parse(r.stdout) as CheckReport;
 }
@@ -106,8 +110,12 @@ const spellings = (name: string) => [name, ...name.split(' / ').filter((p) => p 
 /** Other names people write for a row. An alias is judged by its row's rating, never on its own. */
 const ALIASES: Record<string, string> = {
   TS: 'TypeScript', JS: 'JavaScript', k8s: 'Kubernetes', golang: 'Go', Postgres: 'PostgreSQL',
-  ReactJS: 'React', NodeJS: 'Node.js', Mongo: 'MongoDB',
+  ReactJS: 'React', NodeJS: 'Node.js', Mongo: 'MongoDB', HTML: 'HTML5', CSS: 'CSS3', OAuth: 'OAuth 2.0',
+  Tailwind: 'Tailwind CSS', Prisma: 'Prisma ORM', WebSocket: 'WebSockets', 'Google Cloud': 'GCP',
+  'multi-tenant': 'Multi-tenant Systems', 'multi-tenancy': 'Multi-tenant Systems',
 };
+/** Real technologies that would otherwise pass as two known words ("SQL" + "Server"). */
+const KNOWN_UNRATED = ['SQL Server'];
 
 const spellingsOf = (skills: Skill[]) => [
   ...skills.flatMap((skill) => spellings(skill.name).map((spelling) => ({ spelling, skill }))),
@@ -116,11 +124,19 @@ const spellingsOf = (skills: Skill[]) => [
     .map((skill) => ({ spelling, skill }))),
 ].sort((a, b) => b.spelling.length - a.spelling.length);
 
-/** Short and all-caps names (Go, LESS, SRE) are ordinary words in lower case, so they match exactly. */
-const mention = (name: string) => new RegExp(
-  `(?<![A-Za-z0-9])${escapeRegex(name)}(?:s(?![A-Za-z0-9]))?(?![A-Za-z0-9+#])`,
-  name.length <= 3 || name === name.toUpperCase() ? 'g' : 'gi',
-);
+/** Names that are also English words, so only their exact case counts. */
+const EXACT_CASE = new Set(['Go', 'LESS', 'R']);
+
+/** "data pipeline", "Data-Pipelines" and "Data Pipelines" are one name. */
+const mention = (name: string) => {
+  const words = name.split(/[\s\-/]+/).map(escapeRegex);
+  const last = words.length - 1;
+  if (last > 0) words[last] = words[last]!.replace(/s$/i, '');
+  return new RegExp(
+    `(?<![A-Za-z0-9])${words.join('[\\s\\-/]*')}(?:s(?![A-Za-z0-9]))?(?![A-Za-z0-9+#])`,
+    EXACT_CASE.has(name) ? 'g' : 'gi',
+  );
+};
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, '');
 /** "Express" is "Express.js" and "REST" is "REST API"; "DB" is not "SQL", so a stem needs 3 letters. */
@@ -156,17 +172,28 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   broad versatile practical reliable pragmatic adept proficient accomplished versed specializes
   specializing specialising provides handles drives supports partners turns takes writes applies uses
   focus focuses background beyond plus across currently further end
+  middle mobile solution solutions qa associate founding enterprise powered collaborates integrates
+  improves optimizes programista starszy młodszy inżynier deweloper oprogramowania entwickler
+  softwareentwickler
   contributes solid familiar working engineering experience data weighted practices quality delivery
   architecture leadership collaboration tooling tools databases database languages frameworks testing
   performance integration integrations operations observability devops growth practice design real
   time api apis accessibility`.split(/\s+/));
 
-/** A CV entry's years bound any "N+ years": which entry counts is the writer's call. */
-export function inflatedYears(summary: string, dated: string[], year: number): number | null {
-  const starts = dated.flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
+/** Entries that are not commercial software work, unless they also say software or developer. */
+const NOT_SOFTWARE = /\b(support|helpdesk|intern|internship|sales|hardware|bsc|msc|bachelor|master|university|degree)\b/i;
+
+/** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
+export function yearsProblem(summary: string, dated: string[], year: number): string | null {
+  if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|dozen)\b[^.]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(summary)) {
+    return 'Write years of experience as "N+ years", in digits';
+  }
+  const software = dated.filter((l) => !NOT_SOFTWARE.test(l) || /\b(software|developer)\b/i.test(l));
+  const starts = (software.length ? software : dated).flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
   const most = starts.length ? year - Math.min(...starts) : 0;
-  const claimed = [...summary.matchAll(/(\d+)\s*\+?\s*years?/gi)].map((m) => Number(m[1]));
-  return claimed.find((n) => n > most) ?? null;
+  const claimed = [...summary.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
+  const over = claimed.find((n) => n > most);
+  return over === undefined ? null : `Summary claims ${over} years, more than the CV's software entries cover (${most})`;
 }
 
 /** What the lookup over the base cannot see: the posting's own terms that have no row. */
@@ -176,7 +203,7 @@ export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: S
   const backed = (term: string) => claimable.some((name) => mention(term).test(name));
   const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
   const borrowed = unresolved.filter(
-    (t) => !PLAIN_WORDS.test(t) && !backed(t) && !rowOf(t, skills) && mention(t).test(prose),
+    (t) => !PLAIN_WORDS.test(t) && !backed(t) && (rowOf(t, skills)?.rating ?? 0) < 3 && mention(t).test(prose),
   );
   return borrowed.length
     ? [`Title, Summary or a category names vacancy terms with no row in the base: ${borrowed.join(', ')}`]
@@ -200,8 +227,8 @@ export function skillsShapeProblems(blocks: Blocks, skills: Skill[]): string[] {
   const seen = new Map<Skill, string>();
   let total = 0;
   for (const { category, items } of blocks.skills) {
-    const bad = mentions(category, skills).filter((s) => s.rating === null || s.rating < 2);
-    if (bad.length) problems.push(`Category "${category}" names skills rated 1 or lower: ${bad.map((s) => s.name).join(', ')}`);
+    const bad = mentions(category, skills).filter((s) => s.rating === null || s.rating < 3);
+    if (bad.length) problems.push(`Category "${category}" names skills rated below 3: ${bad.map((s) => s.name).join(', ')}`);
     const line = itemsOf(items, skills);
     total += line.length;
     if (line.length > MAX_LINE) problems.push(`Category "${category}" has ${line.length} items, at most ${MAX_LINE}`);
@@ -232,7 +259,9 @@ export function skillsShapeProblems(blocks: Blocks, skills: Skill[]): string[] {
 export function mentions(text: string, skills: Skill[]): Skill[] {
   let rest = text;
   const found = new Set<Skill>();
-  for (const { spelling, skill } of spellingsOf(skills)) {
+  const unrated = KNOWN_UNRATED.filter((n) => !skills.some((s) => s.name === n))
+    .map((name) => ({ spelling: name, skill: { name, rating: null } }));
+  for (const { spelling, skill } of [...unrated, ...spellingsOf(skills)]) {
     const pattern = mention(spelling);
     if (!pattern.test(rest)) continue;
     found.add(skill);
@@ -266,7 +295,7 @@ export function vocabularyProblems(blocks: Blocks, skills: Skill[]): string[] {
   const places: [string, string, number, RegExp][] = [
     ['Title', blocks.title, 3, NAME_LIKE],
     ['Summary', blocks.summary, 3, NAME_LIKE],
-    ['A category name', blocks.skills.map((s) => s.category).join(', '), 2, TECH_SPELLING],
+    ['A category name', blocks.skills.map((s) => s.category).join(', '), 3, TECH_SPELLING],
   ];
   return places.flatMap(([where, text, min, looks]) => {
     const words = unbacked(text, skills, min, looks);
@@ -274,6 +303,7 @@ export function vocabularyProblems(blocks: Blocks, skills: Skill[]): string[] {
   });
 }
 
+const HEDGE = /hands-on|working knowledge|exposure|familiar/i;
 const MAX_KEYWORDS = 14;
 const MAX_CATEGORIES = 7;
 const MAX_LINE = 14;
@@ -293,6 +323,11 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   if (hedged(blocks.title).length) problems.push(`Title names rating-3 skills: ${named(hedged(blocks.title))}`);
   const first = blocks.summary.split(/(?<=[.!?])\s+/)[0] ?? '';
   if (hedged(first).length) problems.push(`Summary sentence 1 names rating-3 skills: ${named(hedged(first))}`);
+  for (const sentence of blocks.summary.split(/(?<=[.!?])\s+/).slice(1)) {
+    if (hedged(sentence).length && !HEDGE.test(sentence)) {
+      problems.push(`Hedge the rating-3 skills ("hands-on experience with"): ${named(hedged(sentence))}`);
+    }
+  }
   if (hedged(blocks.summary).length > 2) problems.push(`Summary names more than 2 rating-3 skills: ${named(hedged(blocks.summary))}`);
 
   // the rule is 8–12 technology keywords; the slack is for rows such as Mentoring or SaaS
@@ -326,19 +361,21 @@ async function build(flags: Map<string, string>): Promise<void> {
   const terms = (flags.get('terms') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
   if (!terms.length) fail('Nothing written. Pass --terms="<every skill the vacancy names>"');
 
-  const csv = flags.get('csv');
-  const skillLines = blocks.skills.map((s) => `${s.category}: ${s.items}`).join('\n');
-  const report = checkSkills(skillLines, terms, csv);
+  const base = readBase();
+  // the lookup is given row names, so it judges "k8s" or "HTML" by the row they stand for
+  const skillLines = blocks.skills
+    .map((s) => `${s.category}: ${itemsOf(s.items, base).map((i) => rowOf(i, base)?.name ?? i).join(', ')}`)
+    .join('\n');
+  const report = checkSkills(skillLines, terms);
 
-  const base = readBase(csv);
   const year = new Date().getFullYear();
-  const cv = readFileSync(dataFile(flags.get('base'), 'CV_Base.html'), 'utf8');
-  const years = inflatedYears(blocks.summary, datedEntries(cv), year);
+  const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
+  const years = yearsProblem(blocks.summary, datedEntries(cv), year);
   const problems = [
     ...proseProblems(blocks, base),
-    ...(years === null ? [] : [`Summary claims ${years} years, more than the CV's dates cover`]),
+    ...(years === null ? [] : [years]),
     ...vocabularyProblems(blocks, base),
-    ...borrowedProblems(blocks, report.unresolvedVacancyTerms, base),
+    ...borrowedProblems(blocks, terms, base),
     ...skillsShapeProblems(blocks, base),
     ...coverageProblems(report),
   ];
@@ -352,16 +389,21 @@ async function build(flags: Map<string, string>): Promise<void> {
   ];
   if (flags.has('blocks-only')) return console.log(['Blocks pass.', ...notes].join('\n'));
 
-  const pass = (name: string) => (flags.has(name) ? [`--${name}=${flags.get(name)}`] : []);
   const force = flags.has('force') ? ['--force'] : [];
-  const rendered = run(RENDER, ['-', ...pass('company'), ...pass('base'), ...pass('out'), ...force], text);
+  const company = flags.has('company') ? [`--company=${flags.get('company')}`] : [];
+  const elsewhere = OTHER_DATA ? [`--out=${resolve(DATA, 'out/cv.html')}`] : [];
+  const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...company, ...elsewhere, ...force], text);
   if (rendered.status !== 0) fail(rendered.stderr);
   const html = resolve(ROOT, rendered.stdout.split('\n')[0] ?? '');
+  const target = html.replace(/\.html$/i, '.pdf');
 
-  // the PDF only mirrors the HTML, which render has just written or found identical
-  const pdf = run(TOPDF, [html, '--force']);
-  if (pdf.status !== 0) fail(`HTML written to ${html}, PDF failed:\n${pdf.stderr}`);
-  console.log([`PDF: ${html.replace(/\.html$/i, '.pdf')}`, ...notes].join('\n'));
+  // render leaves an identical HTML untouched, so a PDF at least as new still matches it
+  const current = !flags.has('force') && existsSync(target) && statSync(target).mtimeMs >= statSync(html).mtimeMs;
+  if (!current) {
+    const pdf = run(TOPDF, [html, '--force']);
+    if (pdf.status !== 0) fail(`HTML written to ${html}, PDF failed:\n${pdf.stderr}`);
+  }
+  console.log([`PDF: ${target}`, ...notes].join('\n'));
 }
 
 // ─────────────────────────────────────────── main
@@ -370,7 +412,7 @@ const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
   node tailor.mts build --terms="A,B" [--company=Acme] [--blocks-only] [--force]  < blocks`;
 
-const VALUE_FLAGS = ['terms', 'company', 'csv', 'base', 'out'];
+const VALUE_FLAGS = ['terms', 'company'];
 const SWITCHES = ['blocks-only', 'force'];
 
 async function main(argv: string[]): Promise<void> {
@@ -389,15 +431,13 @@ async function main(argv: string[]): Promise<void> {
   if (stray.length) fail(`Nothing written. Unknown flag: --${stray.join(', --')}`);
 
   if (command === 'brief') {
-    const missing = [['csv', 'skills.csv'], ['base', 'CV_Base.html']]
-      .map(([flag, name]) => flags.get(flag!) ?? resolve(ROOT, 'data', name!))
-      .filter((path) => !existsSync(path));
+    const missing = ['skills.csv', 'CV_Base.html'].map((n) => resolve(DATA, n)).filter((path) => !existsSync(path));
     if (missing.length) {
       console.log(`No data repo found, missing: ${missing.join(', ')}. Write no resume; reply that the setup skill has to run.`);
       return;
     }
-    const base = readFileSync(dataFile(flags.get('base'), 'CV_Base.html'), 'utf8');
-    process.stdout.write(brief(readBase(flags.get('csv')), base, new Date().getFullYear()));
+    const base = readFileSync(dataFile('CV_Base.html'), 'utf8');
+    process.stdout.write(brief(readBase(), base, new Date().getFullYear()));
     if (file) process.stdout.write(`\n## Vacancy\n${readFileSync(file, 'utf8')}`);
     return;
   }

@@ -43,17 +43,17 @@ const blocks = ({ title = 'Senior Engineer', summary = SUMMARY, skills = 'Fronte
 let dir;
 const file = (name) => join(dir, name);
 
-const tailor = (args, input) => spawnSync(
+const tailor = (args, input, data = dir) => spawnSync(
   process.execPath,
-  [SCRIPT, ...args, `--csv=${file('skills.csv')}`, `--base=${file('base.html')}`],
-  { encoding: 'utf8', input, cwd: dir },
+  [SCRIPT, ...args],
+  { encoding: 'utf8', input, cwd: dir, env: { ...process.env, TAILOR_DATA: data } },
 );
 const gate = (parts, extra = []) => tailor(['build', '--terms=React', '--blocks-only', ...extra], blocks(parts));
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'tailor-test-'));
   writeFileSync(file('skills.csv'), CSV);
-  writeFileSync(file('base.html'), BASE_HTML);
+  writeFileSync(file('CV_Base.html'), BASE_HTML);
   writeFileSync(file('vacancy.md'), '# A vacancy\n');
 });
 
@@ -73,7 +73,7 @@ describe('brief', () => {
 
 describe('a missing data file', () => {
   it('tells the writer to stop, and still lets the skill load', () => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'brief', `--csv=${file('nope.csv')}`, `--base=${file('base.html')}`], { encoding: 'utf8' });
+    const r = tailor(['brief'], undefined, file('nowhere'));
     assert.equal(r.status, 0);
     assert.match(r.stdout, /setup skill has to run/);
   });
@@ -212,12 +212,56 @@ describe('build gates', () => {
   });
 
   it('writes nothing when a gate fails, and the file when all pass', () => {
-    const out = file('cv.html');
-    const build = (parts) => tailor(['build', '--terms=React', `--out=${out}`], blocks(parts));
+    const out = file('out/cv.html');
+    const build = (parts) => tailor(['build', '--terms=React'], blocks(parts));
     build({ title: 'Senior Java Engineer' });
     assert.equal(existsSync(out), false);
     // PDF needs a browser, so only the HTML step is asserted here
     build();
     assert.match(readFileSync(out, 'utf8'), /Senior Engineer/);
+  });
+
+  it('takes no flag that names a file to read or write', () => {
+    for (const flag of ['--out=/tmp/x', '--csv=fake.csv', '--base=fake.html']) {
+      assert.match(tailor(['build', '--terms=React', flag], blocks()).stderr, /Unknown flag/);
+    }
+  });
+
+  for (const [name, summary] of [
+    ['a singular of a low-rated row', 'a data pipeline'],
+    ['a hyphenated low-rated row', 'data-pipelines'],
+    ['a known technology made of two row words', 'SQL Server'],
+    ['a lower-case low-rated row', 'java'],
+  ]) {
+    it(`rejects ${name}`, () => {
+      assert.equal(gate({ summary: SUMMARY.replace('system design', summary) }).status, 1);
+    });
+  }
+
+  for (const years of ['ten years of experience', '40+ yrs of experience', 'a 40-year background', '40+ professional years', 'two decades']) {
+    it(`rejects "${years}"`, () => {
+      assert.match(gate({ summary: `${SUMMARY} Brings ${years}.` }).stderr, /years/);
+    });
+  }
+
+  it('counts years from software entries only', () => {
+    writeFileSync(file('CV_Base.html'), `${BASE_HTML}<p>Shop · Hardware support · 1990 – 1995</p>`);
+    const r = gate({ summary: SUMMARY.replace('Senior Engineer', 'Senior Engineer with 30+ years,') });
+    writeFileSync(file('CV_Base.html'), BASE_HTML);
+    assert.match(r.stderr, /claims 30 years/);
+  });
+
+  it('requires a hedge on a rating-3 skill', () => {
+    const r = gate({ summary: SUMMARY.replace('Hands-on experience with GCP,', 'GCP knowledge supports') });
+    assert.match(r.stderr, /Hedge the rating-3/);
+  });
+
+  it('keeps a rating-3 or lower skill out of a category name', () => {
+    assert.match(gate({ skills: 'Angular: React' }).stderr, /Category "Angular" names skills rated below 3/);
+  });
+
+  it('accepts a short name of a rated row', () => {
+    const r = gate({ skills: 'Cloud: React, OAuth' });
+    assert.equal(r.status, 0, r.stderr);
   });
 });
