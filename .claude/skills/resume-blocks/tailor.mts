@@ -128,7 +128,10 @@ const stem = (s: string) => {
   const cut = key(s).replace(/(js|apis?)$/, '');
   return cut.length >= 3 ? cut : key(s);
 };
-const same = (a: string, b: string) => stem(a) === stem(b) || `${key(a)}s` === key(b) || `${key(b)}s` === key(a);
+/** A singular passes only for a name of several words ("Design System"): "Redi" is not "Redis". */
+const same = (row: string, item: string) => stem(row) === stem(item)
+  || key(item) === `${key(row)}s`
+  || (row.includes(' ') && key(row) === `${key(item)}s`);
 
 /**
  * The row a skills item names, by spelling only. `skills.mjs` matches loosely on purpose, for the
