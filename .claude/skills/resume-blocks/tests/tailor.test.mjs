@@ -201,7 +201,7 @@ describe('build gates', () => {
   });
 
   it('does not strip the s of a name that ends in one', () => {
-    assert.doesNotMatch(gate({ skills: 'Frontend: React, Redi' }).stderr + '', /^$/);
+    assert.match(gate({ skills: 'Frontend: React, Redi' }).stderr, /not rows of the base.*Redi/);
     assert.equal(gate({ skills: 'Cloud: React, Redis' }).status, 0);
   });
 
