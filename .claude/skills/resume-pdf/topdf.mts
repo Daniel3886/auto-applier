@@ -13,10 +13,10 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, relative, join, basename, extname } from 'node:path';
-import { tmpdir, homedir } from 'node:os';
+import { homedir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
@@ -220,7 +220,10 @@ interface RenderOptions {
 }
 
 async function renderPdf(htmlPath: string, { binary, widthMm, padMm, scale, sideMm }: RenderOptions) {
-  const profileDir = mkdtempSync(join(tmpdir(), 'resume-pdf-'));
+  // inside the repo, so a run leaves no profile elsewhere on the machine
+  const tmpRoot = join(ROOT, '.tmp');
+  mkdirSync(tmpRoot, { recursive: true });
+  const profileDir = mkdtempSync(join(tmpRoot, 'resume-pdf-'));
   const { child, wsUrl } = launch(binary, profileDir);
   let cdp: Awaited<ReturnType<typeof connect>> | undefined;
 
