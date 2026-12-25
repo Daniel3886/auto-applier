@@ -1,0 +1,133 @@
+import { describe, it, beforeAll, afterAll } from 'vitest';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const SCRIPT = join(ROOT, '.claude/skills/resume-blocks/tailor.mts');
+
+const CSV = [
+  'section,skill,rating,already_seen',
+  'L,TypeScript,5,',
+  'L,JavaScript,5,',
+  'L,Java,0,',
+  'L,Go,1,',
+  'F,React,5,',
+  'F,Next.js,5,',
+  'F,Angular,2,',
+  'B,Node.js,5,',
+  'B,GraphQL,4,',
+  'C,GCP,3,',
+  'C,Docker,4,',
+  'C,Kubernetes,1,',
+  'C,OAuth 2.0,3,',
+  'C,Redis,3,',
+  'A,Data Pipelines,1,',
+  'A,System Design,4,',
+].join('\n');
+
+const BASE_HTML = '<style>.c{margin:0}</style><p>[Position placeholder]</p><p>[Summary placeholder]</p>'
+  + '<p>[skills placeholder]</p><p>Acme · Engineer · 2019 – present</p><p>Built things.</p>';
+
+const SUMMARY = 'Senior Engineer specializing in React, TypeScript and Node.js, building scalable web products for '
+  + 'global teams and their customers. Experienced in system design, reusable interfaces, service integration and '
+  + 'careful delivery of features from first idea to production. Hands-on experience with GCP, shipping reliable '
+  + 'software together with product and design colleagues.';
+
+const blocks = ({ title = 'Senior Engineer', summary = SUMMARY, skills = 'Frontend: React, TypeScript, Next.js' } = {}) =>
+  `**Title:** ${title}\n\n**Summary:** ${summary}\n\n**Skills:**\n${skills}\n`;
+
+let dir;
+const file = (name) => join(dir, name);
+
+const tailor = (args, input) => spawnSync(
+  process.execPath,
+  [SCRIPT, ...args, `--csv=${file('skills.csv')}`, `--base=${file('base.html')}`],
+  { encoding: 'utf8', input, cwd: dir },
+);
+const gate = (parts, extra = []) => tailor(['build', '--terms=React', '--blocks-only', ...extra], blocks(parts));
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), 'tailor-test-'));
+  writeFileSync(file('skills.csv'), CSV);
+  writeFileSync(file('base.html'), BASE_HTML);
+  writeFileSync(file('vacancy.md'), '# A vacancy\n');
+});
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('brief', () => {
+  it('lists only claimable skills, the dated CV entries and the vacancy', () => {
+    const r = tailor(['brief', 'vacancy.md']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^5: TypeScript; JavaScript; React; Next\.js; Node\.js$/m);
+    assert.match(r.stdout, /^2: Angular$/m);
+    assert.doesNotMatch(r.stdout, /Kubernetes|Built things|margin/);
+    assert.match(r.stdout, /Acme · Engineer · 2019 – present/);
+    assert.match(r.stdout, /# A vacancy/);
+  });
+});
+
+describe('a missing data file', () => {
+  it('points at the setup skill instead of crashing', () => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'brief', `--csv=${file('nope.csv')}`, `--base=${file('base.html')}`], { encoding: 'utf8' });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /run the setup skill/);
+  });
+});
+
+describe('build gates', () => {
+  it('passes a clean draft', () => {
+    const r = gate();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Blocks pass/);
+  });
+
+  const rejected = [
+    ['a low-rated skill in the Summary', { summary: SUMMARY.replace('system design', 'data pipelines') }, /Data Pipelines \(1\)/],
+    ['a low-rated skill in the Title', { title: 'Senior Java Engineer' }, /Java \(0\)/],
+    ['a rating-3 skill in the Title', { title: 'Senior GCP Engineer' }, /Title names rating-3/],
+    ['a rating-3 skill in sentence 1', { summary: SUMMARY.replace('Node.js', 'Redis') }, /sentence 1 names rating-3/],
+    ['three rating-3 skills', { summary: SUMMARY.replace('with GCP,', 'with GCP, Redis and OAuth 2.0,') }, /more than 2 rating-3/],
+    ['a short Summary', { summary: 'Senior Engineer.' }, /must be 40–75/],
+    ['a keyword-stuffed Summary', { summary: `${SUMMARY} JavaScript, Next.js, GraphQL, Docker, OAuth 2.0, Angular, Redis, Java, Go, Kubernetes, Data Pipelines.` }, /reads as keyword stuffing/],
+    ['the first person', { summary: `${SUMMARY} I ship.` }, /first person/],
+    ['a skill the base rates 1', { skills: 'Frontend: React, Kubernetes' }, /rated 1 or lower: Kubernetes/],
+    ['an item that is not in the base', { skills: 'Frontend: React, Zig' }, /not in the base.*Zig/],
+    ['a rating-2 item nobody asked for', { skills: 'Frontend: React, Angular' }, /did not ask for: Angular/],
+  ];
+  for (const [name, parts, message] of rejected) {
+    it(`rejects ${name}`, () => {
+      const r = gate(parts);
+      assert.equal(r.status, 1, r.stdout);
+      assert.match(r.stderr, message);
+    });
+  }
+
+  it('does not read ordinary words as skills', () => {
+    const r = gate({ summary: SUMMARY.replace('first idea', 'the first go at an idea') });
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  it('reports a forgotten vacancy requirement', () => {
+    const r = tailor(['build', '--terms=React,GraphQL', '--blocks-only'], blocks());
+    assert.match(r.stderr, /misses vacancy requirements rated 3\+: GraphQL/);
+  });
+
+  it('accepts an extra spelling passed to --allow', () => {
+    assert.equal(gate({ skills: 'Frontend: React, ReactJS SPA' }, ['--allow=ReactJS SPA']).status, 0);
+  });
+
+  it('writes nothing when a gate fails, and the file when all pass', () => {
+    const out = file('cv.html');
+    const build = (parts) => tailor(['build', '--terms=React', `--out=${out}`], blocks(parts));
+    build({ title: 'Senior Java Engineer' });
+    assert.equal(existsSync(out), false);
+    // PDF needs a browser, so only the HTML step is asserted here
+    build();
+    assert.match(readFileSync(out, 'utf8'), /Senior Engineer/);
+  });
+});

@@ -9,5 +9,5 @@ cp "$persona/vacancies/$(basename "$here" | sed 's/^resume-blocks-//').md" ./vac
 for dir in "$repo"/.claude/skills/*/; do
   name="$(basename "$dir")"
   mkdir -p ".claude/skills/$name"
-  find "$dir" -maxdepth 1 -name '*.mjs' -exec cp {} ".claude/skills/$name/" \;
+  find "$dir" -maxdepth 1 \( -name '*.mjs' -o -name '*.mts' \) -exec cp {} ".claude/skills/$name/" \;
 done

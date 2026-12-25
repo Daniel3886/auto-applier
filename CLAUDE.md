@@ -5,6 +5,10 @@ and LinkedIn, tailor a resume to each one kept, and apply in a real browser. The
 one pipeline: `job-triage` (with `applications-check`) → `resume-blocks` → `resume-render` →
 `resume-pdf` → `apply-method-triage` → `apply-to-jobs`. Each skill's `SKILL.md` says how it runs.
 
+What `resume-blocks` returns is your answer, already written. Copy it from its first character and
+write nothing before it: no "your resume is ready", no summary of your own. When it opens with a
+core-stack warning, that warning is your first line — it can change whether to apply.
+
 ## The core rule
 
 The agent filling out an application form **never invents a fact**. If the exact answer isn't

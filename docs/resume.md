@@ -37,11 +37,15 @@ git-ignored). How to create your own data repository — `templates/data-repo/RE
 `.claude/skills/resume-blocks/` — a skill for the agent: writes the Title, Summary and Skills
 blocks for one specific vacancy from the ratings in `skills.csv`.
 
+- `tailor.mts` — the two commands the skill uses: `brief` prints the rated base and the dated
+  entries of the CV, `build` checks a draft against the rules below and writes the HTML and the PDF.
+  The skill runs in a small context of its own (the `resume-writer` agent), so tailoring does not
+  re-read the whole conversation on every step.
 - `SKILL.md` — the rules: how to clean the vacancy title, how to build the summary, how to group
   the skills block and in what order, which ratings allow a skill to be mentioned (4–5 freely, 3 in
   prose only with a hedge, 2 — only at the tail of a skills block line and only when the vacancy
   asks for it, ≤1 — never).
-- `skills.mjs` — a lookup over the base. The agent analyses the vacancy; the script only answers
+- `skills.mjs` — a lookup over the base, used by `tailor.mts` and by hand. It only answers
   what a term is rated, whether it is in the base, and whether everything needed made it into the
   skills block:
 
