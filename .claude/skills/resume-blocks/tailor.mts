@@ -199,19 +199,30 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   time api apis accessibility`.split(/\s+/));
 
 /** A dated line counts only when it names a software role, and is not schooling, sales or an internship. */
-const SOFTWARE_ROLE = /\b(developer|engineer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|architect|programista|deweloper|entwickler)\b/i;
-const OTHER_FIELD = /\b(mechanical|civil|electrical|electronics?|network|chemical|industrial|structural|landscape|process|production|manufacturing|field|service|interior|environmental|biomedical|business)\s+(engineer|architect|developer)\b/gi;
+const SOFTWARE_ROLE = /\b(developer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|programista|deweloper|entwickler)\b/i;
+const OTHER_DEVELOPER = /\b(business|real estate|property|land|cnc|plc)\s+(developer|programmer)\b/gi;
+/**
+ * Engineering has too many other professions to list them, so "engineer" or "architect" counts only
+ * with nothing in front of it, or a word of seniority, of software, or a skill of the base.
+ */
+const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(senior|junior|mid|lead|staff|principal|software|web|mobile|data|cloud|platform|product|application|applications|security|qa|automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
+const engineers = (line: string, skills: string[]) => [...line.matchAll(/\b(engineer|architect)\b/gi)].some((m) => {
+  const before = line.slice(0, m.index).trimEnd();
+  return SOFTWARE_BEFORE.test(before)
+    || skills.some((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(name)}$`, 'i').test(before));
+});
 const SCHOOLING = /\b(bsc|msc|b\.sc|m\.sc|b\.?eng|m\.?eng|phd|bachelor|master'?s|master of|degree|diploma|school|college|university|uniwersytet|politechnika|academy|faculty|student|studies|course|bootcamp|intern|internship|trainee|sales)\b/i;
 const NOT_CODING = /\b(support|helpdesk|hardware)\b/i;
-const isSoftwareWork = (line: string) => SOFTWARE_ROLE.test(line.replace(OTHER_FIELD, ' ')) && !SCHOOLING.test(line)
+const isSoftwareWork = (line: string, skills: string[]) => (SOFTWARE_ROLE.test(line.replace(OTHER_DEVELOPER, ' ')) || engineers(line, skills))
+  && !SCHOOLING.test(line)
   && (!NOT_CODING.test(line) || /\b(developer|software engineer)\b/i.test(line));
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
-export function yearsProblem(text: string, dated: string[], year: number): string | null {
+export function yearsProblem(text: string, dated: string[], year: number, skills: string[] = []): string | null {
   if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(text)) {
     return 'Write years of experience as "N+ years", in digits';
   }
-  const starts = dated.filter(isSoftwareWork)
+  const starts = dated.filter((l) => isSoftwareWork(l, skills))
     .flatMap((l) => [...l.matchAll(new RegExp(DATED, 'giu'))].map((m) => Number(m[1])));
   const most = starts.length ? year - Math.min(...starts) : 0;
   const claimed = [...text.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
@@ -387,7 +398,7 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   for (const [where, text] of [['Title', blocks.title], ['Summary', blocks.summary], ['A category name', categories]] as const) {
     let bare = text.replace(/\d+\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi, ' ').replace(/\bB2[BC]\b/g, ' ');
     for (const { spelling } of spellingsOf(skills)) bare = bare.replace(mention(spelling), ' ');
-    const numbers = bare.match(/\S*\d\S*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|tens|dozens?|hundreds?|half|quadrupl\w*|(?:two|three|four|five|ten|hundred|thousand|many)-?fold|thousands?|millions?|billions?|doubl(?:e[ds]?|ing)|tripl(?:e[ds]?|ing)|halv(?:e[ds]?|ing))\b/gi);
+    const numbers = bare.match(/\S*\d\S*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|tens|dozens?|hundreds?|half|twice|couple of|scores of|zero[- ]downtime|quadrupl\w*|(?:two|three|four|five|ten|hundred|thousand|many)-?fold|thousands?|millions?|billions?|doubl(?:e[ds]?|ing)|tripl(?:e[ds]?|ing)|halv(?:e[ds]?|ing))\b/gi);
     if (numbers) problems.push(`${where} has numbers nothing backs (drop them): ${numbers.join(', ')}`);
   }
 
@@ -462,7 +473,7 @@ async function build(flags: Map<string, string>): Promise<void> {
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
-  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year);
+  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year, base.filter((s) => (s.rating ?? 0) >= 3).map((s) => s.name));
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [years]),

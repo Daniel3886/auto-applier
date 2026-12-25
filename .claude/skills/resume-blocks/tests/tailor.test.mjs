@@ -405,3 +405,25 @@ describe('round 4 regressions', () => {
     assert.match(gate({ skills: 'Frontend: React\n\nNode.js Backend: Node.js' }).stderr, /no blank lines/);
   });
 });
+
+describe('round 5 regressions', () => {
+  const skills = ['React', 'Java', 'Node.js'];
+  const check = async (line) => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    return yearsProblem('10+ years', datedEntries(`<p>${line}</p>`), 2026, skills);
+  };
+
+  it('counts no years from other engineering professions, listed or not', async () => {
+    for (const role of ['Aerospace Engineer', 'Automotive Engineer', 'Mechanical Design Engineer', 'Quality Engineer', 'Project Engineer',
+      'Sound Engineer', 'Network & Systems Engineer', 'Marine Architect', 'CNC Programmer', 'Real Estate Developer']) {
+      assert.match(await check(`Acme · ${role} · 2010 – 2019`) ?? '', /cover \(0\)/, role);
+    }
+  });
+
+  it('still counts the usual software titles', async () => {
+    for (const line of ['Acme · Engineer', 'Senior Software Engineer', 'React Engineer', 'Node.js Engineer', 'Java Developer',
+      'Full Stack Engineer', 'Front-end Engineer', 'Site Reliability Engineer', 'Machine Learning Engineer', 'Solutions - Engineer', 'Frontend Developer']) {
+      assert.equal(await check(`${line} · 2010 – 2019`), null, line);
+    }
+  });
+});
