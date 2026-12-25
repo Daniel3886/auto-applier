@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as dataDir from "../data-dir.mts";
 import { daysBetween, isoDate, mustParseIso, now, plus, toIso, DAY, SECOND } from "../lib/dates.mts";
@@ -552,6 +552,36 @@ describe("the days already collected", () => {
     if (isPartlyJudged) await recordNow(101);
     await collect("--fresh");
     expect(tprs().at(-1)).toBe(DAYS(10));
+  });
+
+  it.each([["unjudged", false], ["partly judged", true]])("do not grow when the cache of a finished run is deleted %s", async (_, isPartlyJudged) => {
+    judged(10);
+    pages.set("React@0", postedToday(101) + postedToday(102));
+    await collect();
+    if (isPartlyJudged) await recordNow(101);
+    rmSync(dir, { recursive: true });
+    expect((await summary()).default_window.f_TPR).toBe(DAYS(10));
+    await collect();
+    expect(tprs().at(-1)).toBe(DAYS(10));
+  });
+
+  it("stay collected when the cache is deleted after every posting was judged", async () => {
+    judged(10);
+    pages.set("React@0", postedToday(101));
+    await collect();
+    await recordNow(101);
+    rmSync(dir, { recursive: true });
+    expect((await summary()).default_window.f_TPR).toBe(DAYS(0));
+  });
+
+  it("do not bring back a dismissed gap when the cache is deleted", async () => {
+    judged(60);
+    await collect();
+    pages.set("React@0", postedToday(101));
+    await collect();
+    await cli("dismiss-gaps");
+    rmSync(dir, { recursive: true });
+    expect((await summary()).uncollected).toEqual([]);
   });
 
   it("do not grow when every search comes back empty", async () => {

@@ -156,7 +156,9 @@ type Stretch = { from: string; to: string };
  * stretches before that which no run covered. Its own file, not a part of the ledger:
  * a collect writes it while the ledger is being written by the judging.
  */
-type Collected = { through: string | null; gaps: Stretch[] };
+type Collected = { through: string | null; gaps: Stretch[]; pending?: Pending };
+/** The last run that counted, while its postings may still be unjudged: they live only in its snapshot. */
+type Pending = { snapshot: string; job_ids: string[]; before: Collected };
 
 type Position<Found = Map<string, Card>> = { start: number; stalled: number; found: Found };
 type Tally = { already_judged: number; stale: number };
@@ -173,8 +175,8 @@ type State = {
   window?: SearchWindow;
   /** The earliest moment every query searched so far reaches back to; null: no limit. */
   reaches_back_to?: string | null;
-  /** What was collected before this run, for when postings of it are thrown away unjudged. */
-  collected_before?: Collected;
+  /** The run is in collected.json, so a gap it left is reported from there. */
+  recorded?: boolean;
 };
 
 type RunFlags = {
@@ -716,13 +718,25 @@ function lastJudgedAt(ledger: Ledger): DateTime | null {
 function loadCollected(ledger: Ledger): Collected {
   if (existsSync(collectedPath())) {
     // Never replaced by a fresh one: that would lose the gaps it holds.
-    return readJsonIfValid<Collected>(collectedPath()) ?? exit(`${collectedPath()} is not valid JSON: repair or restore it`);
+    const saved = readJsonIfValid<Collected>(collectedPath()) ?? exit(`${collectedPath()} is not valid JSON: repair or restore it`);
+    return standing(saved, ledger);
   }
   const last = lastJudgedAt(ledger);
   return { through: last ? toIso(last) : null, gaps: [] };
 }
 
 const saveCollected = (collected: Collected): void => writeJsonAtomic(collectedPath(), collected);
+
+const isLeftUnjudged = ({ job_ids }: Pending, ledger: Ledger): boolean => job_ids.some((id) => !has(ledger.jobs ?? {}, id));
+
+/**
+ * The last run counts only while its postings are judged or can still be. With its
+ * snapshot gone (a deleted cache, another machine), its days are not collected.
+ */
+function standing(saved: Collected, ledger: Ledger): Collected {
+  const { pending } = saved;
+  return pending && !existsSync(pending.snapshot) && isLeftUnjudged(pending, ledger) ? pending.before : saved;
+}
 
 const isBefore = (a: string, b: string): boolean => mustParseIso(a).us < mustParseIso(b).us;
 const earlier = (a: string, b: string): string => (isBefore(b, a) ? b : a);
@@ -1444,7 +1458,8 @@ function collectReport(paths: CollectPaths, now = currentTime()): CollectReport 
   const status = savedStatus ?? {};
   const state = savedState ?? {};
 
-  const collected = readJsonIfValid<Collected>(collectedPath());
+  const saved = readJsonIfValid<Collected>(collectedPath());
+  const collected = saved && standing(saved, readJsonIfValid<Ledger>(ledgerPath()) ?? { jobs: {} });
 
   const total = state.fingerprint?.queries?.length ?? 0;
   const done = state.searched?.length ?? 0;
@@ -1476,7 +1491,7 @@ function collectReport(paths: CollectPaths, now = currentTime()): CollectReport 
     unjudged: unjudgedIn(snapshot),
     window: state.window ? describeWindow(state.window) : null,
     // Once a run is recorded as collected, a gap it left is one of the uncollected stretches.
-    window_gap: state.collected_before && collected ? null : state.window?.gap ?? null,
+    window_gap: state.recorded && collected ? null : state.window?.gap ?? null,
     uncollected: (collected?.gaps ?? []).map(datesOf),
     flags: status.flags ? flagsOnDisk(status.flags) : null,
     sleep_guard: status.sleep_guard ?? null,
@@ -1615,10 +1630,9 @@ function prepareLaunch(args: CollectArgs, paths: CollectPaths): "new" | "resume"
  * skips the judged ones.
  */
 function discardRun(paths: CollectPaths): void {
-  const { collected_before: before, started_at: startedAt } = readJsonIfValid<Partial<State>>(paths.state) ?? {};
-  const unjudged = unjudgedIn(readJsonIfValid<Partial<Snapshot>>(paths.out));
-  const isLatest = readJsonIfValid<Collected>(collectedPath())?.through === startedAt;
-  if (before && isLatest && unjudged) saveCollected(before);
+  const pending = readJsonIfValid<Collected>(collectedPath())?.pending;
+  // Taken back now: the next run may write a snapshot at the same place.
+  if (pending?.snapshot === absolute(paths.out) && isLeftUnjudged(pending, loadLedger())) saveCollected(pending.before);
   for (const path of [paths.state, paths.jobs, paths.out, paths.status]) rmSync(path, { force: true });
   if (existsSync(paths.log)) renameSync(paths.log, `${paths.log}.1`);
 }
@@ -1983,9 +1997,12 @@ async function collectRun(
     if (isWhole && !seen.size) {
       log("WARNING: every search came back empty, so its days do not count as collected. Check the session and the filters.\n");
     } else if (isWhole) {
-      state.collected_before = loadCollected(loadLedger());
+      const { pending: _, ...before } = loadCollected(loadLedger());
+      const after = withRun(before, state.reaches_back_to ?? null, state.started_at);
+      const ids = result.jobs.map((j) => j.job_id);
+      saveCollected(ids.length ? { ...after, pending: { snapshot: absolute(paths.out), job_ids: ids, before } } : after);
+      state.recorded = true;
       saveState();
-      saveCollected(withRun(state.collected_before, state.reaches_back_to ?? null, state.started_at));
     }
     return { result, reason: "done", detail: null };
   }
@@ -2048,7 +2065,10 @@ function ledgerSummary(args: { saved: boolean }): void {
 /** The candidate does not want the uncollected days: stop reporting and searching them. */
 function dismissGaps(): void {
   const collected = loadCollected(loadLedger());
-  saveCollected({ ...collected, gaps: [] });
+  const { pending } = collected;
+  saveCollected({
+    ...collected, gaps: [], ...(pending ? { pending: { ...pending, before: { ...pending.before, gaps: [] } } } : {}),
+  });
   print(dumps({ dismissed: collected.gaps.map(datesOf) }, { indent: 2 }));
 }
 

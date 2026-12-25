@@ -379,8 +379,8 @@ LinkedIn itself:
   stopped run, or one narrowed with `--query`, `--location`, `--keyword` or
   `--max-pages` does not, and neither does a run whose every search came back
   empty. A finished run thrown away with postings still unjudged is taken back,
-  so they come back with the next run. Deleting `cache/linkedin-collect/` by hand
-  does not do that: use `collect --fresh`. A `maxPages` in `filters.json` is the
+  so they come back with the next run. The same holds when its snapshot is gone:
+  `cache/linkedin-collect/` deleted, or the data repo opened on another machine. A `maxPages` in `filters.json` is the
   candidate's own limit: what lies past it counts as collected, since a wider
   window returns the same newest postings first.
 - The window is settled when the run starts and kept in the checkpoint: a
