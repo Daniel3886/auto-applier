@@ -217,7 +217,12 @@ async function send(address: string, request: Request): Promise<Response> {
       throw visits.size && error instanceof NetworkError ? new LostAnswer(error.message) : error;
     });
     if (answer.status >= 200 && answer.status < 300) return answer;
-    const target = answer.location ? new URL(answer.location, url) : null;
+    const target = answer.location && URL.canParse(answer.location, url.href) ? new URL(answer.location, url) : null;
+    // A write answered with a redirect nobody can read may have been done.
+    const isRedirect = answer.status >= 300 && answer.status < 400;
+    if (isRedirect && answer.location && !target && (request.method ?? "GET") !== "GET") {
+      throw new LostAnswer(`http ${answer.status} with an unreadable redirect address`);
+    }
     if (answer.status >= 300 && answer.status < 400 && target && isLoginPage(target)) {
       throw new HttpError(401, "redirected to the login page", answer.body);
     }

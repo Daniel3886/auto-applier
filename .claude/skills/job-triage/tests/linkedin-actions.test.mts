@@ -474,6 +474,13 @@ describe("a redirect", () => {
     expect(seen).toHaveLength(1);
   });
 
+  it.each([302, 307])("with %i and an unreadable address leaves the write unknown", async (status) => {
+    replies = [{ status, headers: { location: "http://[" } }, SAVED];
+    const { out } = await cli("save", "11", "22");
+    expect(json(out)).toMatchObject({ results: [{ job_id: "11", unknown: expect.any(String) }, { job_id: "22", ok: true }] });
+    expect(seen).toHaveLength(2);
+  });
+
   it.each([301, 302, 303])("with %i is followed with a GET that has no body", async (status) => {
     replies = [{ status, headers: { location: "/next" } }, SAVED];
     expect((await cli("save", "11")).code).toBe(0);
