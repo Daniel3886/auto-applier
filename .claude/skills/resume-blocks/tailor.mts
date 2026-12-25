@@ -110,7 +110,7 @@ const spellings = (name: string) => [name, ...name.split(' / ').filter((p) => p 
 /** Other names people write for a row. An alias is judged by its row's rating, never on its own. */
 const ALIASES: Record<string, string> = {
   TS: 'TypeScript', JS: 'JavaScript', k8s: 'Kubernetes', golang: 'Go', Postgres: 'PostgreSQL',
-  ReactJS: 'React', NodeJS: 'Node.js', Mongo: 'MongoDB', HTML: 'HTML5', CSS: 'CSS3', OAuth: 'OAuth 2.0',
+  ReactJS: 'React', 'React.js': 'React', NodeJS: 'Node.js', Mongo: 'MongoDB', HTML: 'HTML5', CSS: 'CSS3', OAuth: 'OAuth 2.0',
   Tailwind: 'Tailwind CSS', Prisma: 'Prisma ORM', WebSocket: 'WebSockets', 'Google Cloud': 'GCP',
   'multi-tenant': 'Multi-tenant Systems', 'multi-tenancy': 'Multi-tenant Systems',
 };
@@ -125,7 +125,7 @@ const spellingsOf = (skills: Skill[]) => [
 ].sort((a, b) => b.spelling.length - a.spelling.length);
 
 /** Names that are also English words, so only their exact case counts. */
-const EXACT_CASE = new Set(['Go', 'LESS', 'R']);
+const EXACT_CASE = new Set(['Go', 'LESS', 'R', 'JS', 'TS', 'SOLID']);
 
 /** "data pipeline", "Data-Pipelines" and "Data Pipelines" are one name. */
 const mention = (name: string) => {
@@ -139,13 +139,17 @@ const mention = (name: string) => {
 };
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, '');
-/** "Express" is "Express.js" and "REST" is "REST API"; "DB" is not "SQL", so a stem needs 3 letters. */
-const stem = (s: string) => {
-  const cut = key(s).replace(/(js|apis?)$/, '');
+const noApi = (s: string) => {
+  const cut = key(s).replace(/apis?$/, '');
   return cut.length >= 3 ? cut : key(s);
 };
-/** A singular passes only for a name of several words ("Design System"): "Redi" is not "Redis". */
-const same = (row: string, item: string) => stem(row) === stem(item)
+/**
+ * "Express" is "Express.js" and "REST" is "REST API". Only a row's own ".js" may be left out: adding
+ * one names something else ("SolidJS" is not "SOLID"). A singular passes only for a name of several
+ * words ("Design System"): "Redi" is not "Redis".
+ */
+const same = (row: string, item: string) => noApi(row) === noApi(item)
+  || (/\.js$/i.test(row) && key(row) === `${key(item)}js`)
   || key(item) === `${key(row)}s`
   || (row.includes(' ') && key(row) === `${key(item)}s`);
 
@@ -174,7 +178,7 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   focus focuses background beyond plus across currently further end
   middle mobile solution solutions qa associate founding enterprise powered collaborates integrates
   improves optimizes programista starszy młodszy inżynier deweloper oprogramowania entwickler
-  softwareentwickler
+  softwareentwickler b2b b2c shapes crafts
   contributes solid familiar working engineering experience data weighted practices quality delivery
   architecture leadership collaboration tooling tools databases database languages frameworks testing
   performance integration integrations operations observability devops growth practice design real
@@ -185,11 +189,11 @@ const NOT_SOFTWARE = /\b(support|helpdesk|intern|internship|sales|hardware|bsc|m
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
 export function yearsProblem(summary: string, dated: string[], year: number): string | null {
-  if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|dozen)\b[^.]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(summary)) {
+  if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(summary)) {
     return 'Write years of experience as "N+ years", in digits';
   }
   const software = dated.filter((l) => !NOT_SOFTWARE.test(l) || /\b(software|developer)\b/i.test(l));
-  const starts = (software.length ? software : dated).flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
+  const starts = software.flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
   const most = starts.length ? year - Math.min(...starts) : 0;
   const claimed = [...summary.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
   const over = claimed.find((n) => n > most);
@@ -202,8 +206,9 @@ export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: S
   const claimable = skills.filter((s) => (s.rating ?? 0) >= 3).map((s) => s.name);
   const backed = (term: string) => claimable.some((name) => mention(term).test(name));
   const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
+  const plain = (term: string) => term.toLowerCase().split(/\s+/).every((word) => ORDINARY.has(word));
   const borrowed = unresolved.filter(
-    (t) => !PLAIN_WORDS.test(t) && !backed(t) && (rowOf(t, skills)?.rating ?? 0) < 3 && mention(t).test(prose),
+    (t) => !PLAIN_WORDS.test(t) && !plain(t) && !backed(t) && (rowOf(t, skills)?.rating ?? 0) < 3 && mention(t).test(prose),
   );
   return borrowed.length
     ? [`Title, Summary or a category names vacancy terms with no row in the base: ${borrowed.join(', ')}`]
@@ -334,6 +339,12 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   const keywords = mentions(blocks.summary, skills).length;
   if (keywords > MAX_KEYWORDS) problems.push(`Summary names ${keywords} skills, at most ${MAX_KEYWORDS}: it reads as keyword stuffing`);
 
+  // years have their own check; a digit inside a row's name (OAuth 2.0, HTML5) is part of the name
+  let bare = blocks.summary.replace(/\d+\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi, ' ').replace(/\bB2[BC]\b/g, ' ');
+  for (const { spelling } of spellingsOf(skills)) bare = bare.replace(mention(spelling), ' ');
+  const numbers = bare.match(/\S*\d\S*|\b(?:hundreds|thousands|millions|billions|million|billion)\b/gi);
+  if (numbers) problems.push(`Summary has numbers nothing backs (drop them): ${numbers.join(', ')}`);
+
   const words = blocks.summary.split(/\s+/).filter(Boolean).length;
   if (words < 40 || words > 75) problems.push(`Summary is ${words} words, must be 40–75`);
   if (/\bI\b(?!\/O)|\b[Mm]y\b|\b[Mm]e\b/.test(blocks.summary)) problems.push('Summary is in the first person');
@@ -366,7 +377,7 @@ async function build(flags: Map<string, string>): Promise<void> {
   const skillLines = blocks.skills
     .map((s) => `${s.category}: ${itemsOf(s.items, base).map((i) => rowOf(i, base)?.name ?? i).join(', ')}`)
     .join('\n');
-  const report = checkSkills(skillLines, terms);
+  const report = checkSkills(skillLines, terms.map((t) => rowOf(t, base)?.name ?? t));
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');

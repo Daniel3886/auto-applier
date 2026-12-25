@@ -95,7 +95,8 @@ function similarity(query, name) {
   const qc = compact(query);
   const nc = compact(name);
   if (qc === nc) return 0.97;
-  if (qc.replace(TAIL_NOISE, '') === nc.replace(TAIL_NOISE, '')) return 0.95;
+  // "CSS" and "SQL" are both nothing but noise, which must not make them one skill
+  if (qc.replace(TAIL_NOISE, '') !== '' && qc.replace(TAIL_NOISE, '') === nc.replace(TAIL_NOISE, '')) return 0.95;
 
   // "TanStack Query / React Query" — several spellings of the same skill
   const parts = name.split('/').map((p) => p.trim()).filter((p) => p.length > 2);

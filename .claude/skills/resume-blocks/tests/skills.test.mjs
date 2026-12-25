@@ -178,3 +178,9 @@ describe('check reading the draft from stdin', () => {
     assert.equal(r.code, 0, r.stderr);
   });
 });
+
+describe('names that are only a common suffix', () => {
+  it('are not matched to each other', () => {
+    assert.equal(rateOne('CSS').match, null);
+  });
+});
