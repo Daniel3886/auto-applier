@@ -264,4 +264,38 @@ describe('build gates', () => {
     const r = gate({ skills: 'Cloud: React, OAuth' });
     assert.equal(r.status, 0, r.stderr);
   });
+
+  it('does not accept a library as the row its name starts with', () => {
+    assert.match(gate({ skills: 'Frontend: React, ReactiveJS' }).stderr, /not rows of the base/);
+    assert.match(gate({ skills: 'Frontend: React, AngularJS' }).stderr, /not rows of the base.*AngularJS/);
+    for (const lib of ['three.js', 'Solid.js', 'chart.js']) {
+      assert.match(gate({ summary: SUMMARY.replace('system design', lib) }).stderr, /no rated row backs/);
+    }
+    assert.equal(gate({ skills: 'Frontend: React.js, NextJS, Node' }).status, 0);
+  });
+
+  it('reads an alias in --terms as its row', () => {
+    const r = tailor(['build', '--terms=React,JS,TS,CSS', '--blocks-only'], blocks({ skills: 'Frontend: React, JS, TS' }));
+    assert.doesNotMatch(r.stderr, /SQL/);
+    assert.doesNotMatch(r.stderr, /did not ask for/);
+  });
+
+  for (const claim of ['for 12 million users', 'cutting load time by 60%', 'since 2010', 'for millions of users']) {
+    it(`rejects the invented number in "${claim}"`, () => {
+      assert.match(gate({ summary: SUMMARY.replace('for their customers', claim).replace('system design', `system design ${claim}`) }).stderr, /numbers nothing backs/);
+    });
+  }
+
+  it('rejects spelled-out tens of years, and counts nothing from a CV without software entries', () => {
+    assert.match(gate({ summary: `${SUMMARY} Brings thirty years of experience.` }).stderr, /in digits/);
+    writeFileSync(file('CV_Base.html'), BASE_HTML.replace('Acme · Engineer', 'Shop · Hardware support'));
+    const r = gate({ summary: SUMMARY.replace('Senior Engineer', 'Senior Engineer with 3+ years,') });
+    writeFileSync(file('CV_Base.html'), BASE_HTML);
+    assert.match(r.stderr, /claims 3 years/);
+  });
+
+  it('accepts OAuth 2.0 and B2B, which only look like numbers', () => {
+    const r = gate({ summary: SUMMARY.replace('with GCP', 'with OAuth 2.0').replace('web products', 'B2B web products') });
+    assert.equal(r.status, 0, r.stderr);
+  });
 });
