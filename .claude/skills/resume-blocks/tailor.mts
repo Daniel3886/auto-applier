@@ -29,18 +29,22 @@ const DATA = OTHER_DATA ? resolve(OTHER_DATA) : resolve(ROOT, 'data');
 interface Skill { name: string; rating: number | null }
 interface Blocks { title: string; summary: string; skills: { category: string; items: string }[] }
 interface Rated { name: string; rating: number | null }
-interface CheckReport {
+/** What `skills.mjs check` says about an empty draft: every row the vacancy asks for. */
+interface Asked {
   missing: Rated[];
   optionalMissing: Rated[];
-  forbidden: { term: string; rating: number | null }[];
-  weakNotRequired: { term: string }[];
-  misplaced: { term: string; category: string }[];
-  unknown: string[];
   unresolvedVacancyTerms: string[];
+}
+export interface Coverage {
+  missing: Rated[];
+  optionalMissing: Rated[];
+  weakNotRequired: string[];
+  misplaced: { term: string; category: string }[];
 }
 interface Render {
   parseBlocks(text: string): Blocks;
   validate(blocks: Blocks): string[];
+  outputPath(blocks: Blocks, flags: Map<string, string>): string;
 }
 
 const run = (script: string, args: string[], input?: string) =>
@@ -63,25 +67,35 @@ function readBase(): Skill[] {
   return JSON.parse(r.stdout) as Skill[];
 }
 
-function checkSkills(draft: string, terms: string[]): CheckReport {
-  const r = run(SKILLS, ['check', '-', ...terms, '--json', `--csv=${dataFile('skills.csv')}`], draft);
+/** The draft is left out on purpose: its items are matched here by row, never re-read from text. */
+function askedRows(terms: string[]): Asked {
+  const r = run(SKILLS, ['check', '-', ...terms, '--json', `--csv=${dataFile('skills.csv')}`], '');
   if (!r.stdout) fail(r.stderr);
-  return JSON.parse(r.stdout) as CheckReport;
+  return JSON.parse(r.stdout) as Asked;
 }
 
 // ─────────────────────────────────────────── brief
 
-const DATED = /(19|20)\d\d\s*(?:[–—-]|to)\s*(?:(19|20)\d\d|present|now|current)/i;
+const DATED = /((?:19|20)\d\d)(?:[-/.](?:0[1-9]|1[0-2]))?\s*(?:[–—-]|to\b)\s*(?:\p{L}{3,12}\.?\s+|\d{1,2}[-/.])?(?:(?:19|20)\d\d|\d\d(?!\d)|present|now|current|today|ongoing|obecnie|teraz|heute)/iu;
 
 export function datedEntries(html: string): string[] {
-  const text = html
+  const lines = html
     .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<\/(p|li|h[1-6]|div|tr)>/gi, '\n')
+    .replace(/<\/(p|li|h[1-6]|div|tr)>|<br\s*\/?>/gi, '\n')
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
     .replace(/&ndash;|&mdash;/g, '–')
-    .replace(/&amp;/g, '&');
-  return text.split('\n').map((l) => l.trim()).filter((l) => DATED.test(l));
+    .replace(/&#(x?)([0-9a-f]+);/gi, (_, hex: string, code: string) => String.fromCodePoint(parseInt(code, hex ? 16 : 10)))
+    .replace(/&amp;/g, '&')
+    .split('\n').map((l) => l.trim()).filter(Boolean);
+  return lines.flatMap((line, i) => {
+    const found = DATED.exec(line);
+    if (!found) return [];
+    // dates alone in their paragraph say nothing about the job: take the line above with them
+    const rest = line.replace(new RegExp(DATED, 'giu'), '').replace(/\p{L}{3,12}\.?(?=\s*$)|[^\p{L}]/gu, '');
+    const above = lines[i - 1];
+    return [rest.length < 3 && above !== undefined && !DATED.test(above) ? `${above} · ${line}` : line];
+  });
 }
 
 export function brief(skills: Skill[], baseHtml: string, year: number): string {
@@ -184,41 +198,56 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   performance integration integrations operations observability devops growth practice design real
   time api apis accessibility`.split(/\s+/));
 
-/** Entries that are not commercial software work, unless they also say software or developer. */
-const NOT_SOFTWARE = /\b(support|helpdesk|intern|internship|sales|hardware|bsc|msc|bachelor|master|university|degree)\b/i;
+/** A dated line counts only when it names a software role, and is not schooling, sales or an internship. */
+const SOFTWARE_ROLE = /\b(software|developer|engineer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|architect|programista|deweloper|entwickler)\b/i;
+const SCHOOLING = /\b(bsc|msc|b\.sc|m\.sc|beng|meng|phd|bachelor|master'?s|master of|degree|diploma|school|college|student|studies|course|bootcamp|intern|internship|sales)\b/i;
+const NOT_CODING = /\b(support|helpdesk|hardware)\b/i;
+const isSoftwareWork = (line: string) => SOFTWARE_ROLE.test(line) && !SCHOOLING.test(line)
+  && (!NOT_CODING.test(line) || /\b(developer|software engineer)\b/i.test(line));
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
-export function yearsProblem(summary: string, dated: string[], year: number): string | null {
-  if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(summary)) {
+export function yearsProblem(text: string, dated: string[], year: number): string | null {
+  if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(text)) {
     return 'Write years of experience as "N+ years", in digits';
   }
-  const software = dated.filter((l) => !NOT_SOFTWARE.test(l) || /\b(software|developer)\b/i.test(l));
-  const starts = software.flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
+  const starts = dated.filter(isSoftwareWork)
+    .flatMap((l) => [...l.matchAll(new RegExp(DATED, 'giu'))].map((m) => Number(m[1])));
   const most = starts.length ? year - Math.min(...starts) : 0;
-  const claimed = [...summary.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
+  const claimed = [...text.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
   const over = claimed.find((n) => n > most);
-  return over === undefined ? null : `Summary claims ${over} years, more than the CV's software entries cover (${most})`;
+  return over === undefined ? null : `Title or Summary claims ${over} years, more than the CV's software entries cover (${most})`;
 }
+
+/** Ordinary words that are still a skill when the vacancy names them. */
+const PRACTICES = new Set(['devops', 'observability', 'qa', 'accessibility', 'leadership', 'testing', 'mobile',
+  'performance', 'database', 'databases', 'architecture']);
 
 /** What the lookup over the base cannot see: the posting's own terms that have no row. */
 export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: Skill[]): string[] {
   // "migrations" is backed by the row "Database Migrations"
   const claimable = skills.filter((s) => (s.rating ?? 0) >= 3).map((s) => s.name);
   const backed = (term: string) => claimable.some((name) => mention(term).test(name));
-  const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
-  const plain = (term: string) => term.toLowerCase().split(/\s+/).every((word) => ORDINARY.has(word));
+  const prose = `${blocks.title}\n${blocks.summary}`;
+  const headings = blocks.skills.map((s) => s.category).join('\n');
+  const only = (term: string, words: (word: string) => boolean) => term.toLowerCase().split(/\s+/).every(words);
+  // "DevOps" may head a line of tools; in a sentence it is a claim and needs a row
+  const claimed = (t: string) => (mention(t).test(prose) && !only(t, (w) => ORDINARY.has(w) && !PRACTICES.has(w)))
+    || (mention(t).test(headings) && !only(t, (w) => ORDINARY.has(w)));
   const borrowed = unresolved.filter(
-    (t) => !PLAIN_WORDS.test(t) && !plain(t) && !backed(t) && (rowOf(t, skills)?.rating ?? 0) < 3 && mention(t).test(prose),
+    (t) => !PLAIN_WORDS.test(t) && !backed(t) && (rowOf(t, skills)?.rating ?? 0) < 3 && claimed(t),
   );
   return borrowed.length
     ? [`Title, Summary or a category names vacancy terms with no row in the base: ${borrowed.join(', ')}`]
     : [];
 }
 
+/** Splits at list separators that are not inside parentheses. */
+export const splitOutside = (text: string) => text.split(/[,;|](?![^()]*\))/);
+
 /** The items of a skills line: parentheses group, and "/" splits unless the whole chunk is a row. */
 export function itemsOf(line: string, skills: Skill[]): string[] {
-  return line.split(/[,;|]/)
-    .flatMap((chunk) => (rowOf(chunk, skills) ? [chunk] : chunk.split(/[()]/)))
+  return splitOutside(line)
+    .flatMap((chunk) => (rowOf(chunk, skills) ? [chunk] : chunk.split(/[(),;|]/)))
     .map((item) => item.replace(/[*_`]/g, '').trim())
     .filter(Boolean)
     .flatMap((item) => (item.includes('/') && !rowOf(item, skills) ? item.split('/').map((p) => p.trim()) : [item]));
@@ -340,10 +369,12 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   if (keywords > MAX_KEYWORDS) problems.push(`Summary names ${keywords} skills, at most ${MAX_KEYWORDS}: it reads as keyword stuffing`);
 
   // years have their own check; a digit inside a row's name (OAuth 2.0, HTML5) is part of the name
-  let bare = blocks.summary.replace(/\d+\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi, ' ').replace(/\bB2[BC]\b/g, ' ');
-  for (const { spelling } of spellingsOf(skills)) bare = bare.replace(mention(spelling), ' ');
-  const numbers = bare.match(/\S*\d\S*|\b(?:hundreds|thousands|millions|billions|million|billion)\b/gi);
-  if (numbers) problems.push(`Summary has numbers nothing backs (drop them): ${numbers.join(', ')}`);
+  for (const [where, text] of [['Title', blocks.title], ['Summary', blocks.summary]] as const) {
+    let bare = text.replace(/\d+\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi, ' ').replace(/\bB2[BC]\b/g, ' ');
+    for (const { spelling } of spellingsOf(skills)) bare = bare.replace(mention(spelling), ' ');
+    const numbers = bare.match(/\S*\d\S*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|dozens?|hundreds?|thousands?|millions?|billions?|doubl(?:e[ds]?|ing)|tripl(?:e[ds]?|ing)|halv(?:e[ds]?|ing))\b/gi);
+    if (numbers) problems.push(`${where} has numbers nothing backs (drop them): ${numbers.join(', ')}`);
+  }
 
   const words = blocks.summary.split(/\s+/).filter(Boolean).length;
   if (words < 40 || words > 75) problems.push(`Summary is ${words} words, must be 40–75`);
@@ -351,37 +382,72 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   return problems;
 }
 
-export function coverageProblems(report: CheckReport): string[] {
+/** Which asked rows the Skills lines hold, and whether rating-2 ones sit where they may. */
+export function coverageOf(blocks: Blocks, asked: Asked, skills: Skill[]): Coverage {
+  const wanted = new Set([...asked.missing, ...asked.optionalMissing].map((s) => s.name));
+  const covered = new Set<string>();
+  const weakNotRequired: string[] = [];
+  const misplaced: Coverage['misplaced'] = [];
+  for (const { category, items } of blocks.skills) {
+    const line = itemsOf(items, skills).map((term) => ({ term, row: rowOf(term, skills) }));
+    const lastStrong = line.findLastIndex(({ row }) => (row?.rating ?? 0) >= 3);
+    line.forEach(({ term, row }, at) => {
+      if (!row) return;
+      covered.add(row.name);
+      if (row.rating !== 2) return;
+      if (!wanted.has(row.name)) weakNotRequired.push(term);
+      else if (at < lastStrong) misplaced.push({ term, category });
+    });
+  }
+  return {
+    missing: asked.missing.filter((s) => !covered.has(s.name)),
+    optionalMissing: asked.optionalMissing.filter((s) => !covered.has(s.name)),
+    weakNotRequired,
+    misplaced,
+  };
+}
+
+export function coverageProblems(report: Coverage): string[] {
   const list = (title: string, items: string[]) => (items.length ? [`${title}: ${items.join(', ')}`] : []);
   return [
     ...list('Skills misses vacancy requirements rated 3+', report.missing.map((s) => s.name)),
-    ...list('Skills has rating-2 items the vacancy did not ask for', report.weakNotRequired.map((f) => f.term)),
+    ...list('Skills has rating-2 items the vacancy did not ask for', report.weakNotRequired),
     ...list('Move these rating-2 items to the end of their line', report.misplaced.map((f) => `${f.term} (${f.category})`)),
   ];
+}
+
+/** A blank line ends the Skills block, so categories after it would vanish without a word. */
+export function droppedLines(text: string, kept: number): string[] {
+  const lines = text.split(/\r?\n/).map((l) => l.replace(/[*_`#]/g, '').trim());
+  const at = lines.findIndex((l) => /^skills\b/i.test(l));
+  if (at === -1) return [];
+  // "Skills: Frontend: React" holds its first category on the header's own line
+  const all = [lines[at]!.replace(/^skills\s*:?\s*/i, ''), ...lines.slice(at + 1)];
+  return all.filter((l) => /^[^:.]{1,60}:\s*\S/.test(l)).length > kept
+    ? ['Some category lines were not read: write the Skills categories with no blank lines between them']
+    : [];
 }
 
 // ─────────────────────────────────────────── build
 
 async function build(flags: Map<string, string>): Promise<void> {
-  const { parseBlocks, validate } = await import(RENDER as string) as Render;
+  const { parseBlocks, validate, outputPath } = await import(RENDER as string) as Render;
   const text = readFileSync(0, 'utf8');
   const blocks = parseBlocks(text);
   const incomplete = validate(blocks);
   if (incomplete.length) fail(`Nothing written. ${incomplete.join('; ')}`);
 
-  const terms = (flags.get('terms') ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  const terms = splitOutside(flags.get('terms') ?? '').map((t) => t.trim()).filter(Boolean);
   if (!terms.length) fail('Nothing written. Pass --terms="<every skill the vacancy names>"');
 
   const base = readBase();
   // the lookup is given row names, so it judges "k8s" or "HTML" by the row they stand for
-  const skillLines = blocks.skills
-    .map((s) => `${s.category}: ${itemsOf(s.items, base).map((i) => rowOf(i, base)?.name ?? i).join(', ')}`)
-    .join('\n');
-  const report = checkSkills(skillLines, terms.map((t) => rowOf(t, base)?.name ?? t));
+  const asked = askedRows(terms.map((t) => rowOf(t, base)?.name ?? t));
+  const report = coverageOf(blocks, asked, base);
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
-  const years = yearsProblem(blocks.summary, datedEntries(cv), year);
+  const years = yearsProblem(`${blocks.title}. ${blocks.summary}`, datedEntries(cv), year);
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [years]),
@@ -389,29 +455,39 @@ async function build(flags: Map<string, string>): Promise<void> {
     ...borrowedProblems(blocks, terms, base),
     ...skillsShapeProblems(blocks, base),
     ...coverageProblems(report),
+    ...droppedLines(text, blocks.skills.length),
   ];
   if (problems.length) fail(`Nothing written. Fix these and run build again:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
   const items = blocks.skills.reduce((n, s) => n + itemsOf(s.items, base).length, 0);
   const notes = [
     ...(blocks.skills.length < 4 || items < 35 ? [`Thin Skills block: ${blocks.skills.length} categories, ${items} items`] : []),
-    ...(report.unresolvedVacancyTerms.length ? [`Vacancy terms with no clear row: ${report.unresolvedVacancyTerms.join(', ')}`] : []),
+    ...(asked.unresolvedVacancyTerms.length ? [`Vacancy terms with no clear row: ${asked.unresolvedVacancyTerms.join(', ')}`] : []),
     ...(report.optionalMissing.length ? [`Rated 2, not in the block: ${report.optionalMissing.map((s) => s.name).join(', ')}`] : []),
   ];
   if (flags.has('blocks-only')) return console.log(['Blocks pass.', ...notes].join('\n'));
 
+  const out = OTHER_DATA ? resolve(DATA, 'out/cv.html') : undefined;
+  const planned = outputPath(blocks, new Map([...flags, ...(out ? [['out', out] as const] : [])]));
+  const pdfOf = (html: string) => html.replace(/\.html$/i, '.pdf');
+  // a PDF with no HTML beside it is not ours to replace
+  if (!flags.has('force') && existsSync(pdfOf(planned)) && !existsSync(planned)) {
+    fail(`Nothing written. ${pdfOf(planned)} already exists — add --force to overwrite`);
+  }
+
   const force = flags.has('force') ? ['--force'] : [];
   const company = flags.has('company') ? [`--company=${flags.get('company')}`] : [];
-  const elsewhere = OTHER_DATA ? [`--out=${resolve(DATA, 'out/cv.html')}`] : [];
+  const elsewhere = out ? [`--out=${out}`] : [];
   const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...company, ...elsewhere, ...force], text);
   if (rendered.status !== 0) fail(rendered.stderr);
   const html = resolve(ROOT, rendered.stdout.split('\n')[0] ?? '');
-  const target = html.replace(/\.html$/i, '.pdf');
+  const target = pdfOf(html);
 
-  // render leaves an identical HTML untouched, so a PDF at least as new still matches it
-  const current = !flags.has('force') && existsSync(target) && statSync(target).mtimeMs >= statSync(html).mtimeMs;
-  if (!current) {
-    const pdf = run(TOPDF, [html, '--force']);
+  if (!flags.has('force') && existsSync(target)) {
+    const stale = statSync(target).mtimeMs < statSync(html).mtimeMs;
+    notes.unshift(`The PDF already existed and was kept${stale ? '; it is older than the HTML, --force rebuilds it' : ''}`);
+  } else {
+    const pdf = run(TOPDF, [html, ...force]);
     if (pdf.status !== 0) fail(`HTML written to ${html}, PDF failed:\n${pdf.stderr}`);
   }
   console.log([`PDF: ${target}`, ...notes].join('\n'));
