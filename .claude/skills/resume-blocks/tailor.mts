@@ -199,10 +199,11 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   time api apis accessibility`.split(/\s+/));
 
 /** A dated line counts only when it names a software role, and is not schooling, sales or an internship. */
-const SOFTWARE_ROLE = /\b(software|developer|engineer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|architect|programista|deweloper|entwickler)\b/i;
-const SCHOOLING = /\b(bsc|msc|b\.sc|m\.sc|beng|meng|phd|bachelor|master'?s|master of|degree|diploma|school|college|student|studies|course|bootcamp|intern|internship|sales)\b/i;
+const SOFTWARE_ROLE = /\b(developer|engineer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|architect|programista|deweloper|entwickler)\b/i;
+const OTHER_FIELD = /\b(mechanical|civil|electrical|electronics?|network|chemical|industrial|structural|landscape|process|production|manufacturing|field|service|interior|environmental|biomedical|business)\s+(engineer|architect|developer)\b/gi;
+const SCHOOLING = /\b(bsc|msc|b\.sc|m\.sc|b\.?eng|m\.?eng|phd|bachelor|master'?s|master of|degree|diploma|school|college|university|uniwersytet|politechnika|academy|faculty|student|studies|course|bootcamp|intern|internship|trainee|sales)\b/i;
 const NOT_CODING = /\b(support|helpdesk|hardware)\b/i;
-const isSoftwareWork = (line: string) => SOFTWARE_ROLE.test(line) && !SCHOOLING.test(line)
+const isSoftwareWork = (line: string) => SOFTWARE_ROLE.test(line.replace(OTHER_FIELD, ' ')) && !SCHOOLING.test(line)
   && (!NOT_CODING.test(line) || /\b(developer|software engineer)\b/i.test(line));
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
@@ -215,7 +216,7 @@ export function yearsProblem(text: string, dated: string[], year: number): strin
   const most = starts.length ? year - Math.min(...starts) : 0;
   const claimed = [...text.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
   const over = claimed.find((n) => n > most);
-  return over === undefined ? null : `Title or Summary claims ${over} years, more than the CV's software entries cover (${most})`;
+  return over === undefined ? null : `Title, Summary or a category claims ${over} years, more than the CV's software entries cover (${most})`;
 }
 
 /** Ordinary words that are still a skill when the vacancy names them. */
@@ -244,9 +245,16 @@ export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: S
 /** Splits at list separators that are not inside parentheses. */
 export const splitOutside = (text: string) => text.split(/[,;|](?![^()]*\))/);
 
+/** A list, keeping whole any row whose own name holds a separator ("HTML, CSS"). */
+export function splitList(text: string, skills: Skill[]): string[] {
+  const held = skills.map((s) => s.name).filter((name) => splitOutside(name).length > 1);
+  const masked = held.reduce((rest, name, i) => rest.replaceAll(name, `\u0000${i}\u0000`), text);
+  return splitOutside(masked).map((part) => part.replace(/\u0000(\d+)\u0000/g, (_, i: string) => held[Number(i)]!));
+}
+
 /** The items of a skills line: parentheses group, and "/" splits unless the whole chunk is a row. */
 export function itemsOf(line: string, skills: Skill[]): string[] {
-  return splitOutside(line)
+  return splitList(line, skills)
     .flatMap((chunk) => (rowOf(chunk, skills) ? [chunk] : chunk.split(/[(),;|]/)))
     .map((item) => item.replace(/[*_`]/g, '').trim())
     .filter(Boolean)
@@ -295,7 +303,13 @@ export function mentions(text: string, skills: Skill[]): Skill[] {
   const found = new Set<Skill>();
   const unrated = KNOWN_UNRATED.filter((n) => !skills.some((s) => s.name === n))
     .map((name) => ({ spelling: name, skill: { name, rating: null } }));
-  for (const { spelling, skill } of [...unrated, ...spellingsOf(skills)]) {
+  // prose says "AWS" for the row "AWS (Lambda, S3)", and that row's rating still applies
+  const heads = skills.flatMap((skill) => {
+    const head = skill.name.split(' (')[0]!;
+    return head !== skill.name && !skills.some((s) => s.name === head) ? [{ spelling: head, skill }] : [];
+  });
+  const all = [...spellingsOf(skills), ...heads].sort((a, b) => b.spelling.length - a.spelling.length);
+  for (const { spelling, skill } of [...unrated, ...all]) {
     const pattern = mention(spelling);
     if (!pattern.test(rest)) continue;
     found.add(skill);
@@ -369,10 +383,11 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
   if (keywords > MAX_KEYWORDS) problems.push(`Summary names ${keywords} skills, at most ${MAX_KEYWORDS}: it reads as keyword stuffing`);
 
   // years have their own check; a digit inside a row's name (OAuth 2.0, HTML5) is part of the name
-  for (const [where, text] of [['Title', blocks.title], ['Summary', blocks.summary]] as const) {
+  const categories = blocks.skills.map((s) => s.category).join(', ');
+  for (const [where, text] of [['Title', blocks.title], ['Summary', blocks.summary], ['A category name', categories]] as const) {
     let bare = text.replace(/\d+\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi, ' ').replace(/\bB2[BC]\b/g, ' ');
     for (const { spelling } of spellingsOf(skills)) bare = bare.replace(mention(spelling), ' ');
-    const numbers = bare.match(/\S*\d\S*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|dozens?|hundreds?|thousands?|millions?|billions?|doubl(?:e[ds]?|ing)|tripl(?:e[ds]?|ing)|halv(?:e[ds]?|ing))\b/gi);
+    const numbers = bare.match(/\S*\d\S*|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|tens|dozens?|hundreds?|half|quadrupl\w*|(?:two|three|four|five|ten|hundred|thousand|many)-?fold|thousands?|millions?|billions?|doubl(?:e[ds]?|ing)|tripl(?:e[ds]?|ing)|halv(?:e[ds]?|ing))\b/gi);
     if (numbers) problems.push(`${where} has numbers nothing backs (drop them): ${numbers.join(', ')}`);
   }
 
@@ -423,7 +438,7 @@ export function droppedLines(text: string, kept: number): string[] {
   if (at === -1) return [];
   // "Skills: Frontend: React" holds its first category on the header's own line
   const all = [lines[at]!.replace(/^skills\s*:?\s*/i, ''), ...lines.slice(at + 1)];
-  return all.filter((l) => /^[^:.]{1,60}:\s*\S/.test(l)).length > kept
+  return all.filter((l) => /^(?:[^:.]|\.(?=\w)){1,60}:\s*\S/.test(l)).length > kept
     ? ['Some category lines were not read: write the Skills categories with no blank lines between them']
     : [];
 }
@@ -437,17 +452,17 @@ async function build(flags: Map<string, string>): Promise<void> {
   const incomplete = validate(blocks);
   if (incomplete.length) fail(`Nothing written. ${incomplete.join('; ')}`);
 
-  const terms = splitOutside(flags.get('terms') ?? '').map((t) => t.trim()).filter(Boolean);
-  if (!terms.length) fail('Nothing written. Pass --terms="<every skill the vacancy names>"');
+  if (!flags.get('terms')?.trim()) fail('Nothing written. Pass --terms="<every skill the vacancy names>"');
 
   const base = readBase();
+  const terms = splitList(flags.get('terms')!, base).map((t) => t.trim()).filter(Boolean);
   // the lookup is given row names, so it judges "k8s" or "HTML" by the row they stand for
   const asked = askedRows(terms.map((t) => rowOf(t, base)?.name ?? t));
   const report = coverageOf(blocks, asked, base);
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
-  const years = yearsProblem(`${blocks.title}. ${blocks.summary}`, datedEntries(cv), year);
+  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year);
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [years]),

@@ -373,3 +373,35 @@ describe('round 3 regressions', () => {
     rmSync(data, { recursive: true, force: true });
   });
 });
+
+describe('round 4 regressions', () => {
+  it('counts no years from degrees or other professions', async () => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    for (const line of ['Software Engineering, Warsaw University of Technology · 2010 – 2014', 'B.Eng. Software Engineering · AGH · 2010 – 2014',
+      'Bosch · Mechanical Engineer · 2010 – 2019', 'Network Engineer · 2010 – 2019', 'Business Developer · 2010 – 2019',
+      'Landscape Architect · 2010 – 2019', 'Office Manager · Acme Software · 2010 – 2019', 'Recruiter · Software House · 2010 – 2019',
+      'Software Engineer trainee · 2010 – 2011']) {
+      const dated = datedEntries(`<p>${line}</p><p>Acme · Senior Software Engineer · 2020 – present</p>`);
+      assert.match(yearsProblem('16+ years', dated, 2026) ?? '', /cover \(6\)/, line);
+    }
+  });
+
+  it('judges a bracketed row by its short name in prose', async () => {
+    const { mentions } = await import('../tailor.mts');
+    const skills = [{ name: 'AWS (Lambda, S3)', rating: 3 }, { name: 'Machine Learning (ML)', rating: 1 }];
+    assert.deepEqual(mentions('Works with AWS and machine learning', skills).map((s) => s.rating).sort(), [1, 3]);
+  });
+
+  it('keeps a row with a comma in its name whole', async () => {
+    const { itemsOf } = await import('../tailor.mts');
+    assert.deepEqual(itemsOf('HTML, CSS, React', [{ name: 'HTML, CSS', rating: 4 }, { name: 'React', rating: 5 }]), ['HTML, CSS', 'React']);
+  });
+
+  it('checks category names and more number words', () => {
+    assert.match(gate({ skills: '30+ Years of Frontend: React' }).stderr, /claims 30 years/);
+    for (const words of ['tens of teams', 'quadrupled revenue', 'half of the traffic', 'tenfold growth']) {
+      assert.match(gate({ summary: `${SUMMARY} Leading ${words}.` }).stderr, /numbers nothing backs/, words);
+    }
+    assert.match(gate({ skills: 'Frontend: React\n\nNode.js Backend: Node.js' }).stderr, /no blank lines/);
+  });
+});
