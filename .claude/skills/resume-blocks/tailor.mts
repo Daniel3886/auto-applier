@@ -118,6 +118,42 @@ const mention = (name: string) => new RegExp(
   name.length <= 3 || name === name.toUpperCase() ? 'g' : 'gi',
 );
 
+/** Role wording and area labels: not skills, so they need no row. */
+const PLAIN_WORDS = /^(full[- ]?stack|front[- ]?end|back[- ]?end|software|web|cloud|security|ui|ux|ui\/ux)$/i;
+
+/** A CV entry's years bound any "N+ years": which entry counts is the writer's call. */
+export function inflatedYears(summary: string, dated: string[], year: number): number | null {
+  const starts = dated.flatMap((l) => l.match(/(19|20)\d\d/g) ?? []).map(Number);
+  const most = starts.length ? year - Math.min(...starts) : 0;
+  const claimed = [...summary.matchAll(/(\d+)\s*\+?\s*years?/gi)].map((m) => Number(m[1]));
+  return claimed.find((n) => n > most) ?? null;
+}
+
+/** What the lookup over the base cannot see: the posting's own terms that have no row. */
+export function borrowedProblems(blocks: Blocks, unresolved: string[], skills: Skill[], allowed: string[]): string[] {
+  // "migrations" is backed by the row "Database Migrations"
+  const claimable = skills.filter((s) => (s.rating ?? 0) >= 3).map((s) => s.name);
+  const backed = (term: string) => claimable.some((name) => mention(term).test(name));
+  const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
+  const borrowed = unresolved.filter(
+    (t) => !PLAIN_WORDS.test(t) && !allowed.includes(t) && !backed(t) && mention(t).test(prose),
+  );
+  return borrowed.length
+    ? [`Title, Summary or a category names vacancy terms with no row in the base: ${borrowed.join(', ')}`]
+    : [];
+}
+
+export function skillsShapeProblems(blocks: Blocks, skills: Skill[]): string[] {
+  const problems: string[] = [];
+  for (const { category, items } of blocks.skills) {
+    const bad = mentions(category, skills).filter((s) => s.rating === null || s.rating < 2);
+    if (bad.length) problems.push(`Category "${category}" names skills rated 1 or lower: ${bad.map((s) => s.name).join(', ')}`);
+    const long = items.split(/[,;|()]/).map((i) => i.trim()).filter((i) => i.split(/\s+/).length > 5);
+    if (long.length) problems.push(`Skills items are names, not sentences: ${long.join(', ')}`);
+  }
+  return problems;
+}
+
 /** Which rows a text mentions, longest first, so "System Design" does not also count as "Design". */
 export function mentions(text: string, skills: Skill[]): Skill[] {
   const names = skills
@@ -157,7 +193,7 @@ export function proseProblems(blocks: Blocks, skills: Skill[]): string[] {
 
   const words = blocks.summary.split(/\s+/).filter(Boolean).length;
   if (words < 40 || words > 75) problems.push(`Summary is ${words} words, must be 40–75`);
-  if (/\bI\b|\b[Mm]y\b|\b[Mm]e\b/.test(blocks.summary)) problems.push('Summary is in the first person');
+  if (/\bI\b(?!\/O)|\b[Mm]y\b|\b[Mm]e\b/.test(blocks.summary)) problems.push('Summary is in the first person');
   return problems;
 }
 
@@ -190,7 +226,17 @@ async function build(flags: Map<string, string>): Promise<void> {
   const report = checkSkills(skillLines, terms, csv);
 
   const allowed = (flags.get('allow') ?? 'TS,JS').split(',').map((t) => t.trim());
-  const problems = [...proseProblems(blocks, readBase(csv)), ...skillsProblems(report, allowed)];
+  const base = readBase(csv);
+  const year = new Date().getFullYear();
+  const cv = readFileSync(dataFile(flags.get('base'), 'CV_Base.html'), 'utf8');
+  const years = inflatedYears(blocks.summary, datedEntries(cv), year);
+  const problems = [
+    ...proseProblems(blocks, base),
+    ...(years === null ? [] : [`Summary claims ${years} years, more than the CV's dates cover`]),
+    ...borrowedProblems(blocks, report.unresolvedVacancyTerms, base, allowed),
+    ...skillsShapeProblems(blocks, base),
+    ...skillsProblems(report, allowed),
+  ];
   if (problems.length) fail(`Nothing written. Fix these and run build again:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
   const notes = [
@@ -205,7 +251,8 @@ async function build(flags: Map<string, string>): Promise<void> {
   if (rendered.status !== 0) fail(rendered.stderr);
   const html = resolve(ROOT, rendered.stdout.split('\n')[0] ?? '');
 
-  const pdf = run(TOPDF, [html, ...force]);
+  // the PDF only mirrors the HTML, which render has just written or found identical
+  const pdf = run(TOPDF, [html, '--force']);
   if (pdf.status !== 0) fail(`HTML written to ${html}, PDF failed:\n${pdf.stderr}`);
   console.log([`PDF: ${html.replace(/\.html$/i, '.pdf')}`, ...notes].join('\n'));
 }
@@ -216,15 +263,28 @@ const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
   node tailor.mts build --terms="A,B" [--company=Acme] [--blocks-only] [--allow="TS,JS"] [--force]  < blocks`;
 
+const VALUE_FLAGS = ['terms', 'company', 'allow', 'csv', 'base', 'out'];
+
 async function main(argv: string[]): Promise<void> {
   const args = argv.slice(2);
   const flags = new Map(args.filter((a) => a.startsWith('--')).map((a) => {
     const at = a.indexOf('=');
     return at === -1 ? [a.slice(2), 'true'] : [a.slice(2, at), a.slice(at + 1)];
   }));
-  const [command, file] = args.filter((a) => !a.startsWith('--'));
+  const [command, file, ...extra] = args.filter((a) => !a.startsWith('--'));
+  const bare = args.filter((a) => VALUE_FLAGS.includes(a.slice(2)));
+  if (bare.length || extra.length || (command === 'build' && file)) {
+    fail(`Nothing written. Write values as --flag="value": ${[...bare, ...(command === 'build' && file ? [file] : extra)].join(' ')}`);
+  }
 
   if (command === 'brief') {
+    const missing = [['csv', 'skills.csv'], ['base', 'CV_Base.html']]
+      .map(([flag, name]) => flags.get(flag!) ?? resolve(ROOT, 'data', name!))
+      .filter((path) => !existsSync(path));
+    if (missing.length) {
+      console.log(`No data repo found, missing: ${missing.join(', ')}. Write no resume; reply that the setup skill has to run.`);
+      return;
+    }
     const base = readFileSync(dataFile(flags.get('base'), 'CV_Base.html'), 'utf8');
     process.stdout.write(brief(readBase(flags.get('csv')), base, new Date().getFullYear()));
     if (file) process.stdout.write(`\n## Vacancy\n${readFileSync(file, 'utf8')}`);
