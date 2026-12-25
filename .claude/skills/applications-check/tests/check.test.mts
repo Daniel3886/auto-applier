@@ -405,6 +405,19 @@ describe("match", () => {
       expect(first?.verdict).toBe("NOT_INTERESTED");
     });
 
+    // The envelope and fields as get_application_events really answers them.
+    it.each([
+      ["was already archived when history began", [[null, "ARCHIVED", "BACKFILL"]], "UNDECIDED"],
+      ["was declined before history began and archived later",
+        [[null, "NOT_INTERESTED", "BACKFILL"], ["NOT_INTERESTED", "ARCHIVED", "WEB"]], "NOT_INTERESTED"],
+    ])("reads a real answer for a record that %s", async (_, moves, verdict) => {
+      const events = moves.map(([fromStatus, toStatus, source], i) => ({
+        id: `e${i}`, applicationId: "app1", vacancyId: "old", fromStatus, toStatus, source, createdAt: `2026-11-0${i + 1}T10:00:00.000Z`,
+      }));
+      const { first } = await run(KEEPER, { applications: [archived()], events: [{ total: events.length, events }] });
+      expect(first?.verdict).toBe(verdict);
+    });
+
     it("stays a question when its history holds only the save", async () => {
       const { first } = await run(KEEPER, { applications: [archived()], events: moved("SAVED", "ARCHIVED") });
       expect(first?.verdict).toBe("UNDECIDED");
