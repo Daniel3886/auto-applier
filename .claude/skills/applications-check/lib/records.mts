@@ -157,7 +157,7 @@ const APPLIED_ONCE = new Set<Text>(["APPLIED", "REJECTED", "TEST_TASK", "INTERVI
 function statusEvents(saved: unknown): StatusEvent[] {
   const answers = Array.isArray(saved) ? saved : [saved];
   const events = answers.flatMap((answer) => (isObject(answer) && Array.isArray(answer.events) ? answer.events : answer));
-  if (!events.length || !events.every((event) => isObject(event) && typeof event.applicationId === "string")) {
+  if (!answers.length || !events.every((event) => isObject(event) && typeof event.applicationId === "string")) {
     exit("--events must hold get_application_events answers as they came: one, or a list of pages");
   }
   const total = Math.max(0, ...answers.map((answer) => (isObject(answer) && typeof answer.total === "number" ? answer.total : 0)));

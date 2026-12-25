@@ -418,6 +418,15 @@ describe("match", () => {
       expect(first?.verdict).toBe(verdict);
     });
 
+    it("says which history to read before asking, only while it is unread", async () => {
+      const unread = await run(KEEPER, { applications: [archived()] });
+      expect(unread.first?.question).toContain("(application history not checked)");
+      expect(unread.err).toContain('get_application_events with applicationIds ["app1"]');
+      const read = await run(KEEPER, { applications: [archived()], events: { total: 0, events: [] } });
+      expect(read.first?.question).toContain("with no known application");
+      expect(read.err).not.toContain("get_application_events");
+    });
+
     it("stays a question when its history holds only the save", async () => {
       const { first } = await run(KEEPER, { applications: [archived()], events: moved("SAVED", "ARCHIVED") });
       expect(first?.verdict).toBe("UNDECIDED");
