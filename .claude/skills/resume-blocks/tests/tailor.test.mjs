@@ -1,7 +1,7 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -297,5 +297,79 @@ describe('build gates', () => {
   it('accepts OAuth 2.0 and B2B, which only look like numbers', () => {
     const r = gate({ summary: SUMMARY.replace('with GCP', 'with OAuth 2.0').replace('web products', 'B2B web products') });
     assert.equal(r.status, 0, r.stderr);
+  });
+});
+
+describe('round 3 regressions', () => {
+  const lib = () => import('../tailor.mts');
+
+  it('lets every rated row pass coverage and shape, however it is named', async () => {
+    const { coverageOf, itemsOf, skillsShapeProblems } = await lib();
+    const names = ['Accessibility (a11y)', 'CI/CD (GitHub Actions)', 'Vue (2/3)', 'AWS (S3, EC2)',
+      'Building and scaling large distributed systems'];
+    const skills = names.map((name) => ({ name, rating: 4 }));
+    for (const skill of skills) {
+      const block = { title: '', summary: '', skills: [{ category: 'Tools', items: skill.name }] };
+      assert.deepEqual(itemsOf(skill.name, skills), [skill.name]);
+      assert.deepEqual(skillsShapeProblems(block, skills), []);
+      assert.deepEqual(coverageOf(block, { missing: [skill], optionalMissing: [], unresolvedVacancyTerms: [] }, skills).missing, []);
+    }
+  });
+
+  it('reads the common ways a CV writes dates', async () => {
+    const { datedEntries, yearsProblem } = await lib();
+    for (const range of ['Feb 2020 – Jan 2022', '03/2019 - 05/2021', '2019-03 – 2021-05', '2019 – Today', '2019–21', '2019 &#8211; 2021']) {
+      const dated = datedEntries(`<p>Acme · Developer · ${range}</p>`);
+      assert.equal(dated.length, 1, range);
+      assert.equal(yearsProblem('5+ years', dated, 2026), null, range);
+    }
+  });
+
+  it('counts no years from school, other jobs or a bare date', async () => {
+    const { datedEntries, yearsProblem } = await lib();
+    for (const line of ['BSc Software Engineering · 2008 – 2012', 'High School · 2005 – 2008', 'PhD Physics · 2005 – 2010',
+      'Barista · Cafe · 2005 – 2010', 'Software sales · 2005 – 2010', '2005 – 2010']) {
+      const dated = datedEntries(`<p>${line}</p><p>Acme · Developer · 2020 – present</p>`);
+      assert.match(yearsProblem('15+ years', dated, 2026) ?? '', /cover \(6\)/, line);
+    }
+    assert.equal(yearsProblem('10+ years', datedEntries('<p>Backend Developer, Acme</p><p>2014 – present</p>'), 2026), null);
+  });
+
+  it('checks the title for invented years and numbers', () => {
+    assert.match(gate({ title: '30+ yrs Senior Engineer' }).stderr, /claims 30 years/);
+    assert.match(gate({ title: 'Senior Engineer 500' }).stderr, /Title has numbers/);
+    assert.match(gate({ summary: `${SUMMARY} Leading ten engineers.` }).stderr, /numbers nothing backs.*ten/);
+    assert.match(gate({ summary: `${SUMMARY} Doubling revenue.` }).stderr, /numbers nothing backs.*Doubling/);
+  });
+
+  it('needs a row for a practice claimed in a sentence, not for one heading a line', () => {
+    const build = (parts) => tailor(['build', '--terms=React,DevOps,Observability', '--blocks-only'], blocks(parts));
+    assert.match(build({ summary: `${SUMMARY} Experienced in observability.` }).stderr, /no row in the base: Observability/);
+    const r = build({ skills: 'DevOps: React' });
+    assert.equal(r.status, 0, r.stderr);
+  });
+
+  it('fails when a blank line would drop a category', () => {
+    assert.match(gate({ skills: 'Frontend: React\n\nBackend: Node.js, Kubernetes' }).stderr, /no blank lines/);
+  });
+
+  it('never replaces a PDF unless told to', () => {
+    const data = mkdtempSync(join(tmpdir(), 'tailor-pdf-'));
+    for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
+    mkdirSync(join(data, 'out'));
+    writeFileSync(join(data, 'out/cv.pdf'), 'mine');
+    const alone = tailor(['build', '--terms=React'], blocks(), data);
+    assert.match(alone.stderr, /already exists/);
+    assert.equal(existsSync(join(data, 'out/cv.html')), false);
+
+    rmSync(join(data, 'out/cv.pdf'));
+    tailor(['build', '--terms=React'], blocks(), data); // writes the HTML, with or without a browser
+    writeFileSync(join(data, 'out/cv.pdf'), 'mine');
+    utimesSync(join(data, 'out/cv.pdf'), new Date(0), new Date(0));
+    const again = tailor(['build', '--terms=React'], blocks(), data);
+    assert.equal(again.status, 0, again.stderr);
+    assert.match(again.stdout, /was kept/);
+    assert.equal(readFileSync(join(data, 'out/cv.pdf'), 'utf8'), 'mine');
+    rmSync(data, { recursive: true, force: true });
   });
 });

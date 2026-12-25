@@ -41,7 +41,7 @@ or not the base has it. Add `--blocks-only` when only the text was asked for. Th
 nothing and lists what to fix when a gate fails: fix exactly that and run it again. A skills item
 must be a row of the base by name, and every name in the Title, Summary and category names must be
 one too: when the check rejects a word, reword or drop it, never work around it. `--force` only
-for a change the user asked for; if a file already exists otherwise, say so. Always pass
+for a change the user asked for; if a file already exists otherwise, or the build says an old PDF was kept, say so. Always pass
 `--company` when it is known. Do not render or convert any other way, and never edit anything in
 `data/`.
 
@@ -74,7 +74,7 @@ standard one.
 
 2–3 sentences, 40–75 words (aim for 55; the build counts), third person without pronouns, 8–12 technology keywords in the
 vacancy's spelling (name about 10 skills; the build counts every skill and rejects more than 14), no keyword repeated across sentences, no
-`passionate` or `results-driven`, no invented numbers.
+`passionate` or `results-driven`, no invented numbers, in digits or words.
 
 1. Seniority + role from the Title + `specializing in` 3–4 highest-rated technologies the vacancy
    asks for + the class of product.
