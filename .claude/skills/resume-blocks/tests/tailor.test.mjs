@@ -422,7 +422,8 @@ describe('round 5 regressions', () => {
 
   it('still counts the usual software titles', async () => {
     for (const line of ['Acme · Engineer', 'Senior Software Engineer', 'React Engineer', 'Node.js Engineer', 'Java Developer',
-      'Full Stack Engineer', 'Front-end Engineer', 'Site Reliability Engineer', 'Machine Learning Engineer', 'Solutions - Engineer', 'Frontend Developer']) {
+      'Full Stack Engineer', 'Front-end Engineer', 'Site Reliability Engineer', 'Machine Learning Engineer', 'Solutions - Engineer', 'Frontend Developer',
+      'Sr. Engineer', 'Software Development Engineer', 'UI Engineer', 'iOS Engineer']) {
       assert.equal(await check(`${line} · 2010 – 2019`), null, line);
     }
   });

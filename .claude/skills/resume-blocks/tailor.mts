@@ -205,7 +205,7 @@ const OTHER_DEVELOPER = /\b(business|real estate|property|land|cnc|plc)\s+(devel
  * Engineering has too many other professions to list them, so "engineer" or "architect" counts only
  * with nothing in front of it, or a word of seniority, of software, or a skill of the base.
  */
-const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(senior|junior|mid|lead|staff|principal|software|web|mobile|data|cloud|platform|product|application|applications|security|qa|automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
+const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(senior|junior|sr\.?|jr\.?|mid|lead|staff|principal|software|software development|ui|ios|android|web|mobile|data|cloud|platform|product|application|applications|security|qa|automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
 const engineers = (line: string, skills: string[]) => [...line.matchAll(/\b(engineer|architect)\b/gi)].some((m) => {
   const before = line.slice(0, m.index).trimEnd();
   return SOFTWARE_BEFORE.test(before)
