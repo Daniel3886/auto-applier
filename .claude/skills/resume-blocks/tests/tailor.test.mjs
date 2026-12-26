@@ -445,7 +445,7 @@ describe('remaining risks', () => {
     for (const role of ['Aerospace Senior Engineer', 'Engineer, Aerospace', 'Senior Engineer (Civil)', 'Process Automation Engineer']) {
       assert.match(check(role) ?? '', /cover \(0\)/, role);
     }
-    for (const role of ['Solutions Architect', 'Cloud Solutions Architect', 'Founding Engineer', 'Senior Lead Engineer', 'Engineer, Acme', 'Test Automation Engineer']) {
+    for (const role of ['Founding Engineer', 'Senior Lead Engineer', 'Engineer, Acme', 'Test Automation Engineer']) {
       assert.equal(check(role), null, role);
     }
   });
@@ -515,8 +515,17 @@ describe('acceptance review 3', () => {
     const { datedEntries, yearsProblem } = await import('../tailor.mts');
     for (const role of ['Go Developer', 'Senior Go Engineer', 'Swift Developer', 'SQL Developer', 'PL/SQL Developer', 'Spring Developer',
       'Symfony Developer', 'Drupal Developer', 'ETL Developer', 'Java-Entwickler', 'PHP-Entwickler', 'Python-Entwickler', '.NET-Entwickler',
-      'Anwendungsentwickler', 'QA Automation Engineer', 'Solution Architect', 'Technical Lead', 'Remote Developer', 'Part-time Developer']) {
+      'Anwendungsentwickler', 'QA Automation Engineer', 'Remote Developer', 'Part-time Developer']) {
       assert.equal(yearsProblem('10+ years', datedEntries(`<p>Acme · ${role} · 2010 – 2019</p>`), 2026), null, role);
+    }
+  });
+});
+
+describe('acceptance review 4', () => {
+  it('counts no years from titles that are often not development work', async () => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    for (const role of ['Solution Architect', 'Solutions Engineer', 'Solution Engineer', 'Technical Lead, Civil Works', 'Technical Lead Mechanical']) {
+      assert.match(yearsProblem('10+ years', datedEntries(`<p>Acme · ${role} · 2010 – 2019</p>`), 2026) ?? '', /cover \(0\)/, role);
     }
   });
 });
