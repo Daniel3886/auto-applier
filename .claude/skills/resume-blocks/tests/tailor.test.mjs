@@ -464,3 +464,24 @@ describe('remaining risks', () => {
     rmSync(data, { recursive: true, force: true });
   });
 });
+
+describe('acceptance review 1', () => {
+  const check = async (role, technologies = ['Java', '.NET']) => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    return yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026, technologies);
+  };
+
+  it('counts no years from developers and engineers outside software', async () => {
+    for (const role of ['Cosmetics Developer', 'Curriculum Developer', 'Training Developer', 'Leadership Developer',
+      'Organizational Developer', 'Film Developer', 'Process Developer', 'Engineer II, Mechanical', 'Engineer Civil', 'Business Developer']) {
+      assert.match(await check(`Acme · ${role}`) ?? '', /cover \(0\)/, role);
+    }
+  });
+
+  it('counts the software titles it used to miss', async () => {
+    for (const role of ['Softwareentwickler', 'Webentwickler', 'Programistka', 'Inżynier oprogramowania', 'Tech Lead', 'SRE', 'SDET',
+      'Infrastructure Engineer', 'Mid-level Engineer', 'Senior Software Developer', 'Java Developer', 'Senior .NET Developer', 'Developer']) {
+      assert.equal(await check(`Acme · ${role}`), null, role);
+    }
+  });
+});
