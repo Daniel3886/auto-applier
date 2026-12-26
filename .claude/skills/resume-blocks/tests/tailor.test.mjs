@@ -485,3 +485,27 @@ describe('acceptance review 1', () => {
     }
   });
 });
+
+describe('acceptance review 2', () => {
+  const check = async (line) => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    return yearsProblem('10+ years', datedEntries(`<p>${line}</p>`), 2026);
+  };
+
+  it('does not take a domain or a German compound for software', async () => {
+    for (const role of ['Telecom Engineer', 'Logistics Engineer', 'Healthcare Architect', 'Personalentwickler', 'Immobilienentwickler',
+      'Civil Infrastructure Engineer', 'Rail Infrastructure Engineer']) {
+      assert.match(await check(`Acme · ${role} · 2010 – 2019`) ?? '', /cover \(0\)/, role);
+    }
+  });
+
+  it('counts ordinary software titles and layouts', async () => {
+    for (const role of ['Freelance Developer', 'ReactJS Developer', 'Node Developer', 'UI/UX Developer', 'React.js Developer', 'HTML/CSS Developer',
+      'Unity Developer', 'Contract Developer', 'Associate Developer', 'Middle Developer', 'Infrastructure Engineer', 'Softwareentwickler',
+      'Senior Entwickler']) {
+      assert.equal(await check(`Acme · ${role} · 2010 – 2019`), null, role);
+    }
+    assert.equal(await check('2010 – 2019 Senior Developer, Acme'), null);
+    assert.equal(await check('Acme GmbH Senior Developer · 2010 – 2019'), null);
+  });
+});

@@ -154,6 +154,9 @@ const KNOWN_TECH = [
   'Jest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', 'blockchain', 'Web3',
 ];
 
+/** What can stand in front of "Developer" or "Engineer" in a software job title. */
+const TITLE_TECH = [...KNOWN_TECH, ...Object.keys(ALIASES), 'React', 'Node', 'Node.js', 'TypeScript', 'JavaScript', 'Unity', 'BI'];
+
 export function unlistedTech(blocks: Blocks, skills: Skill[]): string[] {
   const claimable = skills.filter((s) => (s.rating ?? 0) >= 3);
   const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
@@ -224,34 +227,35 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   time api apis accessibility covers breadth`.split(/\s+/));
 
 /** A dated line counts only when it names a software role, and is not schooling, sales or an internship. */
-const SOFTWARE_ROLE = /\b(front[- ]?end|back[- ]?end|full[- ]?stack|devops|sre|sdet|tech lead|programist(a|ka)|deweloper(ka)?|inżynier oprogramowania)(?!\p{L})|entwickler(in)?\b/iu;
+const SOFTWARE_ROLE = /\b(front[- ]?end|back[- ]?end|full[- ]?stack|devops|sre|sdet|tech lead|programist(a|ka)|deweloper(ka)?|inżynier oprogramowania|(software|web|app|frontend|backend|fullstack)[- ]?entwickler(in)?)(?!\p{L})/iu;
 /**
  * There are too many other developers and engineers to list, so those titles count only with nothing
- * in front of them but seniority, or a word of software, or a technology.
+ * in front of them but how senior or employed, or a word of software, or a technology.
  */
-const SENIORITY = /(\s|^)(senior|junior|sr\.?|jr\.?|mid[- ]level|mid|lead|staff|principal|founding)\s*$/i;
-const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(software|software development|solutions|infrastructure|game|database|api|embedded|ui|ios|android|web|mobile|data|cloud|platform|product|application|applications|security|qa|test automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
+const MODIFIER = /(\s|^)(senior|junior|sr\.?|jr\.?|mid[- ]level|mid|middle|lead|staff|principal|founding|associate|freelance|contract|infrastructure)\s*$/i;
+const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(19|20)\d\d|\b(present|now|current|gmbh|inc\.?|ltd\.?|llc|software|software development|solutions|game|database|api|embedded|ui|ux|ios|android|web|mobile|data|cloud|platform|product|application|applications|security|qa|test automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
 /** "Engineer, Aerospace", "Engineer II (Civil)": the field written after the title. */
 const FIELD_AFTER = /^(\s+([IVX]+|\d))?\s*[,(–—-]?\s*(aerospace|automotive|mechanical|civil|electrical|electronics|chemical|industrial|structural|marine|biomedical|environmental|mining|petroleum|manufacturing|hardware)\b/i;
-const softwareTitle = (line: string, technologies: string[]) => [...line.matchAll(/\b(developer|programmer|engineer|architect)\b/gi)].some((m) => {
+const softwareTitle = (line: string) => [...line.matchAll(/\b(developer|programmer|engineer|architect|entwickler(in)?)\b/gi)].some((m) => {
   if (FIELD_AFTER.test(line.slice(m.index + m[0].length))) return false;
   let before = line.slice(0, m.index).trimEnd();
-  while (SENIORITY.test(before)) before = before.replace(SENIORITY, '').trimEnd();
+  while (MODIFIER.test(before)) before = before.replace(MODIFIER, '').trimEnd();
+  // a fixed list, not the user's base: that also rates domains, and "Telecom Engineer" is not software
   return SOFTWARE_BEFORE.test(before)
-    || technologies.some((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(name)}$`, 'i').test(before));
+    || TITLE_TECH.some((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(name)}$`, 'i').test(before));
 });
 const SCHOOLING = /\b(bsc|msc|b\.sc|m\.sc|b\.?eng|m\.?eng|phd|bachelor|master'?s|master of|degree|diploma|school|college|university|uniwersytet|politechnika|academy|faculty|student|studies|course|bootcamp|intern|internship|trainee|sales)\b/i;
 const NOT_CODING = /\b(support|helpdesk|hardware)\b/i;
-const isSoftwareWork = (line: string, technologies: string[]) => (SOFTWARE_ROLE.test(line) || softwareTitle(line, technologies))
+const isSoftwareWork = (line: string) => (SOFTWARE_ROLE.test(line) || softwareTitle(line))
   && !SCHOOLING.test(line)
   && (!NOT_CODING.test(line) || /\b(developer|software engineer)\b/i.test(line));
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
-export function yearsProblem(text: string, dated: string[], year: number, technologies: string[] = []): string | null {
+export function yearsProblem(text: string, dated: string[], year: number): string | null {
   if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(text)) {
     return 'Write years of experience as "N+ years", in digits';
   }
-  const starts = dated.filter((l) => isSoftwareWork(l, technologies))
+  const starts = dated.filter((l) => isSoftwareWork(l))
     .flatMap((l) => [...l.matchAll(new RegExp(DATED, 'giu'))].map((m) => Number(m[1])));
   const most = starts.length ? year - Math.min(...starts) : 0;
   const claimed = [...text.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
@@ -502,7 +506,7 @@ async function build(flags: Map<string, string>): Promise<void> {
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
-  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year, [...base.map((s) => s.name), ...KNOWN_TECH]);
+  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year);
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [years]),
