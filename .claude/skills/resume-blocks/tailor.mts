@@ -221,7 +221,7 @@ const ORDINARY = new Set(`a an and as at for in of on or the to with i o ii iii
   contributes solid familiar working engineering experience data weighted practices quality delivery
   architecture leadership collaboration tooling tools databases database languages frameworks testing
   performance integration integrations operations observability devops growth practice design real
-  time api apis accessibility`.split(/\s+/));
+  time api apis accessibility covers breadth`.split(/\s+/));
 
 /** A dated line counts only when it names a software role, and is not schooling, sales or an internship. */
 const SOFTWARE_ROLE = /\b(developer|programmer|front[- ]?end|back[- ]?end|full[- ]?stack|devops|programista|deweloper|entwickler)\b/i;
