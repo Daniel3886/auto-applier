@@ -509,3 +509,14 @@ describe('acceptance review 2', () => {
     assert.equal(await check('Acme GmbH Senior Developer · 2010 – 2019'), null);
   });
 });
+
+describe('acceptance review 3', () => {
+  it('counts titles named after a language, hyphenated German ones and a few more', async () => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    for (const role of ['Go Developer', 'Senior Go Engineer', 'Swift Developer', 'SQL Developer', 'PL/SQL Developer', 'Spring Developer',
+      'Symfony Developer', 'Drupal Developer', 'ETL Developer', 'Java-Entwickler', 'PHP-Entwickler', 'Python-Entwickler', '.NET-Entwickler',
+      'Anwendungsentwickler', 'QA Automation Engineer', 'Solution Architect', 'Technical Lead', 'Remote Developer', 'Part-time Developer']) {
+      assert.equal(yearsProblem('10+ years', datedEntries(`<p>Acme · ${role} · 2010 – 2019</p>`), 2026), null, role);
+    }
+  });
+});
