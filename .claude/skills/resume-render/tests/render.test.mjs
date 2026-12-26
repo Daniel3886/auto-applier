@@ -326,7 +326,7 @@ describe('the folder autofill looks a resume up by', () => {
 
   it('refuses a value that is not a vacancy id', async () => {
     const { vacancyProblem } = await import('../render.mjs');
-    for (const bad of ['', 'true', 'https://onetap.work/job?id=abc', '../x', 'a'.repeat(300)]) {
+    for (const bad of ['', 'true', 'unknown', 'abc', 'CMTGY8K2J0001ABCD1234EFGH', 'https://onetap.work/job?id=abc', '../x', 'a'.repeat(300)]) {
       assert.ok(vacancyProblem(new Map([['vacancy', bad]])), bad);
     }
     assert.equal(vacancyProblem(new Map([['vacancy', id]])), null);

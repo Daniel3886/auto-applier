@@ -76,6 +76,7 @@ experience, education, open source) is copied as is.
 
 ```bash
 node .claude/skills/resume-render/render.mjs blocks.md --company="Acme"
+node .claude/skills/resume-render/render.mjs blocks.md --company="Acme" --vacancy="<id>"
 node .claude/skills/resume-render/render.mjs blocks.md --out=cv.html   # "-" = stdout
 node .claude/skills/resume-render/render.mjs placeholders              # what the base declares
 ```
@@ -83,7 +84,9 @@ node .claude/skills/resume-render/render.mjs placeholders              # what th
 `blocks.md` is the `resume-blocks` skill output as is (`Title`, `Summary`, `Skills` sections;
 comments after the skills block are ignored). Overwriting an existing file needs `--force`.
 
-One vacancy — one folder `data/out/<Company>-<Position>/`, and the file inside always has the same name:
+One vacancy — one folder `data/out/<Company>_<vacancyId>-<Position>/` (`<Company>-<Position>` when there
+is no vacancy ID), and the file inside always has the same name. Autofill and `organize-by-status` find
+the folder by that ID:
 
 ```text
 data/out/Acme-Senior-Frontend-Developer/<resumeFileName>.html

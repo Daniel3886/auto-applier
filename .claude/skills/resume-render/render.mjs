@@ -218,12 +218,12 @@ export function vacancyFolder(company = '', vacancy = '') {
   return `${name}_${vacancy}`;
 }
 
-/** Why `--vacancy` cannot name a folder, or null. The shape is the one run-folder.mjs accepts. */
+/** Why `--vacancy` cannot name a folder, or null. The shape is the one organize-by-status matches. */
 export function vacancyProblem(flags) {
   const id = flags.get('vacancy');
-  return id === undefined || /^(?!true$)[A-Za-z0-9]{1,40}$/.test(id)
+  return id === undefined || /^[a-z0-9]{20,30}$/.test(id)
     ? null
-    : `--vacancy="<id>" takes the bare vacancy id, letters and digits only, not "${id.slice(0, 80)}"`;
+    : `--vacancy="<id>" takes the bare vacancy id, 20–30 lowercase letters and digits, not "${id.slice(0, 80)}"`;
 }
 
 /**
@@ -241,7 +241,7 @@ export function readCvName(configPath = CONFIG_PATH) {
 
 const CV_NAME = readCvName();
 
-/** data/out/<Company>-<Position>/<resumeFileName>.html — the vacancy goes in the folder, not the file name. */
+/** data/out/<Company>_<vacancyId>-<Position>/<resumeFileName>.html — the vacancy goes in the folder, not the file name. */
 export function outputPath(blocks, flags) {
   if (flags.has('out')) {
     const value = flags.get('out');
