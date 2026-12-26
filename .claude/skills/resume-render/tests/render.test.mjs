@@ -293,3 +293,13 @@ describe('blocks and folder names', () => {
     assert.equal(slug('Łódź Acme'), 'odz-Acme');
   });
 });
+
+describe('acceptance review 1', () => {
+  it('drops any dash bullet and keeps hyphenated or mixed non-Latin company names apart', async () => {
+    const { parseBlocks, slug } = await import('../render.mjs');
+    assert.equal(parseBlocks('Skills:\n– A: x\n— B: y\n+ C: z').skills.map((s) => s.category).join(), 'A,B,C');
+    assert.equal(slug('Ростелеком-Солар'), 'Ростелеком-Солар');
+    assert.equal(slug('Яндекс 360'), 'Яндекс-360');
+    assert.equal(slug('Acme, Inc.'), 'Acme-Inc');
+  });
+});
