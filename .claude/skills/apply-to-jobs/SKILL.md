@@ -442,8 +442,8 @@ are SAVED now.
    `vacancyId`): the user usually tailors ahead of a run, and a second render leaves two
    divergent PDFs.
      - When the repo is this repo's `data/`, call the `resume-blocks` skill once for each
-       missing resume, all calls in one message, with the company name and the posting's full
-       text (or a file that holds it). It runs in its own small context, builds the PDF under
+       missing resume, all calls in one message, with the company name, the `vacancyId` and the
+       posting's full text (or a file that holds it). It runs in its own small context, builds the PDF under
        `data/out/` and replies with the blocks and the path. **Do not wrap it in a subagent**,
        do not load `resume-render` or `resume-pdf`, and do not re-check what it built.
      - For any other repo, **do not assume how it works** — read its `README.md` and its

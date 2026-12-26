@@ -1,7 +1,7 @@
 ---
 name: resume-blocks
-description: Tailor a resume to one specific job posting — Title, Summary and Skills blocks grounded in the rated skills in skills.csv, then the resume file and its PDF. Use whenever the user gives a vacancy and wants a tailored resume, headline, professional summary, skills section, or "adapt my resume to this job". Pass the posting's text, or a vacancy file by its path without reading it first; open a link or ID yourself and pass the text. To change a resume it built, pass the previous blocks and the change too. It runs apart and returns the finished answer: copy it to the user from its first character, with nothing written before it, nothing reworded and nothing re-checked. A warning at its top stays your first line, above the PDF path, even when the user asked for the file.
-argument-hint: <vacancy file path or full vacancy text> [company] [blocks only]
+description: Tailor a resume to one specific job posting — Title, Summary and Skills blocks grounded in the rated skills in skills.csv, then the resume file and its PDF. Use whenever the user gives a vacancy and wants a tailored resume, headline, professional summary, skills section, or "adapt my resume to this job". Pass the posting's text, or a vacancy file by its path without reading it first; open a link or ID yourself and pass the text, with the company and the vacancy ID when known. To change a resume it built, pass the previous blocks and the change too. It runs apart and returns the finished answer: copy it to the user from its first character, with nothing written before it, nothing reworded and nothing re-checked. A warning at its top stays your first line, above the PDF path, even when the user asked for the file.
+argument-hint: <vacancy file path or full vacancy text> [company] [vacancy ID] [blocks only]
 context: fork
 model: sonnet
 agent: resume-writer
@@ -43,7 +43,8 @@ nothing and lists what to fix when a gate fails: fix exactly that and run it aga
 must be a row of the base by name, and every name in the Title, Summary and category names must be
 one too: when the check rejects a word, reword or drop it, never work around it. `--force` only
 for a change the user asked for; if a file already exists otherwise, or the build says an old PDF was kept, say so. Always pass
-`--company` when it is known. Do not render or convert any other way, and never edit anything in
+`--company` when it is known, and `--vacancy="<id>"` when the request names a vacancy ID: autofill
+finds the resume by it. Do not render or convert any other way, and never edit anything in
 `data/`.
 
 ## Rating gates

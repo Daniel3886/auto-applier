@@ -6,6 +6,7 @@
  *
  *   node render.mts blocks.md                     — → data/out/<Position>/<resumeFileName>.html
  *   node render.mts blocks.md --company="Acme"    — company in the vacancy folder name
+ *   node render.mts blocks.md --vacancy=<id>      — → data/out/<Company>_<id>-<Position>/
  *   node render.mts blocks.md --out=cv.html       — custom path (- = stdout)
  *   node render.mts placeholders                  — which placeholders the base has
  *
@@ -213,8 +214,19 @@ const dashed = (s: string, drop: RegExp) => s
 
 /** A name with non-Latin letters keeps them, or two such companies would share one folder. */
 export const slug = (s: string) => (/(?!\p{Script=Latin})\p{L}/u.test(s)
-  ? dashed(s, /[^\p{L}\p{M}\p{N}\s-]/gu)
+  ? dashed(s, /[^\p{L}\p{M}\p{N}\p{Pc}\s-]/gu)
   : dashed(s.normalize('NFKD'), /[^\w\s-]/g));
+
+/**
+ * `<Company>_<vacancyId>`, the part of the folder name autofill looks a resume up by.
+ * A long company is shortened so the ID is never cut.
+ */
+export function vacancyFolder(company = '', vacancy = '') {
+  const id = vacancy.replace(/[^\w-]/g, '');
+  if (!id) return slug(company);
+  const name = slug(company.replace(`_${id}`, '')).slice(0, Math.max(0, 59 - id.length)).replace(/-+$/, '');
+  return name ? `${name}_${id}` : id;
+}
 
 /**
  * The file always has the same name — it is what a recruiter sees in their downloads.
@@ -237,8 +249,7 @@ export function outputPath(blocks: Blocks, flags: Flags) {
     const value = flags.get('out')!;
     return value === '-' ? '-' : resolve(process.cwd(), value);
   }
-  const company = flags.get('company');
-  const folder = [company && slug(company), slug(blocks.title)].filter(Boolean).join('-');
+  const folder = [vacancyFolder(flags.get('company'), flags.get('vacancy')), slug(blocks.title)].filter(Boolean).join('-');
   return resolve(DEFAULT_OUT_DIR, folder, `${CV_NAME}.html`);
 }
 
@@ -247,6 +258,7 @@ export function outputPath(blocks: Blocks, flags: Flags) {
 const USAGE = `Usage:
   node render.mts blocks.md                    blocks from a file (or "-" / stdin)
   node render.mts blocks.md --company="Acme"   → data/out/Acme-<Position>/${CV_NAME}.html
+  node render.mts blocks.md --vacancy=<id>     → data/out/Acme_<id>-<Position>/${CV_NAME}.html
   node render.mts blocks.md --out=cv.html      custom path; --out=- prints the html to stdout
   node render.mts placeholders                 show the placeholders of the base resume
 Flags: --base=<path> --force
