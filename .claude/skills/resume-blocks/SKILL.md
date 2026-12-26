@@ -3,6 +3,7 @@ name: resume-blocks
 description: Tailor a resume to one specific job posting — Title, Summary and Skills blocks grounded in the rated skills in skills.csv, then the resume file and its PDF. Use whenever the user gives a vacancy and wants a tailored resume, headline, professional summary, skills section, or "adapt my resume to this job". Pass the posting's text, or a vacancy file by its path without reading it first; open a link or ID yourself and pass the text. To change a resume it built, pass the previous blocks and the change too. It runs apart and returns the finished answer: copy it to the user from its first character, with nothing written before it, nothing reworded and nothing re-checked. A warning at its top stays your first line, above the PDF path, even when the user asked for the file.
 argument-hint: <vacancy file path or full vacancy text> [company] [blocks only]
 context: fork
+model: sonnet
 agent: resume-writer
 allowed-tools: Bash(node .claude/skills/resume-blocks/tailor.mts:*)
 ---

@@ -428,3 +428,39 @@ describe('round 5 regressions', () => {
     }
   });
 });
+
+describe('remaining risks', () => {
+  it('rejects a common technology the base does not back, in any case and with no term for it', async () => {
+    const { unlistedTech } = await import('../tailor.mts');
+    const skills = [{ name: 'React', rating: 5 }, { name: 'JavaScript', rating: 5 }, { name: 'AWS (Lambda)', rating: 4 }, { name: 'Go', rating: 4 }];
+    const run = (summary) => unlistedTech({ title: '', summary, skills: [] }, skills).join();
+    for (const name of ['kafka', 'terraform', 'ruby on rails', 'react native', 'java']) assert.match(run(`uses ${name} daily`), new RegExp(name, 'i'));
+    assert.equal(run('React, JavaScript, aws, golang and lambda, with a go-to mindset'), '');
+    assert.match(gate({ summary: SUMMARY.replace('system design', 'kafka') }).stderr, /does not back: Kafka/);
+  });
+
+  it('reads the field written after or around an engineering title', async () => {
+    const { datedEntries, yearsProblem } = await import('../tailor.mts');
+    const check = (role) => yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026);
+    for (const role of ['Aerospace Senior Engineer', 'Engineer, Aerospace', 'Senior Engineer (Civil)', 'Process Automation Engineer']) {
+      assert.match(check(role) ?? '', /cover \(0\)/, role);
+    }
+    for (const role of ['Solutions Architect', 'Cloud Solutions Architect', 'Founding Engineer', 'Senior Lead Engineer', 'Engineer, Acme', 'Test Automation Engineer']) {
+      assert.equal(check(role), null, role);
+    }
+  });
+
+  it('overwrites changed HTML only with --force', () => {
+    const data = mkdtempSync(join(tmpdir(), 'tailor-force-'));
+    for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
+    const html = join(data, 'out/cv.html');
+    const build = (parts, extra = []) => tailor(['build', '--terms=React', ...extra], blocks(parts), data);
+    build();
+    const first = readFileSync(html, 'utf8');
+    assert.match(build({ title: 'Lead Engineer' }).stderr, /already exists/);
+    assert.equal(readFileSync(html, 'utf8'), first);
+    build({ title: 'Lead Engineer' }, ['--force']);
+    assert.match(readFileSync(html, 'utf8'), /Lead Engineer/);
+    rmSync(data, { recursive: true, force: true });
+  });
+});

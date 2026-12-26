@@ -74,7 +74,8 @@ export function parseBlocks(text: string): Blocks {
     }
     if (!current) continue;
 
-    const line = stripMd(raw);
+    // a bulleted category must not carry its dash into the resume
+    const line = stripMd(raw).replace(/^[-•]\s+/, '');
     if (line === '') {
       // an empty line closes a section; in skills — only once lines have started,
       // since an empty line between "**Skills:**" and the first category is perfectly normal
@@ -203,13 +204,15 @@ export function fill(base: string, blocks: Blocks) {
 
 // ─────────────────────────────────────────── file name
 
-export const slug = (s: string) => s
-  .normalize('NFKD')
-  .replace(/[^\w\s-]/g, '')
+const dashed = (s: string, drop: RegExp) => s
+  .replace(drop, '')
   .trim()
   .replace(/\s+/g, '-')
   .replace(/-+/g, '-')
   .slice(0, 60);
+
+/** A name with no Latin letters keeps its own, or two such companies would share one folder. */
+export const slug = (s: string) => dashed(s.normalize('NFKD'), /[^\w\s-]/g) || dashed(s, /[^\p{L}\p{M}\p{N}\s-]/gu);
 
 /**
  * The file always has the same name — it is what a recruiter sees in their downloads.
