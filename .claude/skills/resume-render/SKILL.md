@@ -28,7 +28,8 @@ node .claude/skills/resume-render/render.mjs blocks.md --out=cv.html     # expli
 node .claude/skills/resume-render/render.mjs placeholders                # what the base declares
 ```
 
-Flags: `--base=<path>`, `--out=<path>`, `--company=<name>`, `--force` (overwrite an existing file).
+Flags: `--base=<path>`, `--out=<path>`, `--company=<name>`, `--vacancy=<id>` (folder `<Company>_<id>-<Position>`,
+which autofill looks up; pass it when the ID is known), `--force` (overwrite an existing file).
 The blocks file may also arrive on stdin. The script refuses to overwrite without `--force`, and
 fails loudly if any placeholder is still in the output.
 

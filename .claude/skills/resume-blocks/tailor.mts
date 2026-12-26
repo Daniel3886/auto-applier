@@ -538,9 +538,9 @@ async function build(flags: Map<string, string>): Promise<void> {
   }
 
   const force = flags.has('force') ? ['--force'] : [];
-  const company = flags.has('company') ? [`--company=${flags.get('company')}`] : [];
+  const names = ['company', 'vacancy'].flatMap((n) => flags.has(n) ? [`--${n}=${flags.get(n)}`] : []);
   const elsewhere = out ? [`--out=${out}`] : [];
-  const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...company, ...elsewhere, ...force], text);
+  const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...names, ...elsewhere, ...force], text);
   if (rendered.status !== 0) fail(rendered.stderr);
   const html = resolve(ROOT, rendered.stdout.split('\n')[0] ?? '');
   const target = pdfOf(html);
@@ -559,9 +559,9 @@ async function build(flags: Map<string, string>): Promise<void> {
 
 const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
-  node tailor.mts build --terms="A,B" [--company=Acme] [--blocks-only] [--force]  < blocks`;
+  node tailor.mts build --terms="A,B" [--company=Acme] [--vacancy=<id>] [--blocks-only] [--force]  < blocks`;
 
-const VALUE_FLAGS = ['terms', 'company'];
+const VALUE_FLAGS = ['terms', 'company', 'vacancy'];
 const SWITCHES = ['blocks-only', 'force'];
 
 async function main(argv: string[]): Promise<void> {

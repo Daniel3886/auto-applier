@@ -303,3 +303,28 @@ describe('acceptance review 1', () => {
     assert.equal(slug('Acme, Inc.'), 'Acme-Inc');
   });
 });
+
+describe('the folder autofill looks a resume up by', () => {
+  const folder = async (flags) => {
+    const { outputPath } = await import('../render.mjs');
+    return dirname(outputPath({ title: 'Dev' }, new Map(flags))).split('/').at(-1);
+  };
+  const id = 'cmtgy8k2j0001abcd1234efgh';
+
+  it('is <Company>_<vacancyId>-<Title>', async () => {
+    assert.equal(await folder([['company', 'Acme'], ['vacancy', id]]), `Acme_${id}-Dev`);
+    assert.equal(await folder([['company', `Acme_${id}`], ['vacancy', id]]), `Acme_${id}-Dev`);
+    assert.equal(await folder([['vacancy', id]]), `${id}-Dev`);
+  });
+
+  it('shortens a long company and never the id', async () => {
+    const name = await folder([['company', 'International Business Consulting Group'.repeat(3)], ['vacancy', id]]);
+    assert.ok(name.endsWith(`_${id}-Dev`), name);
+    assert.ok(name.split('-Dev')[0].length <= 60, name);
+  });
+
+  it('keeps the underscore after a non-Latin company name', async () => {
+    assert.equal(await folder([['company', `Яндекс_${id}`]]), `Яндекс_${id}-Dev`);
+    assert.equal(await folder([['company', 'Яндекс'], ['vacancy', id]]), `Яндекс_${id}-Dev`);
+  });
+});
