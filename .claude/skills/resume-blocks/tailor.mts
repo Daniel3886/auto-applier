@@ -45,6 +45,7 @@ interface Render {
   parseBlocks(text: string): Blocks;
   validate(blocks: Blocks): string[];
   outputPath(blocks: Blocks, flags: Map<string, string>): string;
+  vacancyProblem(flags: Map<string, string>): string | null;
 }
 
 const run = (script: string, args: string[], input?: string) =>
@@ -492,7 +493,9 @@ export function droppedLines(text: string, kept: number): string[] {
 // ─────────────────────────────────────────── build
 
 async function build(flags: Map<string, string>): Promise<void> {
-  const { parseBlocks, validate, outputPath } = await import(RENDER as string) as Render;
+  const { parseBlocks, validate, outputPath, vacancyProblem } = await import(RENDER as string) as Render;
+  const badId = vacancyProblem(flags);
+  if (badId) fail(`Nothing written. ${badId}`);
   const text = readFileSync(0, 'utf8');
   const blocks = parseBlocks(text);
   const incomplete = validate(blocks);

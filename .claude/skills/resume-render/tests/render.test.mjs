@@ -314,13 +314,23 @@ describe('the folder autofill looks a resume up by', () => {
   it('is <Company>_<vacancyId>-<Title>', async () => {
     assert.equal(await folder([['company', 'Acme'], ['vacancy', id]]), `Acme_${id}-Dev`);
     assert.equal(await folder([['company', `Acme_${id}`], ['vacancy', id]]), `Acme_${id}-Dev`);
-    assert.equal(await folder([['vacancy', id]]), `${id}-Dev`);
+    assert.equal(await folder([['vacancy', id]]), `_${id}-Dev`);
+    assert.equal(await folder([['company', 'AI_Яндекс'], ['vacancy', id]]), `AI-Яндекс_${id}-Dev`);
   });
 
   it('shortens a long company and never the id', async () => {
     const name = await folder([['company', 'International Business Consulting Group'.repeat(3)], ['vacancy', id]]);
     assert.ok(name.endsWith(`_${id}-Dev`), name);
     assert.ok(name.split('-Dev')[0].length <= 60, name);
+  });
+
+  it('refuses a value that is not a vacancy id', async () => {
+    const { vacancyProblem } = await import('../render.mjs');
+    for (const bad of ['', 'true', 'https://onetap.work/job?id=abc', '../x', 'a'.repeat(300)]) {
+      assert.ok(vacancyProblem(new Map([['vacancy', bad]])), bad);
+    }
+    assert.equal(vacancyProblem(new Map([['vacancy', id]])), null);
+    assert.equal(vacancyProblem(new Map()), null);
   });
 
   it('keeps the underscore after a non-Latin company name', async () => {

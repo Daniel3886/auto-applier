@@ -210,10 +210,20 @@ export const slug = (s) => (/(?!\p{Script=Latin})\p{L}/u.test(s)
  * A long company is shortened so the ID is never cut.
  */
 export function vacancyFolder(company = '', vacancy = '') {
-  const id = vacancy.replace(/[^\w-]/g, '');
-  if (!id) return slug(company);
-  const name = slug(company.replace(`_${id}`, '')).slice(0, Math.max(0, 59 - id.length)).replace(/-+$/, '');
-  return name ? `${name}_${id}` : id;
+  if (!vacancy) return slug(company);
+  // autofill reads the company up to the first "_", so the id's is the only one left
+  const name = slug(company.replace(`_${vacancy}`, '')).replace(/_+/g, '-')
+    .slice(0, Math.max(0, 59 - vacancy.length)).replace(/-+$/, '');
+  // organize-by-status matches "_<id>-", so the "_" stays without a company too
+  return `${name}_${vacancy}`;
+}
+
+/** Why `--vacancy` cannot name a folder, or null. The shape is the one run-folder.mjs accepts. */
+export function vacancyProblem(flags) {
+  const id = flags.get('vacancy');
+  return id === undefined || /^(?!true$)[A-Za-z0-9]{1,40}$/.test(id)
+    ? null
+    : `--vacancy="<id>" takes the bare vacancy id, letters and digits only, not "${id.slice(0, 80)}"`;
 }
 
 /**
@@ -260,12 +270,13 @@ Blocks file format — the resume-blocks skill output as is:
 function main(argv) {
   const args = argv.slice(2);
   const flags = new Map(args.filter((a) => a.startsWith('--')).map((a) => {
-    const [k, v = 'true'] = a.slice(2).split('=');
-    return [k, v];
+    const [k, ...v] = a.slice(2).split('=');
+    return [k, v.length ? v.join('=') : 'true'];
   }));
   const positional = args.filter((a) => !a.startsWith('--'));
 
   if (flags.has('help')) { console.log(USAGE); return; }
+  if (vacancyProblem(flags)) { console.error(vacancyProblem(flags)); process.exit(2); }
 
   const basePath = flags.has('base') ? resolve(process.cwd(), flags.get('base')) : DEFAULT_BASE;
   const base = readFileSync(basePath, 'utf8');
