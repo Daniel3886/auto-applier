@@ -284,3 +284,12 @@ describe('command line', () => {
     });
   });
 });
+
+describe('blocks and folder names', () => {
+  it('drops a bullet in front of a category, and keeps a non-Latin company name', async () => {
+    const { parseBlocks, slug } = await import('../render.mjs');
+    assert.equal(parseBlocks('Skills:\n- Backend: Node.js\n• Frontend: React').skills.map((s) => s.category).join(), 'Backend,Frontend');
+    assert.equal(slug('Яндекс Такси'.normalize('NFC')).length > 0, true);
+    assert.equal(slug('Łódź Acme'), 'odz-Acme');
+  });
+});

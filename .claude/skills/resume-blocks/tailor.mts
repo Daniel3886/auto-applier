@@ -138,6 +138,31 @@ const spellingsOf = (skills: Skill[]) => [
     .map((skill) => ({ spelling, skill }))),
 ].sort((a, b) => b.spelling.length - a.spelling.length);
 
+/**
+ * Common technologies, so that one the base does not back is caught in any case, listed in --terms
+ * or not. Names that are also everyday words (Go, Spring, Swift) are left to the other checks.
+ */
+const KNOWN_TECH = [
+  'Kubernetes', 'Kafka', 'Terraform', 'Ansible', 'Jenkins', 'GraphQL', 'gRPC', 'Redis', 'MongoDB', 'PostgreSQL', 'MySQL',
+  'SQLite', 'Cassandra', 'DynamoDB', 'Elasticsearch', 'RabbitMQ', 'Snowflake', 'Databricks', 'BigQuery', 'Redshift', 'Oracle',
+  'Django', 'Flask', 'FastAPI', 'Laravel', 'Ruby', 'Ruby on Rails', 'Rails', 'Spring Boot', 'ASP.NET', '.NET', 'C#', 'C++',
+  'Python', 'Java', 'Kotlin', 'Scala', 'PHP', 'Golang', 'Rust', 'Perl', 'Haskell', 'Elixir', 'Erlang', 'Clojure', 'Solidity',
+  'Angular', 'Vue', 'Svelte', 'Nuxt', 'Next.js', 'NestJS', 'React Native', 'Flutter', 'SwiftUI', 'Android', 'iOS',
+  'AWS', 'Azure', 'GCP', 'Docker', 'Helm', 'Argo CD', 'Prometheus', 'Grafana', 'Datadog', 'Splunk', 'New Relic',
+  'Airflow', 'Hadoop', 'PySpark', 'Apache Spark', 'TensorFlow', 'PyTorch', 'pandas', 'NumPy',
+  'Salesforce', 'SAP', 'Shopify', 'Magento', 'WordPress', 'Webflow', 'Figma', 'Webpack', 'Vite',
+  'Jest', 'Cypress', 'Playwright', 'Selenium', 'pytest', 'JUnit', 'blockchain', 'Web3',
+];
+
+export function unlistedTech(blocks: Blocks, skills: Skill[]): string[] {
+  const claimable = skills.filter((s) => (s.rating ?? 0) >= 3);
+  const prose = [blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('\n');
+  const found = KNOWN_TECH.filter((name) => mention(name).test(prose)
+    && !rowOf(name, claimable) && !claimable.some((s) => mention(name).test(s.name))
+    && !skills.some((s) => s.name === name)); // a rated row is judged by its rating elsewhere
+  return found.length ? [`Title, Summary or a category names technologies the base does not back: ${found.join(', ')}`] : [];
+}
+
 /** Names that are also English words, so only their exact case counts. */
 const EXACT_CASE = new Set(['Go', 'LESS', 'R', 'JS', 'TS', 'SOLID']);
 
@@ -203,11 +228,16 @@ const SOFTWARE_ROLE = /\b(developer|programmer|front[- ]?end|back[- ]?end|full[-
 const OTHER_DEVELOPER = /\b(business|real estate|property|land|cnc|plc)\s+(developer|programmer)\b/gi;
 /**
  * Engineering has too many other professions to list them, so "engineer" or "architect" counts only
- * with nothing in front of it, or a word of seniority, of software, or a skill of the base.
+ * with nothing in front of it but seniority, or a word of software, or a skill of the base.
  */
-const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(senior|junior|sr\.?|jr\.?|mid|lead|staff|principal|software|software development|ui|ios|android|web|mobile|data|cloud|platform|product|application|applications|security|qa|automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
+const SENIORITY = /(\s|^)(senior|junior|sr\.?|jr\.?|mid|lead|staff|principal|founding)\s*$/i;
+const SOFTWARE_BEFORE = /(^|[·•|,@:;(/–—]|\s-|\b(software|software development|solutions|ui|ios|android|web|mobile|data|cloud|platform|product|application|applications|security|qa|test automation|site reliability|machine learning|ml|ai|front[- ]?end|back[- ]?end|full[- ]?stack|devops))\s*$/i;
+/** "Engineer, Aerospace" and "Engineer (Civil)": the field written after the title. */
+const FIELD_AFTER = /^\s*[,(–—-]\s*(aerospace|automotive|mechanical|civil|electrical|electronics|chemical|industrial|structural|marine|biomedical|environmental|mining|petroleum|manufacturing|hardware)\b/i;
 const engineers = (line: string, skills: string[]) => [...line.matchAll(/\b(engineer|architect)\b/gi)].some((m) => {
-  const before = line.slice(0, m.index).trimEnd();
+  if (FIELD_AFTER.test(line.slice(m.index + m[0].length))) return false;
+  let before = line.slice(0, m.index).trimEnd();
+  while (SENIORITY.test(before)) before = before.replace(SENIORITY, '').trimEnd();
   return SOFTWARE_BEFORE.test(before)
     || skills.some((name) => new RegExp(`(?<![A-Za-z0-9])${escapeRegex(name)}$`, 'i').test(before));
 });
@@ -479,6 +509,7 @@ async function build(flags: Map<string, string>): Promise<void> {
     ...(years === null ? [] : [years]),
     ...vocabularyProblems(blocks, base),
     ...borrowedProblems(blocks, terms, base),
+    ...unlistedTech(blocks, base),
     ...skillsShapeProblems(blocks, base),
     ...coverageProblems(report),
     ...droppedLines(text, blocks.skills.length),
