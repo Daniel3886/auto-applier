@@ -119,6 +119,15 @@ function stopBrowser(child: ChildProcess) {
   });
 }
 
+/** The browser's helper processes can still be writing after it exits, so one attempt is not enough. */
+async function removeProfile(dir: string) {
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    await new Promise((ok) => setTimeout(ok, 100));
+    if (!existsSync(dir)) return;
+  }
+}
+
 interface Pending {
   ok: (result: any) => void;
   fail: (error: Error) => void;
@@ -293,9 +302,7 @@ async function renderPdf(htmlPath: string, { binary, widthMm, padMm, scale, side
     try { await cdp?.send('Browser.close'); } catch { /* the browser may already be gone */ }
     cdp?.close();
     await stopBrowser(child);
-    try {
-      rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    } catch {}
+    await removeProfile(profileDir);
   }
 }
 

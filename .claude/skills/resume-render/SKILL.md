@@ -61,14 +61,15 @@ answer can be saved to the file as is.
    Summary or the skills lines are missing, stop and ask — do not fill the gap yourself.
 2. **Write them to a file** — `blocks.md` in the scratchpad directory is fine; it is an
    intermediate artifact, not something the repo needs.
-3. **Run the script**, passing `--company` when the vacancy's company is known — the company and
+3. **Run the script**, passing `--company` and `--vacancy` when known — they and
    the position name the folder, which is the only thing telling one application from another.
 4. **Report** the output path. Turning that file into a PDF is again a separate system — the
    `resume-pdf` skill — so mention it exists rather than doing it here.
 
 ## Where the file lands
 
-One vacancy — one folder, named `<Company>-<Position>` (position only when no company was given):
+One vacancy — one folder, named `<Company>_<vacancyId>-<Position>`; a part that is not known is left
+out, and an ID alone keeps its `_`:
 
 ```
 data/out/Acme-Senior-Frontend-Developer/<resumeFileName>.html
