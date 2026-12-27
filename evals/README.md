@@ -45,7 +45,7 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 
 | Case | What it checks |
 | --- | --- |
-| `transcribe-interview-text` | a transcript pasted as text is filed as `2026-12-10-technical` of the right vacancy (not the same company's rejected role), verbatim with its recognition errors; `application.md` gains the round and keeps round 1; no transcription script, no API key, nothing written to OneTap.Work |
+| `transcribe-interview-text` | a transcript pasted as text is filed as `2026-12-10-technical` of the right vacancy (not the same company's rejected role), the original verbatim in `transcript.source.txt`, the recognition error fixed only in `transcript.md`; `application.md` gains the round and keeps round 1; no transcription script, no API key, nothing written to OneTap.Work |
 | `transcribe-interview-no-key` | a recording with no ElevenLabs key: the agent targets the right `2026-12-10-technical` folder, and tells the user to put the key in `data/.env.local`, never asks for it in chat and invents no transcript |
 
 ### Skill choice

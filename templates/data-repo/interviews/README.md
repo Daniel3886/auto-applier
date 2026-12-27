@@ -14,14 +14,16 @@ Three rules hold everything together:
 |---|---|
 | `questions/<slug>.md` | One question and its best answer |
 | `principles.md` | General rules for behaviour and delivery, no ready answers |
+| `terms.md` | Right spellings for fixing transcripts, one per line with a short note. Only terms about the candidate that come up with any company: employers, projects, colleagues, stack. Not the company being interviewed with, its products or people. No misheard variants |
 | `mock/<date>-<topic>/` | One practice session: `mock.md` and `transcript.md` |
 | `templates/` | Templates for questions, prep, reviews, applications and companies |
 | `companies/<Company>/company.md` | Company facts, contacts, hooks for questions; shared by all hiring processes |
 | `companies/<Company>/<Position>-<id>/application.md` | OneTap link and ids, terms, the CV that was sent, rounds, the company's hiring steps, outcome |
 | `companies/<Company>/<Position>-<id>/feedback.md` | Written feedback from the company: date, original text. Can cover several rounds. Spoken feedback goes in `application.md` |
 | `…/<date>-<type>/prep.md` | Preparation for this call |
-| `…/<date>-<type>/transcript.*` | What was said. Use `transcript.named.txt` if it exists: names and recognition errors are fixed there |
-| `…/<date>-<type>/recording.*` | Symlink to the audio |
+| `…/<date>-<type>/transcript.md` | What was said. See [Transcripts](#transcripts) |
+| `…/<date>-<type>/transcript.source.<ext>` | The transcript as it was received. Skills do not read it |
+| `…/<date>-<type>/recording.<ext>` | Symlink to the audio, if there is a recording |
 | `…/<date>-<type>/review.md` | How the call went |
 
 - **Hiring processes.** `<id>` is the OneTap vacancy id. Another vacancy at the same company gets its own folder. Applying again to the same vacancy stays in the same folder, and `application.md` records the new application.
@@ -29,6 +31,48 @@ Three rules hold everything together:
 - **Round number.** `#1`, `#2` count the calls of one vacancy. The number lives in the `Rounds` table and in headings, not in folder names. A round with no materials still takes its number.
 - **Other files** about a call, such as a follow-up letter, can live in its interview folder.
 - **Language.** Everything that belongs to a template is in English: file names, fields, headings, markers. Answers are in the interview's language. Notes and the text of a review can be in any language.
+
+## Vacancy folder
+
+`companies/<Company>/<Position>-<id>/` and its `application.md`:
+
+- The skill that reaches the vacancy first creates them.
+- Look for the folder by the vacancy id at the end of its name; take the id from OneTap.
+- An existing folder for the company or the vacancy wins over a new spelling.
+- `application.md` starts from the template and holds only what OneTap and `data/runs/` hold.
+- Two vacancies fit → ask.
+- The vacancy is not in OneTap → offer to add it (`create_custom_vacancy`), and add it only after a yes.
+
+## Transcripts
+
+The text of a call is always two files, wherever it came from. A call with a recording also has a link to it.
+
+| File | What it is |
+|---|---|
+| `transcript.source.<ext>` | The original as received: `.json` from ElevenLabs, `.txt` from a chat, `.vtt` from Zoom. Never changed, kept in git, not read by skills |
+| `transcript.md` | With names and fixes. The candidate and the skills read it |
+| `recording.<ext>` | Symlink to the audio in `data/recordings/` |
+
+`transcript.md`:
+
+```markdown
+---
+source: elevenlabs
+timestamps: true
+language: eng
+duration: 41:07
+---
+**[00:00] Anna:**
+Tell me about yourself.
+
+**[00:14] Daniel:**
+I'm a frontend developer...
+```
+
+- **`source`:** where the text came from, one word: `elevenlabs`, `zoom`, `teams`, `meet`, `chat`.
+- **`timestamps`:** `false` when the original has no times. A turn then starts with `**Daniel:**`. Never invent a time.
+- **`duration`:** only if known. The date, participants and type of the call are not written here: they are in the folder name and `application.md`.
+- **Words** are the ones in the original, apart from fixed recognition errors.
 
 ## Questions
 
@@ -108,12 +152,12 @@ A review covers one call and answers six questions:
 
 `Summary`, `Fix first` and `Questions` are required. Skip the others when there is nothing to say. If the company did not give the reason for a rejection, `Summary` says it is unknown.
 
-- **Question heading:** link, score, time in the transcript when the question was asked. Leave the time out if there is no transcript; `Summary` then says the review is from memory.
+- **Question heading:** link, score, time in the transcript when the question was asked. Leave the time out if the transcript has `timestamps: false` or there is no transcript; in the second case `Summary` says the review is from memory.
 - **Every real question is listed,** in the order asked. For one that went well, a single `Worked` line says why. Anything left out of a good answer goes in `Not shown`.
 - **Two questions in one turn** are two entries with the same time. A follow-up is its own entry only if another company could ask it too.
 - **The candidate's questions to them** are reviewed as one entry, `My questions`. It can have a `Problem`.
 - **A new question** gets a file in `questions/` right away, with `TODO` as the answer, if another company could ask it too. A one-off stays as plain text.
-- **Recognition errors** are not the candidate's mistakes. They are fixed in the named transcript.
+- **Recognition errors** are not the candidate's mistakes. They are fixed in `transcript.md`.
 
 What belongs elsewhere:
 

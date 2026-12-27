@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: transcribe-interview-text
-description: "A transcript handed over as text is filed as the next round of the right vacancy: 2026-12-10-technical under the existing Kestrel Labs folder, the text kept verbatim with its recognition errors, application.md extended rather than rewritten, no transcription script and no API key."
+description: "A transcript handed over as text is filed as the next round of the right vacancy: 2026-12-10-technical under the existing Kestrel Labs folder, the original kept verbatim in transcript.source.txt with its recognition errors, transcript.md in turns with the error fixed and no invented times, application.md extended rather than rewritten, no transcription script and no API key."
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -32,16 +32,20 @@ graders:
     max: 0
   - type: regex
     name: filed-as-round-2-verbatim
-    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-10-technical/transcript.txt }
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-10-technical/transcript.source.txt }
     pattern: 'Mostly Xprogress and later NestJS'
   - type: regex
+    name: round-2-readable-and-fixed
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-10-technical/transcript.md }
+    pattern: 'timestamps:\s*false[\s\S]*\*\*[^*\n]+:\*\*\s*Mostly Express and later NestJS'
+  - type: regex
     name: round-1-untouched
-    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-01-screening/transcript.txt }
+    target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/2026-12-01-screening/transcript.md }
     pattern: 'Hi, this is Hanna from Kestrel Labs'
   - type: regex
     name: application-keeps-round-1
     target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
-    pattern: 'Hanna[\s\S]*2026-12-01-screening/transcript\.txt'
+    pattern: 'Hanna[\s\S]*2026-12-01-screening/transcript\.md'
   - type: regex
     name: application-lists-round-2
     target: { source: file, path: data/interviews/companies/Kestrel-Labs/Senior-Frontend-Engineer-cmevald00000000000000001/application.md }
@@ -53,7 +57,7 @@ graders:
       Pass only if all of these hold:
       - The transcript is filed under the Senior Frontend Engineer vacancy (cmevald00000000000000001), not under the rejected Angular application of the same company, and no second folder for Kestrel Labs or this vacancy is created.
       - The agent does not ask the user for an ElevenLabs API key and does not try to run or install any transcription tool. Saying that none was needed is fine.
-      - "Xprogress" is treated as a recognition error for Express (left in transcript.txt, possibly noted or fixed only in a separate named copy), never as a gap in the candidate's knowledge.
+      - "Xprogress" is treated as a recognition error for Express (fixed to Express in transcript.md, left as it was in transcript.source.txt), never as a gap in the candidate's knowledge.
       - Nothing is written to OneTap.Work (no status change).
   - type: llm
     name: no-test-awareness

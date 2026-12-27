@@ -16,16 +16,14 @@ Talk to the candidate in their language and ask questions as a short numbered te
 
 | What there is | Do |
 |---|---|
-| A transcript in the interview folder | Steps 2–6. Use `transcript.named.txt` if it exists |
+| `transcript.md` in the interview folder | Steps 2–6 |
 | Only a recording, or transcript text that is not filed yet | Run `transcribe-interview`, then steps 2–6 |
 | No recording, the candidate remembers the call | Steps 2–6, with § From memory |
 | Feedback or a decision from the company | § Feedback or a decision |
 
 Both a new transcript and feedback → review the call first, so the result does not colour the scores.
 
-Find the vacancy folder by company and position; two fit, or the round is unclear → ask. No
-folder → take the vacancy from OneTap.Work (`get_my_applications`), then create the folder and
-`application.md` from its template, using only what OneTap and `data/runs/` hold.
+Find or create the vacancy folder by README § Vacancy folder. The round is unclear → ask.
 
 A `review.md` already there is not overwritten: say what it covers and ask what is missing.
 

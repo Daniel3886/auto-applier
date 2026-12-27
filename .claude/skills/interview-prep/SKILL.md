@@ -18,20 +18,19 @@ Only one answer to improve, no call → go to § One answer, no call.
    ask for the company, day and type. Several fit → ask which.
 2. From the invitation, note who will be there, the duration, language and format, and **why they
    invited the candidate** if they say so: that topic will come up.
-3. Find the application in OneTap.Work (`get_my_applications`, `query` = company). Two fit → ask.
-   None (a recruiter wrote first) → offer to add the job with `create_custom_vacancy`, because the
-   folder name needs a vacancy id. Add it only after a yes.
+3. Find the application in OneTap.Work (`get_my_applications`, `query` = company). Two fit, or
+   none (a recruiter wrote first) → README § Vacancy folder.
 
 Do not use OneTap's own `get_workflow` for interview preparation: it builds a different set of
 materials.
 
 ## 2. Set up the folder
 
-- **Vacancy folder:** an existing folder for the company or the vacancy id wins over a new spelling.
+- **Vacancy folder and `application.md`:** by README § Vacancy folder.
 - **`<date>-<type>/`:** named after the day and type of the call. If this call already has a folder
   (prep was interrupted), continue there; if it was rescheduled, rename the folder and fix its links.
   The round number for headings comes from the rounds table in `application.md`.
-- **`application.md`:** missing → create it from OneTap.Work and `data/runs/`. Add this round to it.
+- Add this round to `application.md`.
 - **`prep.md`:** create it now and fill it as you go: the candidate may stop at any moment.
 
 ## 3. Gather
