@@ -17,7 +17,7 @@ Three rules hold everything together:
 | `terms.md` | Right spellings for fixing transcripts, one per line with a short note. Only terms about the candidate that come up with any company: employers, projects, colleagues, stack. Not the company being interviewed with, its products or people. No misheard variants |
 | `templates/` | Templates for questions, prep, reviews, applications and companies |
 | `companies/<Company>/company.md` | Company facts, contacts, hooks for questions; shared by all hiring processes |
-| `companies/<Company>/<Position>-<id>/application.md` | OneTap link and ids, terms, the CV that was sent, rounds, the company's hiring steps, outcome |
+| `companies/<Company>/<Position>-<id>/application.md` | OneTap link and ids, terms, the CV that was sent, rounds, the company's hiring steps, what they need, outcome |
 | `companies/<Company>/<Position>-<id>/feedback.md` | Written feedback from the company: date, original text. Can cover several rounds. Spoken feedback goes in `application.md` |
 | `…/<date>-<type>/prep.md` | Preparation for this call |
 | `…/<date>-<type>/transcript.md` | What was said. See [Transcripts](#transcripts) |
@@ -103,6 +103,8 @@ One question at a time:
 5. Save the draft in the question file right away, with a `TODO` on top, never only in `prep.md`.
 6. Edit until they accept it, then remove the `TODO`. An accepted answer changes only with their yes, and every change is shown.
 
+A technical question that needs no facts about the candidate skips step 2: explain the correct answer briefly, check doubtful points in the official documentation, then draft it. Their own experience is added only if they give it.
+
 ### `TODO`
 
 `TODO` lines go right under `## Answer`, at the start of the line, and say in plain words what is missing:
@@ -143,14 +145,15 @@ A review covers one call and answers six questions:
 | Section | Answers |
 |---|---|
 | `Summary` | How did it end, and why? |
-| `Fix first` | What to fix before the next interview? Three items at most |
+| `Fix first` | What to fix before the next interview, and what would a strong answer be? Three items at most |
 | `What they tested` | What did they care about? This decides which mistakes matter |
 | `Questions` | How did each question go? |
-| `Not shown` | What did the candidate have but never say? |
-| `Patterns` | What repeated, with examples from the call? |
+| `Not shown` | What did the candidate have but never say? Three items at most |
+| `Patterns` | What repeated, with examples from the call? Three items at most |
 
 `Summary`, `Fix first` and `Questions` are required. Skip the others when there is nothing to say. If the company did not give the reason for a rejection, `Summary` says it is unknown.
 
+- **`Strong answer`** says in one or two sentences what the question tested and what should have been said. It is a pointer, not the accepted answer: that one is worked out in `questions/`.
 - **Question heading:** link, score, time in the transcript when the question was asked. Leave the time out if the transcript has `timestamps: false` or there is no transcript; in the second case `Summary` says the review is from memory.
 - **Every real question is listed,** in the order asked. For one that went well, a single `Worked` line says why. Anything left out of a good answer goes in `Not shown`.
 - **Two questions in one turn** are two entries with the same time. A follow-up is its own entry only if another company could ask it too.

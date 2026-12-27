@@ -18,6 +18,7 @@
 | 1 | <YYYY-MM-DD> | <name, role> | <type, duration> | [prep](<YYYY-MM-DD>-<type>/prep.md) |
 
 Hiring steps: <as the company describes them>
+What they need: "<exact quote>" (<who>, <YYYY-MM-DD>)
 
 ## Outcome
 —

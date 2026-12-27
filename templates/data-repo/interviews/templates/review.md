@@ -4,7 +4,8 @@
 <Outcome and the likely reason. Anything left unprepared in prep.md that came up>
 
 ## Fix first
-1. <at most three, most important first>
+1. <what to fix; at most three items, most important first>
+   Strong answer: <what it tested and what should have been said>
 
 ## What they tested
 - <what they cared about, and how it showed>

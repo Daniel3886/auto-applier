@@ -36,6 +36,9 @@ added only for wording the candidate is sure of.
 
 ## 2. Judge the call
 
+This session has already seen this call's `prep.md` or worked on its answers → suggest once doing the
+review in a new session, where only what was said on the call counts. They prefer to stay → go on.
+
 **Read the transcript to the end and judge every answer before opening anything that already has
 an opinion about it:** `prep.md`, old notes on this call, `feedback.md`, answers, principles.
 Otherwise the review repeats them instead of checking them.
@@ -77,9 +80,16 @@ Do not choose one or correct either file yourself.
      reason → the reason is unknown. A weak call is not proof that it caused the rejection.
    - `Fix first`: what matters most for the next interview, judged by what they tested and what
      keeps repeating, not simply the lowest scores. Related questions make one item.
+   - `Strong answer` under each `Fix first` item, two sentences at most: what the question tested and
+     what should have been said. Check a technical point you are not sure of in the official
+     documentation. About the candidate, use only recorded facts, or name the fact that is missing.
+   - Keep it short: `Problem` is one or two sentences; `Not shown` and `Patterns` have at most three
+     items each, the ones that would change the next call.
 2. **Question files:** an answer that has to change gets a `TODO` saying what is wrong, under
    `## Answer`. The text there stays until the candidate accepts a new one.
 3. **`application.md`:** the round, terms named on the call with the date, the next step promised.
+   If the interviewer said outright what the role needs most, add it to `What they need` as a short
+   exact quote. Do not infer it from their questions.
 4. **`company.md`:** new facts and contacts from the call.
 
 ## 5. Compare with earlier work
