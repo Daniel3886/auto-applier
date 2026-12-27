@@ -5,77 +5,24 @@ description: Transcribe the recording of a job interview (phone dictaphone, Meet
 
 # Transcribe interview
 
-One interview → one folder in the data repo, text and audio side by side:
+**Read `data/interviews/README.md` first.** It defines the folders, the files of a call and
+the format of `transcript.md`. This skill only holds the commands that make them.
 
-```
-data/
-  recordings  →  ~/Interviews                               symlink, git-ignored
-    _inbox/                                                 new recordings land here
-    <Company>/<Position>-<vacancyId>/interview-N.<ext>       original audio
-  interviews/
-    principles.md, questions.md, mock/
-    <Company>/
-      company.md                                            research, contacts, hooks for questions
-      <Position>-<vacancyId>/
-        application.md                                      OneTap ids, band, CV sent, rounds
-        interview-N/
-          recording.<ext>  →  ../../../../recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>
-          transcript.json                                   raw Scribe response
-          transcript.txt                                    readable, Speaker 1/2
-          transcript.named.txt                              names and recognition errors fixed
-```
+`data/recordings` or the ElevenLabs key is missing → offer
+[`../setup/interviews.md`](../setup/interviews.md).
 
-The text lives in git (the private data repo). The audio does not: it is large and carries
-other people's voices, so it sits in a plain local folder that a cloud client backs up,
-and each interview folder holds
-a **relative** symlink to it. Only `data/recordings` itself is machine-specific; the
-per-interview links are committed and come alive on any machine where `data/recordings`
-is linked.
+## 1. Find the recording and its folder
 
-## 0. The recordings folder
+- A path the user gives, or `data/recordings/_inbox/`; several files there → ask which is
+  which. Never ask the user to rename or convert the file.
+- The vacancy folder and `application.md`: README § Vacancy folder.
+- `<date>-<type>/`: `interview-prep` may have created it; a folder for this call with no
+  transcript yet → use it. The date comes from the user, the calendar or the recording.
 
-`data/recordings` missing → link it once:
+## 2. Confirm the call
 
-```bash
-.claude/skills/transcribe-interview/scripts/link-recordings.sh [<folder>]
-```
-
-Without an argument it uses `~/Interviews`, creating it and `_inbox/` inside; with a
-folder it links that. It refuses to replace a link that already points elsewhere.
-
-The backup is the cloud client's job, not the skill's: in Google Drive for desktop,
-Settings → My Mac → Add folder → `~/Interviews` → Sync with Google Drive (Dropbox,
-iCloud or any other client that syncs an outside folder works the same). Tell the user
-this once, when the link is first made.
-
-Do not point the link into `~/Library/CloudStorage/…` (Google Drive's "My Drive",
-OneDrive, Dropbox's File Provider folder): macOS guards those per app, and Claude Code
-gets "Operation not permitted" there with no prompt to grant it.
-
-## 1. Find the recording
-
-- A path the user gives, anywhere on disk.
-- Or `data/recordings/_inbox/`: the user drops it there (AirDrop, a download). List it;
-  several files → ask which is which.
-
-Never ask the user to rename or convert the file.
-
-## 2. Find the vacancy folder
-
-1. Which company and role: from the user, the file name, or the calendar. Look the
-   application up in OneTap.Work (`get_my_applications` with `query` = company) and take
-   its `vacancyId` and title.
-2. The folder is `data/interviews/<Company>/<Position>-<vacancyId>/`. `<Company>` and
-   `<Position>` follow the same spelling as the resume folder in `data/out/` for that
-   `vacancyId` (`<Company>_<vacancyId>-<Position>`), with the company as its own folder.
-   An existing folder for the company or the vacancy wins over a new spelling.
-3. `interview-N`: the next number after the ones in the vacancy folder. The user may name
-   the round (a round that was not recorded still takes its number).
-4. No `application.md` yet → create it from the OneTap application: vacancy link,
-   application and vacancy ids, status, how and when it was submitted, the band, the
-   resume folder in `data/out/`, and an empty table of rounds. Only what OneTap and
-   `data/runs/` hold; nothing invented.
-5. Two applications fit, or none → ask.
+One message, before transcribing: your guess from the calendar or `prep.md` of which call
+it is, who was on it and in what language. Wait for the user to confirm.
 
 ## 3. Transcribe
 
@@ -83,17 +30,13 @@ Never ask the user to rename or convert the file.
 .claude/skills/transcribe-interview/scripts/transcribe.sh <file> --out <interview-dir> [--lang CODE] [--speakers N]
 ```
 
-- `--speakers N` — the most speakers in the recording. Pass it when known (2 for most
-  interviews): diarization gets much better.
-- `--lang CODE` — ISO code (`en`, `pl`, `uk`, `ru`). Without it the language is
-  detected. One language throughout → set it, especially for ru/uk. Mixed → leave it out.
-- Writes `transcript.txt` and `transcript.json` into the interview folder and prints the
-  path. An API error leaves an earlier result untouched.
-- About $0.22 per hour of audio: before a batch of dozens, tell the user the rough sum.
-
-The key is `ELEVENLABS_API_KEY`, from the environment or `data/.env.local`
-(git-ignored). Never ask for the key in chat and never print it: if it is missing, tell
-the user to put it in that file.
+- `--speakers N`: the number of people on the call. Diarization gets much better.
+- `--lang CODE`: ISO code (`en`, `pl`, `uk`, `ru`). Several languages → leave it out.
+- Writes `transcript.source.json` and `transcript.md`, with speakers as `speaker_0`,
+  `speaker_1`. An API error leaves an earlier result untouched.
+- It costs $0.20 per hour of audio and the user's credits are limited. Before a batch, say
+  the rough sum. Never add paid options (`--keyterms` and others). Transcribe the same
+  recording again only after a yes: it also replaces the fixes in `transcript.md`.
 
 ## 4. Store the audio
 
@@ -101,43 +44,55 @@ the user to put it in that file.
 .claude/skills/transcribe-interview/scripts/store-recording.sh <file> <interview-dir>
 ```
 
-Copies the file unchanged (no re-encoding, the copy is verified byte for byte) to
-`data/recordings/<Company>/<Position>-<vacancyId>/interview-N.<ext>` and puts the relative
-`recording.<ext>` link in the interview folder. It refuses to overwrite a stored recording.
+Copies the file unchanged to `data/recordings/` and puts the relative `recording.<ext>`
+link in the interview folder. It refuses to overwrite a stored recording. Then a file from
+`_inbox/` → `mv <file> ~/.Trash/`, and say so; a file from anywhere else stays.
 
-After it succeeds:
-- A file from `_inbox/` → move the inbox original to the macOS Trash
-  (`mv <file> ~/.Trash/`), not `rm`. Say so.
-- A file from anywhere else → leave it where it was.
+## 5. Names
 
-## 5. Check and name
+More speakers than people → offer to transcribe again with `--speakers`.
 
-- The speaker count matches the people on the call. More speakers than people → rerun
-  with `--speakers`.
-- Proper nouns and language switches are where Scribe errs most (CloudFight → Cloudfide,
-  Cloud Code → Claude Code, "BAN" → Bun).
-- Ask who is who (or confirm your guess), then write `transcript.named.txt`: names
-  instead of `Speaker N`, recognition errors fixed. **The candidate's own answers are not
-  rewritten** — only words the recognizer got wrong. `transcript.txt` stays raw.
-- Add the round to the table in `application.md`.
+Work out who is who from the conversation, the calendar and `prep.md`. Show each one **with
+the reason** ("speaker_0 is Anna, the recruiter: introduced herself at the start") and wait
+for a yes. Then, from the interview folder:
+
+```bash
+tmp="$(mktemp -d)"
+sed -E -e 's/^(\*\*\[[0-9:]+\] )speaker_0:/\1Anna:/' -e 's/^(\*\*\[[0-9:]+\] )speaker_1:/\1Daniel:/' transcript.md > "$tmp/before.md"
+cp "$tmp/before.md" transcript.md
+echo "$tmp"
+```
+
+Without timestamps the pattern is `^\*\*speaker_0:`.
+
+## 6. Recognition errors
+
+Scribe errs most on proper nouns and language switches (Cloud Code → Claude Code, "BAN" →
+Bun). Fix them in `transcript.md` with `Edit`, one at a time, with the turn's time line in
+`old_string`. **The candidate's answers are not rewritten**: only words the recognizer got
+wrong.
+
+Before fixing, read `data/interviews/terms.md` if it exists. It hints at spellings and is no
+reason to replace a word: judge by what was being said.
+
+Then show the list of fixes, with `<tmp>` from step 5:
+
+```bash
+diff <tmp>/before.md transcript.md
+```
+
+After the user has seen it and not objected, add new terms to `terms.md` by the README rule,
+creating the file if needed.
+
+## 7. Finish
+
+Add the round to the table in `application.md`, and offer `interview-review`.
 
 ## A transcript that is already text
 
-A platform export, a Meet transcript, text pasted in chat: no audio, no script, no key.
+A platform export, a Meet transcript, text pasted in chat: no audio, script or key.
 
-1. Steps 2 and 5 as above; put the text as `transcript.txt` without editing it. Its
-   format may differ (other speaker labels, no timestamps): read it, do not rewrite it.
-2. Settle who is the candidate and who the interviewer (an AI agent, a recruiter, an
-   engineer); ask if it is unclear.
-3. Recognition errors ("Xprogress" for Express, "AOS" for AWS) are not the candidate's
-   ignorance: list them separately in any analysis.
-
-## Output format
-
-```
-# language: ukr | duration: 41:07 | speakers: 2
-
-[00:00] Speaker 1: ...
-
-[00:14] Speaker 2: ...
-```
+1. Step 1. Save the original as `transcript.source.<ext>`, unchanged.
+2. Make `transcript.md` from a copy with a replace command written for that text, never by
+   retyping it, and add the properties on top.
+3. Steps 5–7.

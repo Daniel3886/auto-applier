@@ -35,17 +35,35 @@ if [ -z "${ELEVENLABS_API_KEY:-}" ] && [ -f "$env_file" ]; then
 fi
 [ -n "${ELEVENLABS_API_KEY:-}" ] || { echo "ELEVENLABS_API_KEY missing: put it in $env_file" >&2; exit 1; }
 
-here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$outdir"
 
-args=(speech-to-text convert --model-id scribe_v2 --diarize true --file "$input" --format json)
+args=(speech-to-text convert --model-id scribe_v2 --diarize true --file "$input" --format json
+  --additional-formats '[{"format":"txt","max_characters_per_line":null}]')
 [ -n "$lang" ] && args+=(--language-code "$lang")
 [ -n "$speakers" ] && args+=(--num-speakers "$speakers")
 
-tmp="$outdir/transcript.json.tmp"
-trap 'rm -f "$tmp"' EXIT
-npx -y @elevenlabs/cli "${args[@]}" > "$tmp"
-node "$here/format-transcript.mts" < "$tmp" > "$outdir/transcript.txt"
-mv "$tmp" "$outdir/transcript.json"
+source_tmp="$outdir/transcript.source.json.tmp"
+text_tmp="$outdir/transcript.md.tmp"
+trap 'rm -f "$source_tmp" "$text_tmp"' EXIT
+npx -y @elevenlabs/cli@1.20.0 "${args[@]}" > "$source_tmp"
 
-echo "$outdir/transcript.txt"
+{
+  node -e '
+    const data = JSON.parse(require("fs").readFileSync(process.argv[1]));
+    const total = Math.trunc(data.audio_duration_secs || 0);
+    const pad = (n) => String(n).padStart(2, "0");
+    const hours = Math.floor(total / 3600);
+    const time = `${pad(Math.floor(total / 60) % 60)}:${pad(total % 60)}`;
+    console.log("---\nsource: elevenlabs\ntimestamps: true");
+    console.log(`language: ${data.language_code}`);
+    if (total) console.log(`duration: ${hours ? `${hours}:${time}` : time}`);
+    console.log("---");
+  ' "$source_tmp"
+  node -p 'JSON.parse(require("fs").readFileSync(process.argv[1])).additional_formats[0].content.trim()' "$source_tmp" \
+    | sed -E -e 's/^([0-9:]+),[0-9]+ --> [0-9:,]+ \[(.*)\]$/**[\1] \2:**/' -e 's/^\*\*\[00:/**[/'
+} > "$text_tmp"
+
+mv "$source_tmp" "$outdir/transcript.source.json"
+mv "$text_tmp" "$outdir/transcript.md"
+
+echo "$outdir/transcript.md"

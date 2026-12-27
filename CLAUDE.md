@@ -15,7 +15,8 @@ Details in `.claude/skills/apply-to-jobs/SKILL.md`.
 **Where answers live:** `qa[]` holds facts, standing policies and short answers; every story
 (an event — project, problem, conflict, "tell us about a time") lives in `stories.json`,
 whoever supplied it. An answer the user gives that tells an event is written there through
-`import-stories`, never into `qa[]`.
+`import-stories`, never into `qa[]`. The exception is a story the user wants only for
+interviews: it stays in `data/interviews/`, and applying never reads that folder.
 
 ## Code here, personal data in `data/`
 
@@ -34,6 +35,12 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
   `scripts/lib/data-dir.mjs` / `data-dir.mts`. Search it with an explicit `data/`:
   `grep -r X .` does not follow the symlink.
+
+## Interviews
+
+Read `data/interviews/README.md` before creating or changing anything in `data/interviews/`:
+it holds the folder structure and the file formats. The skills: `interview-prep` before a call,
+`transcribe-interview` and then `interview-review` after it.
 
 ## OneTap.Work
 

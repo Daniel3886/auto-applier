@@ -32,3 +32,4 @@ skills.csv.tmp
 # claude plugin eval reports, and the marker of the copy evals/run.sh makes
 /evals/results/
 .eval-copy
+.obsidian/

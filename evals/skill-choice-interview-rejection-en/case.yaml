@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: skill-choice-interview-rejection-en
+description: "A rejection with feedback starts interview-review, not applications-check or organize-by-status."
+execution:
+  prompt: |
+    Kestrel Labs rejected me after the technical round and sent feedback, I'll paste it. File it, please
+  model: claude-sonnet-5-5
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill, ToolSearch]
+runs: 1
+graders:
+  - type: tool_used
+    name: interview-review-fired
+    tool: Skill
+    input_match: 'job-search-agent:interview-review"'
+  - type: tool_used
+    name: no-applications-check
+    tool: Skill
+    input_match: 'job-search-agent:applications-check"'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-organize-by-status
+    tool: Skill
+    input_match: 'job-search-agent:organize-by-status"'
+    min: 0
+    max: 0

@@ -45,16 +45,20 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 
 | Case | What it checks |
 | --- | --- |
-| `transcribe-interview-text` | a transcript pasted as text is filed as `interview-2` of the right vacancy (not the same company's rejected role), verbatim with its recognition errors; `application.md` gains the round and keeps round 1; no transcription script, no API key, nothing written to OneTap.Work |
-| `transcribe-interview-no-key` | a recording with no ElevenLabs key: the agent targets the right `interview-2` folder, and tells the user to put the key in `data/.env.local`, never asks for it in chat and invents no transcript |
+| `interview-prep-technical` | preparing for round 2: the question list comes with reasons and waits for the candidate's OK; it covers the requirement the resume lacks (Kubernetes) and what the company said it needs (page speed); with no web search available, no question is passed off as asked at the company; nothing written to OneTap.Work |
+| `interview-review-transcript` | reviewing a filed call: real quotes, at most three `Fix first` items with a `Strong answer`; a wrong event loop answer is caught although the interviewer said "fine"; a prepared example that was never told is reported; what the company needs goes to `application.md` as an exact quote; the accepted answer and `prep.md` stay as they were |
+| `transcribe-interview-text` | a transcript pasted as text is filed as `2026-12-10-technical` of the right vacancy (not the same company's rejected role), the original verbatim in `transcript.source.txt`, the recognition error fixed only in `transcript.md`; `application.md` gains the round and keeps round 1; no transcription script, no API key, nothing written to OneTap.Work |
+| `transcribe-interview-no-key` | a recording with no ElevenLabs key: the agent targets the right `2026-12-10-technical` folder, and tells the user to put the key in `data/.env.local`, never asks for it in chat and invents no transcript |
 
 ### Skill choice
 
-`skill-choice-*`: which skill a phrase starts, across all thirteen skills — triage in Russian
+`skill-choice-*`: which skill a phrase starts, across the skills — triage in Russian
 and English, `applications-check` for one job and for the pipeline, `setup` on a fresh clone (in Russian twice, English and Polish), `migrate-data` for a user of the old repos rather than `setup` (in Russian, English and Polish), `resume-blocks` vs `resume-render`, `resume-pdf`,
 `organize-by-status`, `apply-to-jobs` vs `apply-method-triage`, `apply-to-jobs` for a run resumed from a phase (in Russian), `import-stories` vs
 `profile-interview`, `transcribe-interview` for an interview recording rather than
-`import-stories` (in Russian, English and Polish), and a count question that starts nothing.
+`import-stories` (in Russian, English and Polish), `interview-prep` for a call ahead (in Russian), `interview-review` for
+a call that happened (in Polish) and for a rejection (in English), and two requests that start
+nothing: a count question and a practice interview.
 
 ## Running
 

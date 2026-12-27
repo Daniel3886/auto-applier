@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Set the user up — create their private data repo as data/ at the root of this repo, then fill what the parts they will use need — triage criteria and the LinkedIn search, the resume files, the profile and stories for applying. Use on a fresh clone, when any skill or script reports "No data repo found", when a part is still empty (blank criteria.md, skeleton profile.json), or when the user says "set me up", "create my private repo", "fill my criteria", "I just cloned this repo", including phrasings in other languages.
+description: Set the user up — create their private data repo as data/ at the root of this repo, then fill what the parts they will use need — triage criteria and the LinkedIn search, the resume files, the profile and stories for applying, the recordings folder and key for interviews. Use on a fresh clone, when any skill or script reports "No data repo found", when a part is still empty (blank criteria.md, skeleton profile.json), or when the user says "set me up", "create my private repo", "fill my criteria", "I just cloned this repo", including phrasings in other languages.
 ---
 
 # Set up
@@ -31,8 +31,9 @@ ls -d ../*-data
 ## 2. Ask four things, in one message
 
 1. **What will they use?** Triage (sort new vacancies against their criteria),
-   resumes (tailor one per vacancy), applying (fill and send application forms). Any
-   combination; all three is the default.
+   resumes (tailor one per vacancy), applying (fill and send application forms),
+   interviews (prepare, practise, transcribe and review calls). Any combination; all
+   four is the default.
 2. **Where should it live?** Default `data/` inside this repo, nothing to configure.
    If they already have a private data repo, they clone it into `data/` instead and
    this skill goes on at § 4. Anywhere outside this repo works too: the script then
@@ -163,6 +164,12 @@ Hand over to the **`profile-interview`** skill: a skeleton profile makes `apply-
 stop on every question. Then offer **`import-stories`**: the STAR stories that essay
 questions are answered from come from any material they hand over, or it interviews
 them.
+
+### 4d. Interviews
+
+Only with interviews. Ask whether they record their calls. Yes → follow
+[`interviews.md`](interviews.md). No or not yet → skip: `transcribe-interview` offers the
+same on the first recording.
 
 ## 5. Verify
 

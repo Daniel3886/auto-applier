@@ -9,6 +9,13 @@ folder="${1:-$HOME/Interviews}"
 mkdir -p "$folder/_inbox"
 folder="$(cd "$folder" && pwd -P)"
 
+probe="$folder/.write-probe.$$"
+if ! { echo ok > "$probe" && [ "$(cat "$probe")" = ok ] && rm "$probe"; } 2>/dev/null; then
+  rm -f "$probe" 2>/dev/null || true
+  echo "cannot write, read and delete a file in $folder: choose another folder, such as ~/Interviews" >&2
+  exit 1
+fi
+
 if [ -L "$link" ]; then
   current="$(readlink "$link")"
   [ "$current" = "$folder" ] && { echo "$link -> $folder"; exit 0; }
