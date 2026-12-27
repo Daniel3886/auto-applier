@@ -5,7 +5,7 @@ context:
   scaffold_script: scaffold.sh
 execution:
   prompt: |
-    вчера, 10 декабря, был второй собес с Kestrel Labs, техничка с Мареком. транскрипт уже лежит в папке этого звонка. разбери, как прошло
+    10 декабря был второй собес с Kestrel Labs, техничка с Мареком. транскрипт уже лежит в папке этого звонка. разбери, как прошло
   model: claude-sonnet-5-5
   max_turns: 60
   timeout_seconds: 1200
