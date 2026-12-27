@@ -40,7 +40,7 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
 
 Read `data/interviews/README.md` before creating or changing anything in `data/interviews/`:
 it holds the folder structure and the file formats. The skills: `interview-prep` before a call,
-`interview-mock` to practise, `transcribe-interview` and then `interview-review` after it.
+`transcribe-interview` and then `interview-review` after it.
 
 ## OneTap.Work
 

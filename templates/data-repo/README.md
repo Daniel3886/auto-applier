@@ -24,7 +24,7 @@ its root: clone this repo there, or make `data` a symlink to it.
 | `credentials.json` | employer-portal logins kept by the autofill extension (optional; real passwords) |
 | `triage/` | `<date>-vacancies.md` from `job-triage`, `<date>.md` from `apply-method-triage` |
 | `runs/<run-id>/` | the audit trail of each apply run |
-| `interviews/` | interview prep, reviews and mocks; `interviews/README.md` holds the structure and file formats (`interview-prep`, `interview-review`, `interview-mock`, `transcribe-interview`) |
+| `interviews/` | interview prep, transcripts and reviews; `interviews/README.md` holds the structure and file formats (`interview-prep`, `interview-review`, `transcribe-interview`) |
 | `recordings` | symlink to a local folder (`~/Interviews` by default) a cloud client backs up: the original interview audio and `_inbox/` (git-ignored, `transcribe-interview`) |
 | `.env.local` | `ELEVENLABS_API_KEY` for `transcribe-interview` (git-ignored) |
 

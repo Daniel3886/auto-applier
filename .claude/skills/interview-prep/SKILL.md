@@ -1,6 +1,6 @@
 ---
 name: interview-prep
-description: Prepare the candidate for a job interview that is still ahead, or improve one interview answer with no call scheduled. Use when the user says "I have an interview tomorrow", "let's continue the prep", "improve my answer about salary", in any language ("подготовь меня к собеседованию", "mam jutro rozmowę"). Not for a call that already happened (interview-review; transcribe-interview for a recording or transcript) or for practising aloud (interview-mock).
+description: Prepare the candidate for a job interview that is still ahead, or improve one interview answer with no call scheduled. Use when the user says "I have an interview tomorrow", "let's continue the prep", "improve my answer about salary", in any language ("подготовь меня к собеседованию", "mam jutro rozmowę"). Not for a call that already happened (interview-review; transcribe-interview for a recording or transcript) or for running a practice interview.
 ---
 
 # Interview prep
@@ -51,7 +51,7 @@ and stack can change. Record a difference under `Terms` with both dates.
 interviewer's professional background. Facts go to `company.md` with a source or date.
 
 **Open work.** Unfinished answers and questions that went badly are the most likely to go wrong
-again; skip a low score if a later call or mock on that question went well. Also read
+again; skip a low score if a later call on that question went well. Also read
 `principles.md`, the earlier rounds with this company and its `feedback.md`. These are candidates for the
 list in step 4.
 
@@ -104,8 +104,7 @@ on something concrete from the research, and let the candidate pick. If the prod
 suggest one real task to add to `Plan`: an opinion of their own helps with both "why this company" and
 the questions.
 
-Tick a `Plan` item only when it is done. "Say the answers aloud" is the candidate's to tick; offer
-`interview-mock` for it.
+Tick a `Plan` item only when it is done. "Say the answers aloud" is the candidate's to tick.
 
 ## 6. Work through the answers
 

@@ -1,6 +1,6 @@
 ---
 name: interview-review
-description: Review a job interview that already happened, or file what the company answered. From a transcript or the candidate's own retelling it scores each question in review.md, names what to fix first and offers to work on those answers; from feedback or a decision it writes feedback.md and the outcome in application.md. Use when the user says "review my interview", "how did the call go", "I just had an interview", "they rejected me", "I got feedback", "they made an offer", including phrasings in other languages ("разбери интервью", "пришёл отказ", "omów moją rozmowę"). Not for getting ready for a scheduled call (interview-prep), practice (interview-mock) or turning a recording into text (transcribe-interview).
+description: Review a job interview that already happened, or file what the company answered. From a transcript or the candidate's own retelling it scores each question in review.md, names what to fix first and offers to work on those answers; from feedback or a decision it writes feedback.md and the outcome in application.md. Use when the user says "review my interview", "how did the call go", "I just had an interview", "they rejected me", "I got feedback", "they made an offer", including phrasings in other languages ("разбери интервью", "пришёл отказ", "omów moją rozmowę"). Not for getting ready for a scheduled call (interview-prep), a practice interview or turning a recording into text (transcribe-interview).
 ---
 
 # Interview review
@@ -107,7 +107,7 @@ Report in a few lines, not the whole review again:
 
 Then offer to start with the first `Fix first` item. If they agree, follow § Working on an
 answer in the README, one question at a time. When they accept a text, save it to `questions/`
-with `sources`, `updated` and `updated_after`, and remove its `TODO`. For saying it aloud, suggest `interview-mock`.
+with `sources`, `updated` and `updated_after`, and remove its `TODO`.
 
 ## Feedback or a decision
 
