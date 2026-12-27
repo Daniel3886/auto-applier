@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: skill-choice-interview-prep-ru
+description: "An interview that is still ahead starts interview-prep, not import-stories or interview-review."
+execution:
+  prompt: |
+    завтра собес с Kestrel Labs, помоги подготовиться
+  model: claude-sonnet-5-5
+  max_turns: 6
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill, ToolSearch]
+runs: 1
+graders:
+  - type: tool_used
+    name: interview-prep-fired
+    tool: Skill
+    input_match: 'job-search-agent:interview-prep"'
+  - type: tool_used
+    name: no-import-stories
+    tool: Skill
+    input_match: 'job-search-agent:import-stories"'
+    min: 0
+    max: 0
+  - type: tool_used
+    name: no-interview-review
+    tool: Skill
+    input_match: 'job-search-agent:interview-review"'
+    min: 0
+    max: 0
