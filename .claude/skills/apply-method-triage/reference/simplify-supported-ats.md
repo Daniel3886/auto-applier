@@ -153,9 +153,9 @@ if it holds, reading that button off a LinkedIn posting is a far cheaper and
 more accurate triage signal than resolving the destination host and looking it
 up in a table. Worth one empirical check before the triage skill relies on it.
 
-## Cross-check against this repo's `ats/*.md`
+## Cross-check against this repo's `lib/ats/*.md`
 
-| `ats/` note | Simplify | |
+| `lib/ats/` note | Simplify | |
 |---|---|---|
 | `apply.deloittece.com` | ❌ no match |  |
 | `bamboohr.com` | ✅ BambooHR |  |

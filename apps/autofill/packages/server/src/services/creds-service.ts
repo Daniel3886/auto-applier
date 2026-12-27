@@ -12,7 +12,7 @@ import type {
 } from '@applier/protocol';
 import { REPO_ROOT } from '../config';
 
-const SCRIPTS = resolve(REPO_ROOT, '.claude/skills/apply-to-jobs/scripts');
+const LIB = resolve(REPO_ROOT, 'lib');
 
 /** lib/credentials-store.mjs — the same store the `credentials.mjs` CLI uses. */
 interface Store {
@@ -41,13 +41,13 @@ interface Store {
 }
 
 const load = <T>(file: string): Promise<T> =>
-  import(pathToFileURL(resolve(SCRIPTS, file)).href) as Promise<T>;
+  import(pathToFileURL(resolve(LIB, file)).href) as Promise<T>;
 
 /** Where credentials.json is. Injected in tests so they never touch a real data repo. */
 export type CredsFile = () => Promise<string>;
 
 export const dataRepoCredsFile: CredsFile = async () => {
-  const { dataPath } = await load<{ dataPath(...parts: string[]): string }>('lib/data-dir.mjs');
+  const { dataPath } = await load<{ dataPath(...parts: string[]): string }>('data-dir.mjs');
   return dataPath('credentials.json');
 };
 
@@ -57,7 +57,7 @@ export type LoginSource = () => Promise<string | null>;
 export const profileEmail: LoginSource = async () => {
   const { loadProfile } = await load<{
     loadProfile(): { personal?: { email?: string } } | null;
-  }>('lib/qa-match.mjs');
+  }>('qa-match.mjs');
   return loadProfile()?.personal?.email ?? null;
 };
 
@@ -72,7 +72,7 @@ export class CredsService {
     private readonly login: LoginSource = profileEmail,
   ) {}
 
-  private store = () => load<Store>('lib/credentials-store.mjs');
+  private store = () => load<Store>('credentials-store.mjs');
 
   async match(origin: string): Promise<LoginSummary[]> {
     return (await this.store()).findMatches(await this.file(), origin);

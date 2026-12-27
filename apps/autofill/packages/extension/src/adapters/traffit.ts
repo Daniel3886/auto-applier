@@ -1,6 +1,6 @@
 import type { SiteAdapter } from './types';
 
-/** *.traffit.com — see ats/traffit.com.md. Selectize comboboxes, provisions[] consents. */
+/** *.traffit.com — see lib/ats/traffit.com.md. Selectize comboboxes, provisions[] consents. */
 export const traffit: SiteAdapter = {
   id: 'traffit',
   matchPatterns: ['https://*.traffit.com/*'],

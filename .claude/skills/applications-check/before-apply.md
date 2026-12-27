@@ -19,7 +19,6 @@ Run it in Phase 1 after the liveness probe, on the survivors only. `D` is
 scripts. If a write is refused, try it from Bash before stopping.
 
 ```bash
-C=.claude/skills/applications-check
 CACHE=data/cache/applications-check
 ```
 
@@ -37,21 +36,21 @@ CACHE=data/cache/applications-check
    `SAVED`, `APPLIED`, `REJECTED`, `TEST_TASK`, `INTERVIEW`, `OFFER_MADE`, `HIRED`,
    every page up to its `total`, one file per status → `$D/live-<status>.json`. Then
    ```bash
-   node $C/check.mts pipeline --applications $D/live-*.json --cache "$CACHE" \
+   node lib/check.mts pipeline --applications $D/live-*.json --cache "$CACHE" \
        --descriptions "$CACHE/descriptions.json" -o $D/pipeline.json
-   node $C/check.mts cluster --batch $D/pipeline.json -o $D/pipeline.clustered.json
+   node lib/check.mts cluster --batch $D/pipeline.json -o $D/pipeline.clustered.json
    ```
    The cache keeps every page and LinkedIn text across runs, so only new records
    are fetched; the data repo's `.gitignore` keeps it out of git. Records `pipeline` lists with no description: read them with
    `get_vacancy`, add the raw answers to `$CACHE/descriptions.json` keyed by
    vacancy id (create it as `{}` the first time), and run both commands again.
-4. **The companies.** `node $C/check.mts queries --queue $D/queue.json`, then each
+4. **The companies.** `node lib/check.mts queries --queue $D/queue.json`, then each
    `get_my_applications({query, limit: 100})` it lists, with no status filter, all
    in one message → `$D/companies.json`, keyed by query. The free-text search also
    matches notes, which is how an agency's posting for a client turns up.
 5. **Decide.**
    ```bash
-   node $C/check.mts companies --queue $D/queue.json \
+   node lib/check.mts companies --queue $D/queue.json \
        --pipeline $D/pipeline.clustered.json --candidates $D/companies.json \
        --apply-targets "$CACHE/targets.json" --config data/apply-config.json \
        -o $D/decisions.json

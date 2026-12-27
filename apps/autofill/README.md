@@ -15,7 +15,7 @@ page ── content script ──▶ background worker ──▶ localhost serve
 - `packages/protocol` — zod schemas shared by both sides: field descriptors,
   plan entries (a closed set of actions), API and message contracts.
 - `packages/server` — Hono on `127.0.0.1:7357`. Delegates every decision to
-  `.claude/skills/apply-to-jobs/scripts/resolve-fields.mjs`, so the agent and the
+  `lib/resolve-fields.mjs`, so the agent and the
   extension never answer the same question differently. Also serves the tailored
   CVs from `<resumeRepo>/out/SAVED/`.
 - Your `profile.json` and `apply-config.json` are not in this repo: they live in your
@@ -209,7 +209,7 @@ never reach a dev server that holds the real profile and passwords, and refuses 
 
 ## Adding an ATS
 
-1. Write the quirks in `.claude/skills/apply-to-jobs/ats/<host>.md` (as always).
+1. Write the quirks in `lib/ats/<host>.md` (as always).
 2. Add `packages/extension/src/adapters/<name>.ts` implementing `SiteAdapter`.
 3. Register it in `adapters/index.ts` — its match patterns reach the manifest.
 4. Add an HTML fixture in `test/fixtures/` and a case in `test/adapters.test.ts`.

@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { requireDataDir } from "./lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mjs";
 
 export const NOTE_CAP = 1000;
 const EVIDENCE = ["answers.md", "filled-form.gif", "submitted.gif"];

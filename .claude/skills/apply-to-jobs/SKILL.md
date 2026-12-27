@@ -77,10 +77,10 @@ they go to `data/triage/<date>.md` (see `apply-method-triage`).
 Paths inside this repo:
 
 ```
-PROFILE_QA      = .claude/skills/apply-to-jobs/scripts/profile-qa.mjs
-RESOLVE_FIELDS  = .claude/skills/apply-to-jobs/scripts/resolve-fields.mjs
-STORIES         = .claude/skills/apply-to-jobs/scripts/stories.mjs
-SALARY_QUOTE    = .claude/skills/apply-to-jobs/scripts/salary-quote.mjs
+PROFILE_QA      = lib/profile-qa.mjs
+RESOLVE_FIELDS  = lib/resolve-fields.mjs
+STORIES         = lib/stories.mjs
+SALARY_QUOTE    = lib/salary-quote.mjs
 CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mjs
 PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mjs
 RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mjs
@@ -88,7 +88,7 @@ APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mjs
 REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mjs
 EXTRACT_FORM    = .claude/skills/apply-to-jobs/browser/extract-form.js
 BROWSER_GUIDE   = .claude/skills/apply-to-jobs/browser/README.md
-ATS_REGISTRY    = .claude/skills/apply-to-jobs/ats/
+ATS_REGISTRY    = lib/ats/
 ```
 
 The skill needs the five browser capabilities listed in `$BROWSER_GUIDE`, which Claude
@@ -395,9 +395,9 @@ are SAVED now.
    Expired, or no apply control anywhere → `ARCHIVED` with the reason and
    the URL that said so, exactly as in step 2. Drop it from the queue **before**
    steps 4 to 6. Only the survivors get a band and a resume.
-4. **Check the survivors for duplicates** — read
-   `.claude/skills/applications-check/before-apply.md` and do what it says,
-   running its scripts even for a short queue. `check.mts companies` decides
+4. **Check the survivors for duplicates** — use the `applications-check` skill
+   and do what its `before-apply.md` says, running its scripts even for a short
+   queue. `check.mts companies` decides
    `apply`, `ask` or `skip` for each vacancy and changes no status: a `skip`
    leaves the queue and its `NOT_INTERESTED` offer goes into the end-of-run
    action list, an `ask` is parked with its question, an `apply` carries its
@@ -516,7 +516,7 @@ node $RESOLVE_FIELDS data/runs/<run-id>/*/form.json
 It sorts every field into `resolved` (structured profile value or an `exact`
 qa[] hit), `narrative`, `runtime`, `skip`, `review` and `unknown`.
 
-Label matching is deliberately split in two: `scripts/lib/field-labels.mjs`
+Label matching is deliberately split in two: `lib/field-labels.mjs`
 holds English vocabulary only, and every other language comes from
 `data/apply-config.json`'s `formVocabulary`, merged on top. When a form escalates a
 field you can see is just a known question in another language, the fix is to
@@ -1001,7 +1001,7 @@ if it still is not there, leave the vacancy `SAVED` with a note as above.
 
 **When the link itself is gated, this stops here.** Teamtailor's verify link
 redirects to a Connect sign-in page rather than confirming (see
-`ats/teamtailor.com.md`), and signing in is out of scope. Then the vacancy stays
+`lib/ats/teamtailor.com.md`), and signing in is out of scope. Then the vacancy stays
 `SAVED` — but put the verification URL you found into the note, so the user
 clicks it without hunting through the mailbox. A recruiter's "thank you for
 applying" auto-reply is **not** proof the application completed; those arrive

@@ -14,7 +14,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { requireDataDir } from "./lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mjs";
 
 // What the user has to do, in the order the report shows it. A pending.md names it on a
 // `Blocker: <kind>` line; an older one without that line is matched on these phrases, which can

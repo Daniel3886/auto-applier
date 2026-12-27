@@ -1,7 +1,7 @@
 import type { SiteAdapter } from './types';
 
 /**
- * Teamtailor — see ats/teamtailor.com.md. Multi-tenant: `<tenant>.teamtailor.com`, but most
+ * Teamtailor — see lib/ats/teamtailor.com.md. Multi-tenant: `<tenant>.teamtailor.com`, but most
  * companies serve the same pages on their own domain (`dnatechnology.work/jobs/<id>-<slug>`),
  * so a page that is a /jobs/<id>-<slug> posting AND carries Teamtailor's assets is taken too.
  * "Apply" expands the form in place after a ~10 s mount; until then there is nothing to fill

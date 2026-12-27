@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
-import { has, readJson } from "../../job-triage/lib/json.mts";
-import { SPACE, compareText, fixed, shown } from "../../job-triage/lib/text.mts";
+import { has, readJson } from "../json.mts";
+import { SPACE, compareText, fixed, shown } from "../text.mts";
 import { infoScore } from "./clusters.mts";
 import { linkKey } from "./keys.mts";
 import { duplicateNote, everyRecord, type Batch, type Tracked, type Vacancy } from "./records.mts";

@@ -87,7 +87,7 @@ Three more that decide how fast a run goes (all seen 2026-09-14):
 
   then `tabs_context_mcp` shows where the tab landed. No `Apply` anchor at all
   means Easy Apply or a closed posting. Easy Apply is automatable too: see
-  `ats/linkedin.com.md` (resume upload via a click hook + `file_upload`). Clicking the button instead opens the
+  `lib/ats/linkedin.com.md` (resume upload via a click hook + `file_upload`). Clicking the button instead opens the
   ATS in a tab outside the group.
 - **"Permission denied for this action on this domain" right after a
   cross-domain navigation is usually transient.** Wait ~2 s and retry the same
@@ -116,7 +116,7 @@ the page width.
 
 ## Reading the ATS registry
 
-`ats/*.md` was written against Claude in Chrome, so it says `javascript_tool`
+`lib/ats/*.md` was written against Claude in Chrome, so it says `javascript_tool`
 where it means **run JS in the page**. Read it as the capability. A note that
 "`javascript_tool` gets blocked on this host" is about the *host's* CSP or
 bot-detection reacting to injected script, so expect it to bite any runtime,

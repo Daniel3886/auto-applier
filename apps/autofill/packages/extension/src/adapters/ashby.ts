@@ -2,7 +2,7 @@ import type { SiteAdapter, WidgetGroup } from './types';
 import { clean } from '../core/text';
 
 /**
- * Ashby (jobs.ashbyhq.com/<tenant>/<job>/application) — see ats/jobs.ashbyhq.com.md. React-
+ * Ashby (jobs.ashbyhq.com/<tenant>/<job>/application) — see lib/ats/jobs.ashbyhq.com.md. React-
  * controlled inputs named by bare UUIDs, a Location autocomplete, and Yes/No questions drawn as
  * a two-button segmented control (no role, no radio) whose state is a hashed `_active_` class.
  */
@@ -40,7 +40,7 @@ export const ashby: SiteAdapter = {
     });
   },
   // "I've read this and understand that generic AI-generated answers may hurt my application":
-  // ticking it for answers an agent drafted misrepresents the application (ats/jobs.ashbyhq.com.md).
+  // ticking it for answers an agent drafted misrepresents the application (lib/ats/jobs.ashbyhq.com.md).
   // Also never opt into a talent pool.
   neverTick: /generic ai|ai[- ]generated|rather read your own words|talent (pool|community)/i,
 };

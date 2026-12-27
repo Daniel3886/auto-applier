@@ -2,7 +2,7 @@ import type { SiteAdapter } from './types';
 
 /**
  * SmartRecruiters "oneclick" apply (jobs.smartrecruiters.com/oneclick-ui/company/<org>/
- * publication/<id>) — see ats/jobs.smartrecruiters.com.md. The whole form lives in open shadow
+ * publication/<id>) — see lib/ats/jobs.smartrecruiters.com.md. The whole form lives in open shadow
  * DOM (the scan walks into it), and uploading a CV runs a parser that overwrites the personal
  * fields already typed — so the CV goes first.
  */

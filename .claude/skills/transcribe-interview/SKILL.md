@@ -9,7 +9,7 @@ description: Transcribe the recording of a job interview (phone dictaphone, Meet
 the format of `transcript.md`. This skill only holds the commands that make them.
 
 `data/recordings` or the ElevenLabs key is missing → offer
-[`../setup/interviews.md`](../setup/interviews.md).
+the `setup` skill, its interviews part.
 
 ## 1. Find the recording and its folder
 

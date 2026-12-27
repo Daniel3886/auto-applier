@@ -89,13 +89,13 @@ and then hands back to this interview.
    which is machine-managed — never hand-edit that array).
 6. **Seed `qa[]` with the most common ATS phrasings**, scoped to the user's
    current base country (from step 2/4), via
-   `node .claude/skills/apply-to-jobs/scripts/profile-qa.mjs add --question=… --answer=…
+   `node lib/profile-qa.mjs add --question=… --answer=…
    --canonical=<topic> --kind=fact|policy|narrative|employer-specific
    [--value="<exact text a form box takes>" | --no-value]` for each
    (`--canonical` and `--kind` are required; a topic that already exists is refused —
    add an `alias` instead). `--answer` is what the agent reads (a fact with its
    how-and-when); `--value` is the clean text a form box would receive (`B2B`, `In 2
-   weeks`) and `--no-value` marks a rule that is never typed — see `apply-to-jobs/SKILL.md`
+   weeks`) and `--no-value` marks a rule that is never typed — see the `apply-to-jobs` skill
    § The qa[] answer format. This is what saves the first real `apply-to-jobs` run from
    stopping on nearly every vacancy. `qa[]` is for facts, policies and short answers —
    if the user starts telling a story (a project, a problem they solved), stop and
@@ -138,7 +138,7 @@ and then hands back to this interview.
 7. **Seed the local job market's vocabulary** if the user applies to forms
    written in a language other than English. `apply-to-jobs` matches field
    labels against English phrasings built into
-   `.claude/skills/apply-to-jobs/scripts/lib/field-labels.mjs`, plus whatever
+   `lib/field-labels.mjs`, plus whatever
    `data/apply-config.json`'s `formVocabulary` adds on top. Ask which language(s)
    the user's applications are usually in and write the field, topic and
    language-alias phrasings for those into the config. Skipping this only

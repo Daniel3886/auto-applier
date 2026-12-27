@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import * as dataDir from "../data-dir.mts";
+import * as dataDir from "../../../../lib/data-dir.mts";
 import * as triage from "../triage.mts";
-import { capture, readJsonFile, tempDir, writeJsonFile } from "./helpers.mts";
+import { capture, readJsonFile, tempDir, writeJsonFile } from "../../../../lib/tests/helpers.mts";
 
 let tmp: string;
 const REAL_IO = { ...triage.io };

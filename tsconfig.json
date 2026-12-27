@@ -13,5 +13,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": [".claude/skills/**/*.mts", "evals/**/*.mts", "tests/**/*.mts"]
+  "include": [".claude/skills/**/*.mts", "lib/**/*.mts", "evals/**/*.mts", "tests/**/*.mts"]
 }

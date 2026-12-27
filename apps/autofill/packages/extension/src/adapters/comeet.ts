@@ -1,7 +1,7 @@
 import type { SiteAdapter } from './types';
 
 /**
- * Comeet's application form (www.comeet.co/jobs/<job>/<pos>/apply) — see ats/www.comeet.co.md.
+ * Comeet's application form (www.comeet.co/jobs/<job>/<pos>/apply) — see lib/ats/www.comeet.co.md.
  * Core fields are named by short keys (firstName, lastName, email, phone, cv, linkedin…); the
  * employer's own screening questions are named by their full text. The comeet.com wrapper page
  * holds the form in a cross-origin iframe, so the panel mounts only on the iframe's own URL.

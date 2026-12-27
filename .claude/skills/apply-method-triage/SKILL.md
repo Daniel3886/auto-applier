@@ -80,7 +80,7 @@ destination is usually an offer or description page, so match at **host level**,
 deliberate approximation: `*.traffit.com` counts although only `/public/form/…` holds the
 form (`/public/an/…` is the description that links to it); `skk.erecruiter.pl/Offer.aspx`
 counts because its Apply leads to `form.erecruiter.pl`; `justjoin.it/job-offer/…` counts
-because its Apply opens the modal the adapter fills. An adapter's own `ats/<host>.md`
+because its Apply opens the modal the adapter fills. An adapter's own `lib/ats/<host>.md`
 note says where it is known to fall short.
 
 **Simplify's table.** Read `reference/simplify-supported-ats.md` fresh, every run — it is
@@ -117,7 +117,7 @@ Apply link (`find`) for `sapsf`/`successfactors` rather than judging by the job 
 host. Teamtailor on a custom domain (`dnatechnology.work`) was verified the same way:
 Simplify recognises the page (Start Application) although the host is in no table.
 
-`ats/*.md` under `apply-to-jobs` is **not** the source of truth for support.
+`lib/ats/*.md` under `apply-to-jobs` is **not** the source of truth for support.
 Those files hold per-ATS quirks paid for by real runs; the adapters and the table are
 code and extracted data. When they disagree, they win and the note gets corrected.
 
@@ -163,7 +163,7 @@ open the page and read the apply control's `href`:
 
 `find` reads the real `href` out of the DOM and decodes LinkedIn's
 `/safety/go/?url=...` wrapper — no navigation, no click, no popup. For a board
-seen before, a deterministic selector from its `ats/<host>.md` is faster; for
+seen before, a deterministic selector from its `lib/ats/<host>.md` is faster; for
 an unfamiliar board, `find` works with no recipe at all. One navigation per
 vacancy, zero clicks.
 
@@ -280,7 +280,7 @@ other status change; this one cleanup is safe to just do.
   tool-results file, do not read it inline.
 - **justjoin.it's Apply is not always the in-page modal.** Some offers' Apply opens the
   employer's own ATS in a new tab instead (Miquido's opened BambooHR — see
-  `ats/justjoin.it.md`). Both variants present the same `kind: "source"` URL and a plain
+  `lib/ats/justjoin.it.md`). Both variants present the same `kind: "source"` URL and a plain
   `<button>`, and the only way to tell is to click — which this skill never does. Triage
   therefore files every justjoin.it offer as group 1 and says so in the row's reason
   ("modal assumed; an offer with an external ATS is only found out at apply time"). The

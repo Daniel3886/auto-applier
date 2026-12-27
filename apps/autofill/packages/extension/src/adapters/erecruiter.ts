@@ -2,7 +2,7 @@ import type { SiteAdapter } from './types';
 
 /**
  * eRecruiter has two unrelated forms behind one brand (see
- * ats/system.erecruiter.pl.md and ats/form.erecruiter.pl.md):
+ * lib/ats/system.erecruiter.pl.md and lib/ats/form.erecruiter.pl.md):
  *  - the new React form at form.erecruiter.pl/form/<guid> — plain names, no traps;
  *  - the old ASP.NET WebForms form at system.erecruiter.pl/FormTemplates/… —
  *    honeypots, and a CV upload that posts back and resets the form.

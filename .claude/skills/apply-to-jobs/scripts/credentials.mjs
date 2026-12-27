@@ -23,8 +23,8 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dataPath } from "./lib/data-dir.mjs";
-import { profilePath } from "./lib/qa-match.mjs";
+import { dataPath } from "../../../../lib/data-dir.mjs";
+import { profilePath } from "../../../../lib/qa-match.mjs";
 import {
   draftAccount,
   entryId,
@@ -34,7 +34,7 @@ import {
   matchLevel,
   normalizeHost,
   saveStore,
-} from "./lib/credentials-store.mjs";
+} from "../../../../lib/credentials-store.mjs";
 
 export { generatePassword }; // importers of the old location keep working
 

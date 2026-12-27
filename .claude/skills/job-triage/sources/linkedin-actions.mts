@@ -3,11 +3,11 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { gunzipSync } from "node:zlib";
-import * as dataDir from "../data-dir.mts";
-import { command, exit, log, print, runIfMain, runProgram, type Program } from "../lib/cli.mts";
-import { HttpError, NetworkError, type Request, type Response } from "../lib/http.mts";
-import { dumps, has } from "../lib/json.mts";
-import { shown, strip, stripChars } from "../lib/text.mts";
+import * as dataDir from "../../../../lib/data-dir.mts";
+import { command, exit, log, print, runIfMain, runProgram, type Program } from "../../../../lib/cli.mts";
+import { HttpError, NetworkError, type Request, type Response } from "../../../../lib/http.mts";
+import { dumps, has } from "../../../../lib/json.mts";
+import { shown, strip, stripChars } from "../../../../lib/text.mts";
 
 const DOC = `Act on LinkedIn jobs as the logged-in candidate: dismiss, save, and undo.
 

@@ -2,7 +2,7 @@
  * Everything site-specific lives behind this interface. The core (scan, plan,
  * execute) never mentions a host; adding an ATS means adding one adapter file
  * and registering it. Quirks are written down in
- * .claude/skills/apply-to-jobs/ats/<host>.md — the adapter is where they become code.
+ * lib/ats/<host>.md — the adapter is where they become code.
  */
 export interface SiteAdapter {
   /** Stable id, used in reports. */

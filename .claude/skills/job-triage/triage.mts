@@ -3,14 +3,14 @@ import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSy
 import { dirname, join, resolve as absolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import * as dataDir from "./data-dir.mts";
-import { command, exit, log, print, runIfMain, runProgram, type Program } from "./lib/cli.mts";
-import { localDate, nowIso } from "./lib/dates.mts";
-import { dumps, readJson, readText, required } from "./lib/json.mts";
+import * as dataDir from "../../../lib/data-dir.mts";
+import { command, exit, log, print, runIfMain, runProgram, type Program } from "../../../lib/cli.mts";
+import { localDate, nowIso } from "../../../lib/dates.mts";
+import { dumps, readJson, readText, required } from "../../../lib/json.mts";
 import {
   SPACE, WORD, WORD_END, WORD_START, charLength, compareText, firstChars, quoted, shown, sortedText, strip, stripChars,
-} from "./lib/text.mts";
-import * as linkedin from "./sources/linkedin.mts";
+} from "../../../lib/text.mts";
+import * as linkedin from "../../../lib/linkedin.mts";
 
 const DOC = `Gather vacancies from every source into one batch, and route the verdicts back.
 
@@ -22,7 +22,7 @@ verdict. This script absorbs both differences so a triage run is always:
 
 Sources
   onetap    a search_vacancies response, saved to a file by the agent
-  linkedin  the snapshot of sources/linkedin.mts collect (or fetch)
+  linkedin  the snapshot of lib/linkedin.mts collect (or fetch)
 
 Subcommands
   collect run a source's own fetcher (LinkedIn), detached by default
@@ -47,7 +47,7 @@ Adding a source means teaching \`normalise*\` one more input shape and \`route\`
 one more destination. Nothing else changes.`;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const LINKEDIN = join(HERE, "sources", "linkedin.mts");
+const LINKEDIN = join(HERE, "..", "..", "..", "lib", "linkedin.mts");
 const LINKEDIN_ACTIONS = join(HERE, "sources", "linkedin-actions.mts");
 
 /** `batch --linkedin` with no path: the snapshot of the last collect. */
@@ -240,7 +240,7 @@ export function normaliseOnetap(payload: OnetapPage): Item[] {
   });
 }
 
-/** A sources/linkedin.mts fetch response -> unified records. */
+/** A lib/linkedin.mts fetch response -> unified records. */
 export function normaliseLinkedin(payload: LinkedinSnapshot): Item[] {
   const rows = Array.isArray(payload) ? payload : required(payload, "jobs");
   return rows.map((j) => {
@@ -1023,7 +1023,7 @@ export const program: Program = {
         },
         {
           flags: ["--linkedin"], kind: "maybe", bare: LAST_COLLECT,
-          help: "a sources/linkedin.mts collect or fetch output; with no path, the snapshot of the last collect",
+          help: "a lib/linkedin.mts collect or fetch output; with no path, the snapshot of the last collect",
         },
         { flags: ["-o", "--out"], help: "write the batch here instead of stdout" },
       ],
@@ -1044,7 +1044,7 @@ export const program: Program = {
         {
           flags: ["--max-age-days"], type: "int",
           help: "search the last N days (narrowed at LinkedIn itself). Default: since the last run, capped at "
-            + "filters.json's window — see sources/linkedin.mts search --help",
+            + "filters.json's window — see lib/linkedin.mts search --help",
         },
         {
           flags: ["--since-days"], type: "float",

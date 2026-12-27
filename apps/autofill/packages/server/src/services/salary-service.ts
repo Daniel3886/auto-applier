@@ -5,7 +5,7 @@ import type { FieldDescriptor, SalaryBand, SalaryQuote } from '@applier/protocol
 import { REPO_ROOT } from '../config';
 
 const run = promisify(execFile);
-const SCRIPT = resolve(REPO_ROOT, '.claude/skills/apply-to-jobs/scripts/salary-quote.mjs');
+const SCRIPT = resolve(REPO_ROOT, 'lib/salary-quote.mjs');
 
 export type SalaryResult =
   | { status: 'quote'; quote: SalaryQuote }

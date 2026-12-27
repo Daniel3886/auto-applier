@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
+cp -R "$repo/lib" ./lib && rm -rf ./lib/tests
 persona="$repo/fixtures/persona"
 cp -R "$persona/job-triage-data" ./data
 cp "$persona/auto-applier-data/profile.json" ./data/profile.json

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, vi } from "vitest";
-import { Exit } from "../lib/cli.mts";
+import { Exit } from "../cli.mts";
 
 /** A temp folder that is removed when the test ends. */
 export function tempDir(): string {

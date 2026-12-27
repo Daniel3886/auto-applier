@@ -2,12 +2,12 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exit } from "./lib/cli.mts";
+import { exit } from "./cli.mts";
 
 export const ENV_VAR = "JOB_TRIAGE_DATA_DIR";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const REPO_ROOT = resolvePath(HERE, "..", "..", "..");
+export const REPO_ROOT = resolvePath(HERE, "..");
 export const DEFAULT = join(REPO_ROOT, "data");
 
 export function location(fallback = DEFAULT): string {

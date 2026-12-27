@@ -140,7 +140,7 @@ The connected MCP servers (OneTap.Work, applier-autofill) stay as they are.
 ## 7. Verify
 
 ```sh
-node .claude/skills/apply-to-jobs/scripts/profile-qa.mjs list
+node lib/profile-qa.mjs list
 node .claude/skills/apply-to-jobs/scripts/check-resume.mjs
 node .claude/skills/job-triage/triage.mts sources
 node .claude/skills/resume-blocks/skills.mjs list --min=4

@@ -59,7 +59,7 @@ a logged-in session can get an account restricted. Default is no; ask it in § 4
 ## 3. Create it
 
 ```sh
-node .claude/skills/apply-to-jobs/scripts/init-data-repo.mjs \
+node lib/init-data-repo.mjs \
   [--dir=<path>] [--resume-repo=<path> | --resume-file=<path-to.pdf>]
 ```
 
@@ -112,12 +112,12 @@ the onetap saved search instead of typing it:
 3. Preview, then write:
 
 ```sh
-node .claude/skills/job-triage/sources/linkedin.mts sync-filters /tmp/onetap-filters.json --dry-run
-node .claude/skills/job-triage/sources/linkedin.mts sync-filters /tmp/onetap-filters.json
+node lib/linkedin.mts sync-filters /tmp/onetap-filters.json --dry-run
+node lib/linkedin.mts sync-filters /tmp/onetap-filters.json
 ```
 
 4. Show what a sweep would cost before anyone runs one:
-   `node .claude/skills/job-triage/sources/linkedin.mts search --dry-run`.
+   `node lib/linkedin.mts search --dry-run`.
 
 If they do not use onetap, fill `keywords` and `locations` by hand from the
 template and the notes in `.claude/skills/job-triage/sources/LINKEDIN.md`.
@@ -176,10 +176,10 @@ same on the first recording.
 Run the lines for the parts they use:
 
 ```sh
-node .claude/skills/job-triage/sources/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
+node lib/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
 node .claude/skills/job-triage/triage.mts sources               # triage: lists both sources
 node .claude/skills/resume-blocks/skills.mjs list --min=4         # resumes: their strongest skills
-node .claude/skills/apply-to-jobs/scripts/profile-qa.mjs list     # applying: "No matching qa entries." for a new profile
+node lib/profile-qa.mjs list     # applying: "No matching qa entries." for a new profile
 node .claude/skills/apply-to-jobs/scripts/check-resume.mjs        # applying: which resume mode works
 git -C data remote -v                                             # empty, or a private remote you created
 ```

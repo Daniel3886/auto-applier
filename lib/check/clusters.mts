@@ -1,5 +1,5 @@
-import { dumps, required } from "../../job-triage/lib/json.mts";
-import { charLength, compareText, roundTo } from "../../job-triage/lib/text.mts";
+import { dumps, required } from "../json.mts";
+import { charLength, compareText, roundTo } from "../text.mts";
 import { companyResolver } from "./keys.mts";
 import type { Posting, Vacancy } from "./records.mts";
 import { AGENCY, compare, overlaps, seniorityConflict, shingles } from "./similarity.mts";
