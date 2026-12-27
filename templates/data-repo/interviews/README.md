@@ -4,7 +4,7 @@ Which files exist, what goes into each, and how they connect. Templates: [questi
 
 Three rules hold everything together:
 
-- Each question has one file in `questions/`, the only home of its best answer.
+- Each question has one file in `questions/`, the home of its best answer. `prep.md` keeps a copy of what was prepared for one call.
 - Each interview has its own folder: preparation before the call, review after it.
 - Prep, reviews and mocks link to questions, so a question's history shows where it was asked and how it went.
 
@@ -75,18 +75,23 @@ When it is settled, delete the line and the versions that were not chosen.
 
 ### A slot for the company
 
-`{{…}}` marks a place that is different for every company: "I want to own a product end to end, and {{what in their product gives that}}." It stays in the answer for good and does not make it unfinished. It is filled in `prep.md`.
+`{{…}}` marks a place that is different for every company: "I want to own a product end to end, and {{what in their product gives that}}." It stays in the answer for good and does not make it unfinished.
+
+For a call, first check that the rest of the answer is true for this company. If it is not, ask the candidate for another reason; a reason that fits only this company goes only in `prep.md`. Then fill the slot, show the candidate the whole answer as it will sound, and wait for their yes. The filled-in answer goes in `prep.md`; the question file keeps the slot. If they stop before that, add a `Plan` item: `Accept the text of "Why <Company>"`.
 
 ## Prep
 
-A working note for getting ready that also serves as a short cheat sheet on the call.
+One file to get ready from, reread before the call, glance at during it, and compare with what was said after it. Once the call has happened, it does not change; later improvements go only to `questions/`.
 
 - **`date`:** the day only. The time and call link live in the calendar.
-- **`Plan`:** the only checklist. The template gives four items, the candidate adds the rest. Unfinished items stay, so the review can show what was not prepared.
-- **`Questions to prepare`:** what needs work for this call, not everything that could be asked. A link if the question is in `questions/`, plain text if it is a one-off. After it, why it is on the list: a past mistake, or what this company cares about.
-- **Under a question** goes only what belongs to this call: the `{{…}}` slots filled in for this company, and a few key words if they help on the call. The answer itself, drafts included, is written in the question file. A question with a `{{…}}` slot always has it filled in here.
+- **`Plan`:** the only checklist. The template gives four items; whatever else is left to do before the call is added here as a short item ("Salary: choose one number"), with the details under the question. Unfinished items stay, so the review can show what was not prepared.
+- **`Questions they may ask`:** what matters for this call, not everything that could be asked, most important first. The heading is the question as a person would ask it, linked to its file: `### [[slug|Question?]]`. A one-off is plain text, and its answer lives only here.
+- **Under a question** goes the accepted answer, word for word, with any `{{…}}` slot filled in:
+  - One or two sentences → the answer as it is.
+  - Longer → two to four key points, a few words each, then the whole answer in a folded Obsidian callout, `> [!note]- Full answer`. Key points come from the answer and add nothing to it. When the answer changes, change both.
+  - Not accepted yet → one line, `TODO: <what is missing>`, for example `TODO: choose one number. The form says 25,000, the last call 27,000`. The draft stays in the question file.
 - **`Questions to ask`:** by priority, no checkboxes.
-- **`Notes`:** optional.
+- **`Notes`:** optional. Only what belongs to this call and is not under a question already: terms, what this company was already told, facts about it. Facts behind an answer go in the question file.
 
 ## Review
 
@@ -153,7 +158,7 @@ A mock can be anything: a full interview, one question, live coding, system desi
 ## Finding things
 
 - **A question by meaning:** collect the `question`, `aliases` and `tags` lines from all question files; Claude reads the list and picks the match.
-- **A question's history:** search for `[[slug]]`. It returns every prep, review and mock that mentions the question, with the scores.
+- **A question's history:** search for `[[slug]]` and `[[slug|`. It returns every prep, review and mock that mentions the question, with the scores.
 - **Unfinished answers:** `grep -rn '^TODO' questions/`.
 - **Weak questions:** scores 1–3 in reviews. One is settled when a later call or mock went well.
 

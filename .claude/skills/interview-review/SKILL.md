@@ -86,6 +86,9 @@ Do not choose one or correct either file yourself.
 
 ## 5. Compare with earlier work
 
+- **Prepared and said.** For each question answered in `prep.md`, compare that answer with the one on
+  the call. An important point that was prepared and never said goes in `Not shown`. Something said
+  that landed better than the prepared text → offer it for `questions/`. Scores do not change.
 - **Texts in `prep.md`.** Compare what stands under each question with its file in `questions/`.
   Anything useful for other companies that is only in `prep.md` → show it and offer to bring it
   over. `prep.md` itself stays as it was.
@@ -99,7 +102,8 @@ Do not choose one or correct either file yourself.
 Report in a few lines, not the whole review again:
 
 1. What decided the call, or that nothing did.
-2. The `Fix first` items, one line each, and the path to `review.md`.
+2. The `Fix first` items, one line each, and the path to `review.md`. If the candidate prepared
+   answers, one line on what they prepared but did not say.
 3. What needs the candidate's decision: differing versions, improvements from `prep.md`, a
    proposed rule.
 

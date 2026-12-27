@@ -1,13 +1,14 @@
 ---
 name: interview-prep
-description: Get the candidate ready for an upcoming job interview - find the call, set up its folder in data/interviews/, research the company, re-read the vacancy and what was submitted, agree which questions to prepare, write prep.md and work through the unfinished answers. Also improves a single interview answer with no call scheduled. Use when the user says "I have an interview tomorrow", "prepare me for the call with X", "let's continue the prep", "improve my answer about salary", including phrasings in other languages ("подготовь меня к собеседованию", "mam jutro rozmowę", "давай поправим ответ на вопрос"). Not for a call that already happened (interview-review, or transcribe-interview for a recording or transcript) or for practising aloud (interview-mock).
+description: Prepare the candidate for a job interview that is still ahead, or improve one interview answer with no call scheduled. Use when the user says "I have an interview tomorrow", "let's continue the prep", "improve my answer about salary", in any language ("подготовь меня к собеседованию", "mam jutro rozmowę"). Not for a call that already happened (interview-review; transcribe-interview for a recording or transcript) or for practising aloud (interview-mock).
 ---
 
 # Interview prep
 
 **Read `data/interviews/README.md` first.** It defines every file, field and marker used below, and
-its § Working on an answer is how answers get written. New files start from `data/interviews/templates/`. README missing → offer
-to copy `templates/data-repo/interviews/` to `data/interviews/`, and go on after a yes.
+where each text is kept; its § Working on an answer is how answers get written. New files start from
+`data/interviews/templates/`. README missing → offer to copy
+`templates/data-repo/interviews/` to `data/interviews/`, and go on after a yes.
 
 Only one answer to improve, no call → go to § One answer, no call.
 
@@ -35,21 +36,25 @@ materials.
 
 ## 3. Gather
 
+Done when each of the five blocks below has findings or "nothing found", and the facts are written to
+the file the block names. Ask the candidate nothing yet, except for a missing resume or form.
+
 **What was submitted.** `find -L data/out data/runs -path '*<vacancyId>*'` gives the resume and the
 form answers. If the copies differ, the one in the run folder was sent. Nothing found → ask. Note
-the salary, notice period and location given, so the candidate does not contradict them by accident.
+the salary, notice period and location given under `Terms` in `application.md`, so the candidate does
+not contradict them by accident.
 
 **The vacancy, then and now.** Open the live posting (`applyTarget.url` from `get_vacancy`) and
 compare it with the OneTap description and the notes made when applying. Location, work mode, salary
-and stack can change. Record a difference under `Terms` with both dates and tell the candidate. If
-the posting is gone, or there is no old text to compare with, say so.
+and stack can change. Record a difference under `Terms` with both dates.
 
 **The company.** Product, recent news, hiring steps, what they look for at this stage, the
 interviewer's professional background. Facts go to `company.md` with a source or date.
 
 **Open work.** Unfinished answers and questions that went badly are the most likely to go wrong
 again; skip a low score if a later call or mock on that question went well. Also read
-`principles.md`, the earlier rounds with this company and its `feedback.md`.
+`principles.md`, the earlier rounds with this company and its `feedback.md`. These are candidates for the
+list in step 4.
 
 ```sh
 grep -rnE '^### .*\| [1-3]/5' data/interviews/companies/ --include=review.md
@@ -64,54 +69,67 @@ grep -rhE '^(question|aliases|tags):' data/interviews/questions/    # to match a
   estimate, something that never reached production;
 - facts that differ between the resume, the form and past calls.
 
-Say plainly what is weak and why, ask what is true, and agree on an honest way to say it. It goes in
-`prep.md` § Notes. If the resume is wrong, say so; only the candidate edits it.
+Tie each weak spot to the question where it would come up; if no question covers it, it becomes one.
 
 ## 4. Agree on the questions
 
-Summarise briefly who is calling, what changed in the posting and the weak spots. Then propose the
-list, most important first, **each question with its reason** and whether it is ready:
+One message: briefly who is calling and what changed in the posting, or that it could not be compared.
+Then the proposed list, most important first, **each question with its reason**, its weak spot if it has
+one, and whether it is ready:
 
-> 1. Tell me about a change you shipped: this is why they invited you, and there is no answer yet
+> 1. Tell me about a change you shipped: this is why they invited you, and there is no answer yet.
+>    Weak spot: the resume says 40% faster, but not how it was measured
 > 2. Why Acme: scored 2/5 on the last two calls
 > 3. Where do you want to work: the posting said remote, now it says office
+
+In the same message ask only what could change the list itself: "it is now 4 days in the office, does that
+still suit you?" A question that stays on the list whatever the answer waits for step 6: "how did you
+measure the 40%?"
 
 Choose for this call: a recruiter screen and a technical round need different lists. A past weak
 answer belongs here only if this call is likely to ask it.
 
-**Ask how much time they have.** If it is little, pick the three or so that decide this call: usually
-why they were invited, why this company, and anything they could contradict. Do those first.
+What usually decides a call: why they were invited, why this company, and anything they could
+contradict.
 
 **Wait for the candidate's OK or changes** before writing the list.
 
 ## 5. Write `prep.md`
 
-Write the agreed list with its reasons, and the notes. A question with no file in `questions/` gets
-one, unless it is a one-off. For the questions to ask, offer five or six, each based on something
-concrete from the research, and let the candidate pick. If the product can be tried, suggest one real
-task as a `Plan` item: an opinion of their own helps with both "why this company" and the questions.
+Write the agreed questions and the notes, by README § Prep. The reasons stay in the chat. A question with
+no file in `questions/` gets one, unless it is a one-off. An answer that is already accepted and has no
+slot is copied in now; every other question gets its `TODO` line.
+
+Then a message about the questions to ask, and nothing on the answers yet: offer five or six, each based
+on something concrete from the research, and let the candidate pick. If the product can be tried, also
+suggest one real task to add to `Plan`: an opinion of their own helps with both "why this company" and
+the questions.
 
 Tick a `Plan` item only when it is done. "Say the answers aloud" is the candidate's to tick; offer
 `interview-mock` for it.
 
 ## 6. Work through the answers
 
-Go in the agreed order, by § Working on an answer. Every text, drafts included, goes into its
-question file before you start the next one; `prep.md` never holds the only copy.
+Go in the agreed order, by § Working on an answer. **One question per message:** the next one starts when
+this one is accepted or put off.
 
+- **A weak spot** → ask what is true and agree on an honest way to say it. The facts go in the question
+  file. If the resume is wrong, say so; only the candidate edits it.
 - **Versions differ** → show them side by side with where each was said. The candidate chooses.
-- **They do not know a fact now** → leave a `TODO` that names it and move on.
-- **A `{{…}}` slot** → fill it in `prep.md` under the question, for every listed question that has one. You can offer facts about the company; why
-  they matter comes from the candidate.
+- **A `{{…}}` slot** → README § A slot for the company. You can offer facts about the company; why they
+  matter comes from the candidate.
+- **Accepted** → save it in the question file and replace the `TODO` line in `prep.md` right away, then
+  tick its `Plan` item if it has one.
 - **They tell a new story** → offer to keep it in `stories.json` through `import-stories`.
 
 When the list is done or the candidate stops, say what is ready, what is not, and the one thing most
-worth doing before the call. `prep.md` must show the same, so the next session can continue from it.
+worth doing before the call. What is left goes in `prep.md` as `Plan` items, so the next session can
+continue from it.
 
 ## One answer, no call
 
 Find the question by meaning (last search in step 3), or create its file. Search `data/interviews/`
-for `[[<slug>]]` to see how it went before. Then work on it as in step 6, keep any `{{…}}`
+for `[[<slug>]]` and `[[<slug>|` to see how it went before. Then work on it as in step 6, keep any `{{…}}`
 slot, and create no interview folder.
 
 ## Rules

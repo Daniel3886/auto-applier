@@ -16,7 +16,7 @@ interview's language.
 
 Look at what there is to practise before asking:
 
-- the `prep.md` of the next call, if there is one: its `Questions to prepare`;
+- the `prep.md` of the next call, if there is one: its `Questions they may ask`;
 - weak questions and unfinished answers (README § Finding things);
 - `company.md` and `application.md`, when the mock is for a real company.
 

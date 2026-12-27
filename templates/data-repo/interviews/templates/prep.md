@@ -10,13 +10,23 @@ date: <YYYY-MM-DD>
 - [ ] List the questions to ask
 - [ ] Say the answers aloud
 
-## Questions to prepare
-- [[<question-slug>]]: <why it is on the list>
-	<the {{…}} slots filled in for this company; key words, if useful on the call>
-- <one-off question>: <why it is on the list>
+## Questions they may ask
+
+### [[<question-slug>|<Question with a long answer?>]]
+- <key point>
+- <key point>
+
+> [!note]- Full answer
+> <the accepted answer, slots filled in>
+
+### [[<question-slug>|<Question with a short answer?>]]
+<the accepted answer>
+
+### [[<question-slug>|<Question with no accepted answer?>]]
+TODO: <what is missing>
 
 ## Questions to ask
 1. <question>
 
 ## Notes
-- <salary, terms, company facts, weak spots>
+- <terms, what they were already told, company facts>
