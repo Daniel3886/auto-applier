@@ -24,6 +24,7 @@ Three rules hold everything together:
 | `…/<date>-<type>/transcript.source.<ext>` | The transcript as it was received. Skills do not read it |
 | `…/<date>-<type>/recording.<ext>` | Symlink to the audio, if there is a recording |
 | `…/<date>-<type>/review.md` | How the call went |
+| `…/<date>-<type>/mock.md` | Practice interviews for this call, if there were any. See [Practice interviews](#practice-interviews) |
 
 - **Hiring processes.** `<id>` is the OneTap vacancy id. Another vacancy at the same company gets its own folder. Applying again to the same vacancy stays in the same folder, and `application.md` records the new application.
 - **Interview folder.** Its name is the date of the call and a short English type: `2026-01-20-screening`, `2026-02-03-technical`. It is created when the call is scheduled, and the transcript goes into the same folder later. If the call moves, rename the folder and fix its links in `application.md`. If nobody knows the date, use `unknown-date-<type>`.
@@ -137,6 +138,12 @@ One file to get ready from, reread before the call, glance at during it, and com
   - Not accepted yet → one line, `TODO: <what is missing>`, for example `TODO: choose one number. The form says 25,000, the last call 27,000`. The draft stays in the question file.
 - **`Questions to ask`:** by priority, no checkboxes.
 - **`Notes`:** optional. Only what belongs to this call and is not under a question already: terms, what this company was already told, facts about it. Facts behind an answer go in the question file.
+
+## Practice interviews
+
+A practice interview for a scheduled call is kept in that call's folder, in `mock.md`. Each session is a `## <YYYY-MM-DD>` section, added below the earlier ones: what was asked, with links to the question files, what was weak and what to fix. No scores: those are only for real calls.
+
+Practice with no call in mind is not saved. Better answers go to `questions/` in both cases, by [Working on an answer](#working-on-an-answer).
 
 ## Review
 
