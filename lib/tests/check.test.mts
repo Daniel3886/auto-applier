@@ -1,19 +1,19 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { NetworkError } from "../../job-triage/lib/http.mts";
-import * as linkedin from "../../job-triage/sources/linkedin.mts";
-import { capture, readJsonFile, tempDir } from "../../job-triage/tests/helpers.mts";
+import { NetworkError } from "../http.mts";
+import * as linkedin from "../linkedin.mts";
+import { capture, readJsonFile, tempDir } from "./helpers.mts";
 import { cluster, companies, main, matchKeepers, pipeline } from "../check.mts";
-import { buildClusters, enrich, groupPairs, infoScore } from "../lib/clusters.mts";
-import { io as pages } from "../lib/descriptions.mts";
-import { acronym, clean, cleanKeepParens, companyAliases, companyKey, linkKey } from "../lib/keys.mts";
+import { buildClusters, enrich, groupPairs, infoScore } from "../check/clusters.mts";
+import { io as pages } from "../check/descriptions.mts";
+import { acronym, clean, cleanKeepParens, companyAliases, companyKey, linkKey } from "../check/keys.mts";
 import {
   flattenCandidates, loadDescriptions, normaliseApplication, refuseTruncated, type Application, type Posting, type Vacancy,
-} from "../lib/records.mts";
+} from "../check/records.mts";
 import {
   AGENCY, AUTO_MERGE, SUSPECT, compare, containment, overlaps, seniorityConflict, shingles, titleSimilarity,
-} from "../lib/similarity.mts";
+} from "../check/similarity.mts";
 
 const TEXT = "we are building a scalable platform using python and typescript with strong ownership "
   + "across the whole stack and close collaboration with product teams every single week";
@@ -43,7 +43,7 @@ afterEach(() => {
 describe("the thresholds", () => {
   it("are the measured ones", () => {
     // These lines were measured on real batches (see the comments above them in
-    // lib/similarity.mts and applications-check/SKILL.md). Changing one without
+    // lib/check/similarity.mts and the applications-check skill). Changing one without
     // re-measuring risks merging two different jobs, so this test makes the change
     // deliberate: re-measure, then update both the constant and this test.
     expect([AUTO_MERGE, SUSPECT, AGENCY], "duplicate thresholds changed: re-measure first (CONTRIBUTING.md, Triage)")

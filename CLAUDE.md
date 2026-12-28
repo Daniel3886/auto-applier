@@ -33,8 +33,13 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
   why that repo never gets a public remote.
 - Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them.
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
-  `scripts/lib/data-dir.mjs` / `data-dir.mts`. Search it with an explicit `data/`:
+  `lib/data-dir.mjs` / `lib/data-dir.mts`. Search it with an explicit `data/`:
   `grep -r X .` does not follow the symlink.
+
+## Skills are modules
+
+What a skill needs is in its own folder, in `lib/` (shared code and the ATS notes) or in
+`data/`. One skill names another to use it and never reaches into its folder.
 
 ## Interviews
 

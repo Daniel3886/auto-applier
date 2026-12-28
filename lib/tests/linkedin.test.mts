@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as dataDir from "../data-dir.mts";
-import { daysBetween, isoDate, mustParseIso, now, plus, toIso, DAY, SECOND } from "../lib/dates.mts";
-import { HttpError, NetworkError } from "../lib/http.mts";
-import * as linkedin from "../sources/linkedin.mts";
-import type { Filters } from "../sources/linkedin.mts";
+import { daysBetween, isoDate, mustParseIso, now, plus, toIso, DAY, SECOND } from "../dates.mts";
+import { HttpError, NetworkError } from "../http.mts";
+import * as linkedin from "../linkedin.mts";
+import type { Filters } from "../linkedin.mts";
 import { capture, readJsonFile, tempDir, writeJsonFile } from "./helpers.mts";
 
 const { io } = linkedin;

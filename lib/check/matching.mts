@@ -1,4 +1,4 @@
-import { fixed, strip } from "../../job-triage/lib/text.mts";
+import { fixed, strip } from "../text.mts";
 import { clean, linkKey } from "./keys.mts";
 import { duplicateNote, normaliseApplication, type Application, type Batch, type Tracked, type Verdict } from "./records.mts";
 import {

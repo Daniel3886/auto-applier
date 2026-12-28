@@ -1,4 +1,4 @@
-import { SPACE, WORD_END, WORD_START, collapseSpaces, strip } from "../../job-triage/lib/text.mts";
+import { SPACE, WORD_END, WORD_START, collapseSpaces, strip } from "../text.mts";
 
 type Text = string | null | undefined;
 

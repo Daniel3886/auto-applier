@@ -9,7 +9,9 @@ description: Transcribe the recording of a job interview (phone dictaphone, Meet
 the format of `transcript.md`. This skill only holds the commands that make them.
 
 `data/recordings` or the ElevenLabs key is missing → offer
-[`../setup/interviews.md`](../setup/interviews.md).
+the `setup` skill, its interviews part, and say how the key gets there: the user puts
+`ELEVENLABS_API_KEY=…` into `data/.env.local` themselves. Never ask for the key in chat,
+and never print it or that file.
 
 ## 1. Find the recording and its folder
 

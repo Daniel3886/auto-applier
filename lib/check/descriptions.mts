@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { unescapeHtml } from "../../job-triage/lib/html.mts";
-import { send } from "../../job-triage/lib/http.mts";
-import { readText } from "../../job-triage/lib/json.mts";
-import { SPACE, shown, sortedText, strip } from "../../job-triage/lib/text.mts";
-import * as linkedin from "../../job-triage/sources/linkedin.mts";
+import { unescapeHtml } from "../html.mts";
+import { send } from "../http.mts";
+import { readText } from "../json.mts";
+import { SPACE, shown, sortedText, strip } from "../text.mts";
+import * as linkedin from "../linkedin.mts";
 import { loadDescriptions, type Tracked } from "./records.mts";
 
 // get_my_applications returns a vacancy *summary* — no description — and

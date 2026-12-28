@@ -10,7 +10,7 @@ It is a set of Claude Code skills plus two small tools:
 | | |
 | --- | --- |
 | `.claude/skills/` | setup: `setup`; triage: `job-triage`, `applications-check` ([guide](docs/job-triage.md)); resumes: `resume-blocks`, `resume-render`, `resume-pdf`, `organize-by-status` ([guide](docs/resume.md)); applying: `profile-interview`, `import-stories`, `apply-method-triage`, `apply-to-jobs`; interviews: `interview-prep`, `transcribe-interview`, `interview-review` |
-| `.claude/skills/apply-to-jobs/ats/` | per-ATS notes: quirks that cost a failed submit to learn |
+| `lib/ats/` | per-ATS notes: quirks that cost a failed submit to learn |
 | `apps/autofill/` | a browser extension + loopback server that prefill forms Simplify does not cover ([README](apps/autofill/README.md)) |
 | `apps/skills-rating/` | a local app for rating your skills |
 | `templates/data-repo/` | the skeleton of your private data repo |
@@ -65,7 +65,7 @@ that essay questions are answered from. After that:
   sites you apply on; it never invents an answer and asks you whenever it does not
   know one.
 - Per-site support is uneven: `apps/autofill/` has adapters for a handful of ATSes and
-  `.claude/skills/apply-to-jobs/ats/` holds notes for more. Anything else is driven
+  `lib/ats/` holds notes for more. Anything else is driven
   step by step by the agent.
 - Salary handling defaults to PLN; set your own currency in `profile.json`
   (`compensation.defaultCurrency`) and, for other languages, phrases in
@@ -83,7 +83,7 @@ kept → `apply-method-triage` and `apply-to-jobs` apply. `setup` comes first an
 | --- | --- |
 | `data/` | your private data repo; its `README.md` maps every file |
 | `.claude/skills/<skill>/SKILL.md` | how each skill runs; its scripts and `tests/` sit beside it |
-| `.claude/skills/apply-to-jobs/scripts/` | the apply scripts; `lib/` holds the shared path, matcher and form vocabulary |
+| `lib/` | code and ATS notes that more than one skill or app uses, with their tests |
 | `.claude/skills/apply-to-jobs/browser/README.md` | the browser capabilities an apply run needs and which tool provides each |
 | `evals/`, `fixtures/persona/` | agent evals against a fictional candidate ([README](evals/README.md)) |
 | `tests/` | checks shared by every skill |

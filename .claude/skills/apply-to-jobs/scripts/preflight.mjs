@@ -16,7 +16,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { REPO_ROOT, findDataDir } from "./lib/data-dir.mjs";
+import { REPO_ROOT, findDataDir } from "../../../../lib/data-dir.mjs";
 
 const args = process.argv.slice(2);
 const portArg = args.find((a) => a.startsWith("--port="));

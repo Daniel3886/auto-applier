@@ -2,8 +2,9 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
+cp -R "$repo/lib" ./lib && rm -rf ./lib/tests
 mkdir -p .claude/skills/apply-to-jobs
-for part in scripts browser ats; do
+for part in scripts browser; do
   cp -R "$repo/.claude/skills/apply-to-jobs/$part" ".claude/skills/apply-to-jobs/$part"
 done
 for skill in applications-check job-triage; do

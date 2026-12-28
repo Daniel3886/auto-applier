@@ -2,14 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { gzipSync } from "node:zlib";
-import { parse, type Program } from "../lib/cli.mts";
-import { daysBetween, isoDate, midnight, mustParseIso, parseIso, plus, toIso, wallAsUtc } from "../lib/dates.mts";
-import { unescapeHtml } from "../lib/html.mts";
-import { HttpError, NetworkError, send } from "../lib/http.mts";
-import { Float, dumps } from "../lib/json.mts";
+import { parse, type Program } from "../cli.mts";
+import { daysBetween, isoDate, midnight, mustParseIso, parseIso, plus, toIso, wallAsUtc } from "../dates.mts";
+import { unescapeHtml } from "../html.mts";
+import { HttpError, NetworkError, send } from "../http.mts";
+import { Float, dumps } from "../json.mts";
 import {
   charLength, compareText, firstChars, fixed, general, quoted, roundHalfEven, roundTo, shown, splitLines, strip,
-} from "../lib/text.mts";
+} from "../text.mts";
 import { capture } from "./helpers.mts";
 
 describe("text", () => {

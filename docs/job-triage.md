@@ -11,7 +11,8 @@ It is a set of Claude Code skills plus a few small TypeScript scripts:
 | | |
 | --- | --- |
 | `.claude/skills/job-triage/` | the triage run: `SKILL.md` is the procedure, `gates.md` is how a vacancy is judged, `triage.mts` moves batches and verdicts around |
-| `.claude/skills/job-triage/sources/` | one adapter per source: `linkedin.mts` reads, `linkedin-actions.mts` saves and dismisses on the site |
+| `.claude/skills/job-triage/sources/` | the source writers: `linkedin-actions.mts` saves and dismisses on the site |
+| `lib/linkedin.mts`, `lib/check.mts` | the LinkedIn reader and the duplicate check, shared by several skills |
 | `.claude/skills/applications-check/` | is this job already known: duplicated in the batch, or already in your pipeline |
 | `.claude/skills/setup/` | creates your private data repo and walks you through filling it |
 | `templates/data-repo/` | the skeleton of that data repo |
@@ -64,7 +65,7 @@ LinkedIn search from the OneTap saved search. After that:
 Without an agent, create the data repo yourself and fill `criteria.md` by hand:
 
 ```sh
-node .claude/skills/apply-to-jobs/scripts/init-data-repo.mjs [--dir=PATH]
+node lib/init-data-repo.mjs [--dir=PATH]
 ```
 
 ## Requirements
@@ -114,7 +115,7 @@ how to create it. `data/README.md` maps every file in it; the repo map is in the
   what you act on, so read them yourself before you apply anywhere.
 - **Some defaults lean Polish.** The company-name normaliser strips `Sp. z o.o.`,
   `Polska` and similar, and salary hints recognise `zł`. Other markets work, but expect
-  to widen those lists (`applications-check/lib/keys.mts`, `linkedin.mts`) for company
+  to widen those lists (`lib/check/keys.mts`, `lib/linkedin.mts`) for company
   suffixes in your country.
 - Everything personal stays in your private data repo, never here.
 

@@ -66,7 +66,7 @@ const TARGETS: Target[] = [
   {
     name: 'teamtailor flyps',
     url: 'https://flyps.teamtailor.com/jobs/8248547-senior-fullstack-engineer/89d2366a-b5b8-4a72-8b56-144e5d48fcc3',
-    // the form mounts ~10 s after the page (ats/teamtailor.com.md)
+    // the form mounts ~10 s after the page (lib/ats/teamtailor.com.md)
     open: async (page) => {
       // "Apply now" only expands the form in place; nothing is sent.
       await page
@@ -87,7 +87,7 @@ const TARGETS: Target[] = [
         .getByRole('button', { name: 'Decline all' })
         .click({ force: true, timeout: 4000 })
         .catch(() => undefined);
-      // The first click on Apply is often swallowed (ats/justjoin.it.md): click, probe, click again.
+      // The first click on Apply is often swallowed (lib/ats/justjoin.it.md): click, probe, click again.
       const apply = page.locator('button:has-text("Apply")').filter({ visible: true }).first();
       const form = page.locator('input[name=name]');
       for (let i = 0; i < 5; i++) {

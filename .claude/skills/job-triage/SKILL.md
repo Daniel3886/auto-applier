@@ -23,7 +23,7 @@ the run — reading and judging — is identical.
 | Source | Fetched with | "Already judged" is tracked by | Verdict written with |
 |---|---|---|---|
 | onetap.work | `search_vacancies` (MCP) | server-side application status | `bulk_update_applications` |
-| LinkedIn | `sources/linkedin.mts` | `linkedin/ledger.json` | `sources/linkedin-actions.mts` + `create_custom_vacancy` + ledger |
+| LinkedIn | `lib/linkedin.mts` | `linkedin/ledger.json` | `sources/linkedin-actions.mts` + `create_custom_vacancy` + ledger |
 
 A LinkedIn verdict lands in **three** places, and all three matter:
 
@@ -61,7 +61,7 @@ node $S/triage.mts sources          # what exists, its state, its filters
 node $S/triage.mts collect-status          # step 1: is a run there already?
 node $S/triage.mts collect --source linkedin --workers 2   # returns at once
 node $S/triage.mts batch --linkedin -o /tmp/batch.json      # once it is done
-node $C/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
+node lib/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 # ... judge, then check the keepers against the pipeline ...
 node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json
 ```
@@ -112,8 +112,8 @@ onetap is the source of truth for what the candidate is looking for:
 
 ```bash
 # save get_my_filters output to /tmp/onetap-filters.json first
-node $S/sources/linkedin.mts sync-filters /tmp/onetap-filters.json --dry-run
-node $S/sources/linkedin.mts sync-filters /tmp/onetap-filters.json
+node lib/linkedin.mts sync-filters /tmp/onetap-filters.json --dry-run
+node lib/linkedin.mts sync-filters /tmp/onetap-filters.json
 ```
 
 It copies over the keywords, the three workplace groups with their cities and
@@ -143,7 +143,7 @@ results is the feed. 7 keywords × 3 location groups is 21 queries; check the
 expansion before spending them:
 
 ```bash
-node $S/sources/linkedin.mts search --dry-run
+node lib/linkedin.mts search --dry-run
 ```
 
 Narrow a run with `--location remote-poland`, `--keyword React`, or
@@ -229,7 +229,7 @@ that is going, finished but not judged, or interrupted comes first, and asks
 none of these questions. Otherwise ask the candidate — one `AskUserQuestion`
 call, only the questions that apply to this run's sources:
 
-0. **LinkedIn window.** Read it first: `node $S/sources/linkedin.mts ledger`
+0. **LinkedIn window.** Read it first: `node lib/linkedin.mts ledger`
    gives `last_judged_at` (the last run) and `default_window`. Offer
    **"since the last run (N days, from DD.MM)" (recommended)** — no flag, the
    default — then **7 days** (`--max-age-days 7`) and a number of their own.
@@ -299,7 +299,7 @@ naming the gap.
 
 Report the real count it prints ("190 new over 2 pages"), never the `total`.
 
-**LinkedIn.** No login, no cookies — `sources/linkedin.mts` uses LinkedIn's
+**LinkedIn.** No login, no cookies — `lib/linkedin.mts` uses LinkedIn's
 public `jobs-guest` endpoints. (Only the *writes* in step 5 need a session.)
 
 A collect runs an hour or more, so it lives on its own: it is a separate
@@ -381,7 +381,7 @@ LinkedIn itself:
   it, and the snapshot carries `window_gap: {from, to}`. The run goes on — the
   choice was the candidate's — but the gap goes in the report (step 10).
 
-`--dry-run` on `sources/linkedin.mts search` shows the `f_TPR` each query will
+`--dry-run` on `lib/linkedin.mts search` shows the `f_TPR` each query will
 send before anything is spent.
 
 That runs search and fetch **interleaved**: each query's new postings are
@@ -448,8 +448,8 @@ before spending the fetches. They are neither checkpointed nor resumable —
 prefer `collect` for a real run:
 
 ```bash
-node $S/sources/linkedin.mts search --max-age-days 7 > /tmp/li-search.json
-node $S/sources/linkedin.mts fetch --from-search /tmp/li-search.json --workers 2 > /tmp/linkedin.json
+node lib/linkedin.mts search --max-age-days 7 > /tmp/li-search.json
+node lib/linkedin.mts fetch --from-search /tmp/li-search.json --workers 2 > /tmp/linkedin.json
 ```
 
 `search` drops everything already in the ledger, and deduplicates across matrix
@@ -489,8 +489,7 @@ full descriptions this step has just assembled.
 ### 3. Cluster the duplicates
 
 ```bash
-C=.claude/skills/applications-check
-node $C/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
+node lib/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 ```
 
 Roughly 10% of a batch is the same job twice. The aggregators return one
@@ -637,7 +636,7 @@ Before anything is written, every `SAVED` verdict is checked against onetap's
 application pipeline: a job already saved, applied to, or rejected earlier must
 not enter it a second time.
 
-Use the **`applications-check` skill** — `.claude/skills/applications-check/`.
+Use the **`applications-check` skill**.
 It reads this verdicts file, asks `get_my_applications` one query per company,
 flips whatever is already tracked to `NOT_INTERESTED` with a note naming what
 it duplicates, and writes `/tmp/verdicts.checked.json`. The same pass expands

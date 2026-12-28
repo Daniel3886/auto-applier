@@ -16,7 +16,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { requireDataDir } from "./lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mjs";
 
 export const RUN_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
 

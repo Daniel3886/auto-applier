@@ -44,8 +44,7 @@ pipeline yet, so the pipeline half cannot catch them — and reading three copie
 of one job costs three reads and produces three pipeline entries.
 
 ```bash
-C=.claude/skills/applications-check
-node $C/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
+node lib/check.mts cluster --batch /tmp/batch.json -o /tmp/batch.clustered.json
 ```
 
 Run it **after `triage.mts batch` and before judging**, and judge
@@ -177,7 +176,7 @@ it a month ago, or rejected it in an earlier batch.
 ### 1. Ask what to check
 
 ```bash
-node $C/check.mts queries --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json
+node lib/check.mts queries --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json
 ```
 
 `SAVED` and `UNDECIDED` verdicts are checked; a rejection is already out. An
@@ -215,7 +214,7 @@ title added.
 ### 3. Match
 
 ```bash
-node $C/check.mts match --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json \
+node lib/check.mts match --verdicts /tmp/verdicts.json --batch /tmp/batch.clustered.json \
         --candidates /tmp/candidates.json [--descriptions /tmp/descriptions.json] \
         -o /tmp/verdicts.checked.json
 ```
@@ -298,10 +297,9 @@ a job applied to in August is saved again in September off another board, or
 one agency's posting is applied to twice under two spellings of its name.
 
 ```bash
-C=.claude/skills/applications-check
-node $C/check.mts pipeline --applications /tmp/saved.json /tmp/applied.json \
+node lib/check.mts pipeline --applications /tmp/saved.json /tmp/applied.json \
         -o /tmp/pipeline.json
-node $C/check.mts cluster --batch /tmp/pipeline.json -o /tmp/pipeline.clustered.json
+node lib/check.mts cluster --batch /tmp/pipeline.json -o /tmp/pipeline.clustered.json
 ```
 
 `--applications` takes saved `get_my_applications` answers, one file per
@@ -333,7 +331,7 @@ the one rule the Company C measurement says is wrong. Read them with `get_vacanc
 and hand them back:
 
 ```bash
-node $C/check.mts pipeline --applications ... \
+node lib/check.mts pipeline --applications ... \
         --descriptions '/tmp/custom.json'   # {"<vacancy id>": "description"}
 ```
 
@@ -398,12 +396,9 @@ Two cases deserve calling out rather than listing:
 
 ## Then route
 
-Hand `route` the **checked** verdicts, never the raw ones:
-
-```bash
-node $S/triage.mts route /tmp/verdicts.checked.json --batch /tmp/batch.clustered.json \
-        --apply-linkedin --write-ledger
-```
+Hand the `job-triage` skill's `route` step the **checked** verdicts
+(`/tmp/verdicts.checked.json`, with the clustered batch as `--batch`), never the
+raw ones.
 
 ## When the candidate overrules
 
@@ -413,10 +408,10 @@ Restore the record instead:
 
 - on onetap, `update_application_status` back to `SAVED` with a note saying why
   it is not a duplicate
-- on LinkedIn, `sources/linkedin-actions.mts undo-dismiss <job_id>` and re-record
-  the ledger verdict, or the correction never reaches the site
+- on LinkedIn, `undo-dismiss <job_id>` as the `job-triage` skill describes, and
+  re-record the ledger verdict, or the correction never reaches the site
 
-If the same pair is wrongly matched twice, the fix belongs in `lib/` — a
+If the same pair is wrongly matched twice, the fix belongs in `lib/check/` — a
 threshold (`similarity.mts`), or a word that should not have been stripped (`keys.mts`). Re-measure before
 moving a threshold; the numbers above are what they are because they were
 measured, not chosen.

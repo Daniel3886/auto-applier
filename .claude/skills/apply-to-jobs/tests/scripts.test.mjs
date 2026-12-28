@@ -4,24 +4,15 @@
 
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeDataDir } from "./helpers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SCRIPTS = resolve(HERE, "../scripts");
 const FIXTURES = resolve(HERE, "../../../../fixtures/test-profile");
-const data = mkdtempSync(join(tmpdir(), "applier-data-"));
-copyFileSync(join(FIXTURES, "profile.test.json"), join(data, "profile.json"));
-copyFileSync(join(FIXTURES, "apply-config.test.json"), join(data, "apply-config.json"));
-
-const run = (script, ...args) =>
-  spawnSync(process.execPath, [join(SCRIPTS, script), ...args], {
-    env: { ...process.env, APPLIER_DATA_DIR: data },
-    encoding: "utf8",
-  });
+const { dir: data, run } = makeDataDir();
 
 test("salary-quote: a band above the baseline is quoted", () => {
   const r = run("salary-quote.mjs", "--min=40000", "--max=45000", "--currency=PLN", "--period=month", "--basis=b2b-net");

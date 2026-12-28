@@ -5,19 +5,19 @@ import {
 } from "node:fs";
 import { delimiter, join, relative, resolve as absolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import * as dataDir from "../data-dir.mts";
-import { command, exit, Exit, log, print, runIfMain, runProgram, type Option, type Program } from "../lib/cli.mts";
+import * as dataDir from "./data-dir.mts";
+import { command, exit, Exit, log, print, runIfMain, runProgram, type Option, type Program } from "./cli.mts";
 import {
   DAY, SECOND, daysBetween, isoDate, midnight, mustParseIso, now as currentTime, nowIso, parseIso, plus, toIso, wallAsUtc,
   type DateTime,
-} from "../lib/dates.mts";
-import { unescapeHtml } from "../lib/html.mts";
-import { HttpError, NetworkError, send } from "../lib/http.mts";
-import { Float, dumps, has, readJson, readText, required, writeJsonAtomic } from "../lib/json.mts";
+} from "./dates.mts";
+import { unescapeHtml } from "./html.mts";
+import { HttpError, NetworkError, send } from "./http.mts";
+import { Float, dumps, has, readJson, readText, required, writeJsonAtomic } from "./json.mts";
 import {
   SPACE, WORD_END, collapseSpaces, compareText, firstChars, fixed, general, quoted, roundHalfEven, sortedText, splitLines,
   strip, stripChars,
-} from "../lib/text.mts";
+} from "./text.mts";
 
 const DOC = `Pull vacancies off LinkedIn's public jobs-guest endpoints.
 

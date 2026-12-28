@@ -61,10 +61,10 @@ One story = one event, in the user's own facts:
 - Nothing about one employer-to-be, nothing about money.
 - `title`: a plain description of the event, not a slogan.
 - `themes`: 2–5 tags from the fixed vocabulary — run
-  `node .claude/skills/apply-to-jobs/scripts/stories.mjs themes` and use only those.
+  `node lib/stories.mjs themes` and use only those.
   Tag by what the story would answer (a rejected proposal that was adopted later is
   `influence` + `improvement`, not just `tooling`). If a real question type has no
-  theme, add one to `scripts/lib/story-themes.mjs` (with `keys`) rather than inventing
+  theme, add one to `lib/story-themes.mjs` (with `keys`) rather than inventing
   a tag.
 - `stack`: the technologies the story is concrete about (`["React", "Vue"]`); `[]`
   for a story with none. This is what lets a question that names a stack find it.
@@ -96,7 +96,7 @@ Entry shape (the schema is enforced by `stories.mjs validate`):
 ## 4. Fill the gaps — by asking, never by guessing
 
 ```sh
-node .claude/skills/apply-to-jobs/scripts/stories.mjs coverage
+node lib/stories.mjs coverage
 ```
 
 lists themes with no story. Forms and interviews keep asking about: a conflict, a
@@ -118,7 +118,7 @@ proudest of at work?" and follow up.
   when you change an existing entry.
 - Write the file (Edit / Write — it is just JSON), then:
   ```sh
-  node .claude/skills/apply-to-jobs/scripts/stories.mjs validate
+  node lib/stories.mjs validate
   ```
   It must print `0 error(s)`. Fix what it names; `warn` lines (a field over 1200 chars)
   mean two stories or a neighbouring section got merged — split it.

@@ -1,17 +1,17 @@
 import { writeFileSync } from "node:fs";
-import { command, exit, log, print, runIfMain, runProgram, type Option, type Program } from "../job-triage/lib/cli.mts";
-import { nowIso } from "../job-triage/lib/dates.mts";
-import { Float, dumps, has, readJson, required } from "../job-triage/lib/json.mts";
-import { charLength, compareText, firstChars, fixed, shown, sortedText, strip } from "../job-triage/lib/text.mts";
-import { buildClusters, byWorth, enrich, groupPairs, infoScore } from "./lib/clusters.mts";
-import { STRICTNESS, decide, isGone, loadPolicy, pipelineGroups, statusRank } from "./lib/companies.mts";
-import { describeCandidates, missingLine, type DescribeArgs } from "./lib/descriptions.mts";
-import { cleanWords, companyKey, companyResolver, linkKey } from "./lib/keys.mts";
-import { keepers, match, reasonFor } from "./lib/matching.mts";
+import { command, exit, log, print, runIfMain, runProgram, type Option, type Program } from "./cli.mts";
+import { nowIso } from "./dates.mts";
+import { Float, dumps, has, readJson, required } from "./json.mts";
+import { charLength, compareText, firstChars, fixed, shown, sortedText, strip } from "./text.mts";
+import { buildClusters, byWorth, enrich, groupPairs, infoScore } from "./check/clusters.mts";
+import { STRICTNESS, decide, isGone, loadPolicy, pipelineGroups, statusRank } from "./check/companies.mts";
+import { describeCandidates, missingLine, type DescribeArgs } from "./check/descriptions.mts";
+import { cleanWords, companyKey, companyResolver, linkKey } from "./check/keys.mts";
+import { keepers, match, reasonFor } from "./check/matching.mts";
 import {
   flattenCandidates, loadBatch, loadJsonArg, loadVerdicts, normaliseApplication, refuseTruncated,
   type AgencyPair, type Application, type Batch, type SuspectedGroup, type Tracked, type Vacancy, type Verdict,
-} from "./lib/records.mts";
+} from "./check/records.mts";
 
 const DOC = `Answer, for every vacancy in a triage run, whether this job is already known.
 
@@ -225,7 +225,7 @@ function expandClusters(verdicts: Verdict[], duplicates: Vacancy[]): Verdict[] {
  * Both suspected_duplicates and same_job_different_company are reported
  * at cluster time, before any verdict exists - clustering happens before
  * judging on purpose, to save the reads a real merge collapses (see
- * AUTO_MERGE in lib/similarity.mts). But neither band actually merges
+ * AUTO_MERGE in lib/check/similarity.mts). But neither band actually merges
  * anything: every member is read and judged on its own regardless, so
  * nothing is lost by asking the candidate about a group only after its
  * members are judged - and most groups turn out to be entirely

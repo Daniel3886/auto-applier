@@ -1,6 +1,6 @@
-import { exit } from "../../job-triage/lib/cli.mts";
-import { dumps, has, readJson, required } from "../../job-triage/lib/json.mts";
-import { firstChars, lstrip, shown } from "../../job-triage/lib/text.mts";
+import { exit } from "../cli.mts";
+import { dumps, has, readJson, required } from "../json.mts";
+import { firstChars, lstrip, shown } from "../text.mts";
 
 type Text = string | null | undefined;
 type Salary = { min?: number | null; max?: number | null; currency?: Text; period?: Text };

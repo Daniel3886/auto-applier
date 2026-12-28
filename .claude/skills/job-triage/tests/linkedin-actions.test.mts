@@ -6,10 +6,10 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { ENV_VAR } from "../data-dir.mts";
-import { Exit } from "../lib/cli.mts";
+import { ENV_VAR } from "../../../../lib/data-dir.mts";
+import { Exit } from "../../../../lib/cli.mts";
 import { io, main } from "../sources/linkedin-actions.mts";
-import { capture, readJsonFile, tempDir, writeJsonFile } from "./helpers.mts";
+import { capture, readJsonFile, tempDir, writeJsonFile } from "../../../../lib/tests/helpers.mts";
 
 // Every case was first observed on the Python version, against a server like this one.
 // Nothing here reaches LinkedIn: `io.send` is pointed at a server on 127.0.0.1.

@@ -6,7 +6,7 @@ const SEND = /^\s*(apply|aplikuj|send|wy[sś]lij)\b/i;
 const SENT =
   /(application|aplikacja)[^.]{0,40}(has been sent|was sent|zosta[lł]a (wys[lł]ana|przes[lł]ana))|your application has been sent/i;
 
-/** justjoin.it in-page apply modal — see ats/justjoin.it.md. */
+/** justjoin.it in-page apply modal — see lib/ats/justjoin.it.md. */
 export const justjoin: SiteAdapter = {
   id: 'justjoin',
   matchPatterns: ['https://justjoin.it/*'],

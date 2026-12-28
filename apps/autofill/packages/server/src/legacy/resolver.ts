@@ -1,5 +1,5 @@
-// The one seam between this package and the agent-side scripts under
-// .claude/. Everything that decides "what is the right answer for this field"
+// The one seam between this package and the agent-side scripts in
+// lib/. Everything that decides "what is the right answer for this field"
 // stays in resolve-fields.mjs / qa-match.mjs / field-labels.mjs, so a question
 // never resolves differently depending on whether the agent or the extension
 // asked it. Nothing here re-implements any of that.
@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import type { FieldDescriptor } from '@applier/protocol';
 import { REPO_ROOT } from '../config';
 
-const SCRIPTS = resolve(REPO_ROOT, '.claude/skills/apply-to-jobs/scripts');
+const LIB = resolve(REPO_ROOT, 'lib');
 
 export interface ClassifyResult {
   status: 'resolved' | 'runtime' | 'narrative' | 'review' | 'unknown' | 'skip';
@@ -40,7 +40,7 @@ type FieldLabelsModule = {
 };
 
 const load = <T>(file: string): Promise<T> =>
-  import(pathToFileURL(resolve(SCRIPTS, file)).href) as Promise<T>;
+  import(pathToFileURL(resolve(LIB, file)).href) as Promise<T>;
 
 interface PersonalProfile {
   personal?: { currentCity?: string; currentCountry?: string };
@@ -72,8 +72,8 @@ export function createLegacyResolver(): Resolver {
     async classify(field) {
       const [{ classify }, { loadProfile }, { buildVocabulary }] = await Promise.all([
         load<ResolveFieldsModule>('resolve-fields.mjs'),
-        load<QaMatchModule>('lib/qa-match.mjs'),
-        load<FieldLabelsModule>('lib/field-labels.mjs'),
+        load<QaMatchModule>('qa-match.mjs'),
+        load<FieldLabelsModule>('field-labels.mjs'),
       ]);
       const profile = loadProfile();
       return withCountryForSuggestions(
@@ -83,7 +83,7 @@ export function createLegacyResolver(): Resolver {
       );
     },
     async loadConfig() {
-      const { loadConfig } = await load<FieldLabelsModule>('lib/field-labels.mjs');
+      const { loadConfig } = await load<FieldLabelsModule>('field-labels.mjs');
       return loadConfig() ?? {};
     },
   };

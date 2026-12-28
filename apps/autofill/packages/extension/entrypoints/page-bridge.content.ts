@@ -2,7 +2,7 @@ import { BRIDGE_PATTERNS } from '../src/adapters';
 
 // Runs in the PAGE's own JS world. Selectize hangs its API off the native
 // <select> as `el.selectize`, an expando the isolated content-script world
-// cannot see (ats/traffit.com.md). This answers the requests made by
+// cannot see (lib/ats/traffit.com.md). This answers the requests made by
 // src/core/selectize.ts; only JSON strings cross the boundary.
 interface SelectizeApi {
   options: Record<

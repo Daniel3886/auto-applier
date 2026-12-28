@@ -9,7 +9,7 @@ interface Typeable {
   value?: string;
 }
 const { typeableAnswer } = (await import(
-  pathToFileURL(resolve(REPO_ROOT, '.claude/skills/apply-to-jobs/scripts/resolve-fields.mjs')).href
+  pathToFileURL(resolve(REPO_ROOT, 'lib/resolve-fields.mjs')).href
 )) as { typeableAnswer: (answer: string, kind: string) => Typeable };
 
 const NOTE =
