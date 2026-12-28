@@ -93,22 +93,22 @@ New scripts are TypeScript that Node runs directly, with no build step.
 
 ### Applying (`apply-to-jobs`, `lib/`)
 
-- **Every script finds `data/` through `lib/data-dir.mjs`**, and every script that
-  matches a question against `qa[]` uses `lib/qa-match.mjs`. One path and one
+- **Every script finds `data/` through `lib/data-dir.mts`**, and every script that
+  matches a question against `qa[]` uses `lib/qa-match.mts`. One path and one
   matcher, so the extension, the scripts and the agent never disagree about an answer.
-- **`resolve-fields.mjs` never guesses.** A field is `resolved` only from a structured
+- **`resolve-fields.mts` never guesses.** A field is `resolved` only from a structured
   profile value or an `exact` `qa[]` hit. An `exact` hit is checked *before* the loose
   structural vocabulary (single words like "country"), or a recorded answer gets shadowed.
-- **Label vocabulary lives in `lib/field-labels.mjs` (English) and the user's
+- **Label vocabulary lives in `lib/field-labels.mts` (English) and the user's
   `apply-config.json` (other languages)**, never in the resolver itself.
-- **After touching `lib/story-themes.mjs`, run `pnpm test`**: `lib/tests/story-themes.test.mjs`
+- **After touching `lib/story-themes.mts`, run `pnpm test`**: `lib/tests/story-themes.test.mts`
   is its regression test.
 - **An ATS quirk goes into `lib/ats/<host>.md` in the same commit as the fix**, in English,
   identified by DOM handle rather than on-screen label. See `lib/ats/README.md`.
 
 ### Autofill (`apps/autofill`)
 
-- **The plan server imports `resolve-fields.mjs`; do not copy or fork its logic.** The
+- **The plan server imports `resolve-fields.mts`; do not copy or fork its logic.** The
   extension and the agent must resolve a question the same way.
 - **The panel fills and never submits.** Submitting is `autofill_submit`, and only after
   the user's OK.

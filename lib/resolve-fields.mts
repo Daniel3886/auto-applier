@@ -8,12 +8,12 @@
 // or `unknown`, because "same question for the same country/currency" is a
 // semantic call that stays with Claude (see SKILL.md).
 //
-// All label vocabulary lives in lib/field-labels.mjs (English) plus the user's
+// All label vocabulary lives in lib/field-labels.mts (English) plus the user's
 // own apply-config.json (every other language). Nothing locale-specific
 // belongs in this file.
 //
 // Usage:
-//   resolve-fields.mjs <form.json> [more-form.json ...] [--json]
+//   resolve-fields.mts <form.json> [more-form.json ...] [--json]
 //
 // Exit code is always 0; the report is the product. Feed the `unknown` list of
 // every vacancy into ONE batched question round, then re-run to confirm the
@@ -21,15 +21,47 @@
 
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { rankAgainstQa, loadProfile } from "./qa-match.mjs";
-import { buildVocabulary, matches } from "./field-labels.mjs";
-import { themesFor, looksLikeAbout } from "./story-themes.mjs";
+import { rankAgainstQa, loadProfile } from "./qa-match.mts";
+import { buildVocabulary, matches } from "./field-labels.mts";
+import { themesFor, looksLikeAbout } from "./story-themes.mts";
+import type { FormField, Profile, QaEntry } from "./profile.mts";
+
+type Vocabulary = ReturnType<typeof buildVocabulary>;
+
+export type Typed = { ok: true; value: string } | { ok: false; why?: string };
+
+export interface Candidate {
+  id: string;
+  q: string;
+  a: string;
+  score: number;
+}
+
+export interface ClassifyResult {
+  status: "resolved" | "runtime" | "narrative" | "review" | "unknown" | "skip";
+  value?: string;
+  source?: string;
+  why?: string;
+  runtime?: "cv" | "salary";
+  candidates?: Candidate[];
+  score?: number;
+}
+
+type ReportField = FormField & ClassifyResult;
+
+interface Report {
+  path: string;
+  host?: string;
+  url?: string;
+  hasRecaptcha: boolean;
+  fields: ReportField[];
+}
 
 // Order is load-bearing. "First and last name" is ONE field asking for both,
 // and it has to be tested before the last-name rule, which would otherwise
 // match its tail and answer a full-name field with the surname alone. `bareName`
 // stays last so every more specific rule gets first refusal.
-const STRUCTURAL = [
+const STRUCTURAL: [string, (p: Profile) => string | undefined][] = [
   ["fullName", (p) => p.personal?.fullName],
   ["firstName", (p) => p.personal?.firstName],
   ["lastName", (p) => p.personal?.lastName],
@@ -50,17 +82,17 @@ const STRUCTURAL = [
 const CHOICE_KINDS = new Set(["checkbox", "checkbox-group", "radio", "radio-group", "select", "combobox"]);
 const GUIDANCE = /\((?:[^)]*\b(?:choose|pick|select|write|type|where|if|use)\b)[^)]*\)/i;
 
-export function typeableAnswer(answer, kind) {
+export function typeableAnswer(answer: string, kind: string): Typed {
   const exact = /write exactly\s+["“]([^"”]+)["”]/i.exec(answer);
-  if (exact && !CHOICE_KINDS.has(kind)) return { ok: true, value: exact[1] };
+  if (exact && !CHOICE_KINDS.has(kind)) return { ok: true, value: exact[1]! };
   // "...where a single number is required, 3": a typed years-of-experience box takes that number.
   const single = /single number[^,)]*,\s*(\d+(?:[.,]\d+)?)/i.exec(answer);
-  if (single && !CHOICE_KINDS.has(kind)) return { ok: true, value: single[1] };
+  if (single && !CHOICE_KINDS.has(kind)) return { ok: true, value: single[1]! };
   if (CHOICE_KINDS.has(kind)) return { ok: true, value: answer };
   // "B2B — the compensation anchor in profile.json is 150 PLN/h net …": an explanation for the
   // agent after a dash. A box takes the short lead only ("B2B"); a lead that is itself long means
   // the whole answer is prose written for the agent, and a person would not type it.
-  const [lead, ...rest] = answer.split(/\s[—–]\s/);
+  const [lead = "", ...rest] = answer.split(/\s[—–]\s/);
   if (rest.length > 0 && AGENT_NOTE.test(rest.join(" "))) {
     return lead.length <= LEAD_MAX ? { ok: true, value: lead.trim() } : { ok: false };
   }
@@ -84,7 +116,7 @@ export function typeableAnswer(answer, kind) {
  * is a legacy one: its `answer` goes through the typeableAnswer heuristic, which hands anything
  * that reads as an instruction back to the agent.
  */
-export function formValue(entry, kind) {
+export function formValue(entry: Pick<QaEntry, "answer" | "value" | "pick">, kind: string): Typed {
   if (CHOICE_KINDS.has(kind)) return { ok: true, value: entry.pick ?? entry.answer };
   if (entry.value === null) {
     return { ok: false, why: "this entry is a rule for the agent (value: null) — read it and decide; nothing is typed from it" };
@@ -102,7 +134,7 @@ const TYPED_MAX = 160;
 const AGENT_NOTE = /\b(profile\.json|profile records|the cv shows|qa\[\]|anchor|derive|standing policy|stated by the user|never pick|never (?:volunteer|answer)|pick the|choose the|where offered|escalate)\b/i;
 const INSTRUCTION = /\b(tick it|leave (?:it )?(?:blank|empty|unticked)|standing policy|stated by the user|the user\b|user answers|pick the|choose the|top option|highest option|middle(?:-high)? option|recompute|enter only|skills\.csv|never pick|never volunteer|when the form|if a form|where offered|escalate|for other stacks)/i;
 
-export function classify(field, profile, vocab) {
+export function classify(field: FormField, profile: Profile, vocab: Vocabulary): ClassifyResult {
   const label = field.label || field.key || "";
 
   if (field.kind === "honeypot") {
@@ -153,7 +185,7 @@ export function classify(field, profile, vocab) {
     return {
       status: "runtime",
       runtime: "salary",
-      why: "compute for THIS vacancy: node lib/salary-quote.mjs (profile.compensation.strategy). Never answer from a qa[] baseline",
+      why: "compute for THIS vacancy: node lib/salary-quote.mts (profile.compensation.strategy). Never answer from a qa[] baseline",
     };
   }
 
@@ -178,7 +210,7 @@ export function classify(field, profile, vocab) {
     }
     return {
       status: "review",
-      why: typed.why,
+      why: typed.why ?? "",
       candidates: [{ id: top.entry.id, q: top.entry.question, a: top.entry.answer, score: +top.score.toFixed(2) }],
     };
   }
@@ -201,7 +233,7 @@ export function classify(field, profile, vocab) {
     if (themes.length || looksLikeAbout(label)) {
       return {
         status: "narrative",
-        why: `a story question (${looksLikeAbout(label) ? "about-me" : themes.join(", ")}) — node stories.mjs find "<the question>", ground it in one story; flag the text in the run summary`,
+        why: `a story question (${looksLikeAbout(label) ? "about-me" : themes.join(", ")}) — node stories.mts find "<the question>", ground it in one story; flag the text in the run summary`,
       };
     }
   }
@@ -222,16 +254,16 @@ function main() {
   const asJson = args.includes("--json");
   const paths = args.filter((a) => !a.startsWith("--"));
   if (paths.length === 0) {
-    console.error("Usage: resolve-fields.mjs <form.json> [...] [--json]");
+    console.error("Usage: resolve-fields.mts <form.json> [...] [--json]");
     process.exit(1);
   }
   const profile = loadProfile();
   const vocab = buildVocabulary(profile);
-  const report = [];
+  const report: Report[] = [];
 
   for (const path of paths) {
     const form = JSON.parse(readFileSync(path, "utf8"));
-    const out = { path, host: form.host, url: form.url, hasRecaptcha: !!form.hasRecaptcha, fields: [] };
+    const out: Report = { path, host: form.host, url: form.url, hasRecaptcha: !!form.hasRecaptcha, fields: [] };
     for (const field of form.fields || []) {
       out.fields.push({
         label: field.label,
@@ -255,8 +287,8 @@ function main() {
   for (const form of report) {
     console.log(`\n=== ${form.host} — ${form.path}`);
     if (form.hasRecaptcha) console.log("  ! page carries a reCAPTCHA — tick it with autofill_captcha right before Submit; stop only at a challenge");
-    const by = (s) => form.fields.filter((f) => f.status === s);
-    const show = (title, list, withWhy) => {
+    const by = (s: ClassifyResult["status"]) => form.fields.filter((f) => f.status === s);
+    const show = (title: string, list: ReportField[], withWhy?: boolean) => {
       if (!list.length) return;
       console.log(`  ${title}`);
       for (const f of list) {
@@ -281,5 +313,5 @@ function main() {
   console.log(`\n${blocking} required field(s) still need a human answer across ${report.length} form(s).`);
 }
 
-// Only run as a CLI: apps/autofill/server.mjs imports classify() from here.
+// Only run as a CLI: the autofill server imports classify() from here.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

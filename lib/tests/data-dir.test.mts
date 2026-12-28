@@ -63,8 +63,8 @@ describe("finding data/", () => {
 
 describe("the default location", () => {
   it("is data at the repo root", () => {
-    expect(dataDir.DEFAULT).toBe(join(dataDir.REPO_ROOT, "data"));
-    expect(dataDir.location()).toBe(dataDir.DEFAULT);
+    expect(dataDir.DEFAULT_DATA_DIR).toBe(join(dataDir.REPO_ROOT, "data"));
+    expect(dataDir.location()).toBe(dataDir.DEFAULT_DATA_DIR);
   });
 
   it("is git-ignored", () => {

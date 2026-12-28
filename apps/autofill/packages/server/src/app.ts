@@ -33,7 +33,7 @@ export interface AppDeps {
 /**
  * Every credential route carries the page's ORIGIN, supplied by the extension's service
  * worker from the browser's own `sender.url` — never by page script. A password is only
- * ever returned for an entry that fits it (see lib/credentials-store.mjs).
+ * ever returned for an entry that fits it (see lib/credentials-store.mts).
  */
 const WithOrigin = z.object({ origin: z.url() });
 

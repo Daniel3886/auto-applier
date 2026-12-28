@@ -1,17 +1,20 @@
 // Shared deterministic matcher + profile I/O for the apply-to-jobs scripts.
 //
 // This is the single source of truth for "how close are two question
-// phrasings". profile-qa.mjs (interactive lookup/write) and
-// resolve-fields.mjs (batch resolution of a whole form) both import it, so a
+// phrasings". profile-qa.mts (interactive lookup/write) and
+// resolve-fields.mts (batch resolution of a whole form) both import it, so a
 // question that scores `likely` in one never scores `weak` in the other.
 
 import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { dataPath } from "./data-dir.mjs";
+import { dataPath } from "./data-dir.mts";
+import type { Profile, QaEntry } from "./profile.mts";
+
+export type Verdict = "exact" | "likely" | "weak" | "none";
 
 // APPLIER_PROFILE_PATH points the scripts at a different profile — used only by the
 // autofill tests, which must never type the real person into a real form. Otherwise
-// profile.json lives in the user's data repo (see lib/data-dir.mjs).
+// profile.json lives in the user's data repo (see lib/data-dir.mts).
 export function profilePath() {
   return process.env.APPLIER_PROFILE_PATH
     ? resolve(process.env.APPLIER_PROFILE_PATH)
@@ -27,7 +30,7 @@ const STOPWORDS = new Set([
 
 // Fold diacritics so "widełek" and "widelek" are one token: qa[] phrasings are stored
 // ASCII-only while real forms arrive with the accents. ł/đ have no decomposition.
-function fold(text) {
+function fold(text: string) {
   return text
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
@@ -35,7 +38,7 @@ function fold(text) {
     .replace(/đ/g, "d");
 }
 
-export function tokenize(text) {
+export function tokenize(text: string | undefined): string[] {
   return fold((text || "").toLowerCase())
     .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .split(/\s+/)
@@ -43,7 +46,7 @@ export function tokenize(text) {
     .filter((t) => !STOPWORDS.has(t));
 }
 
-export function jaccard(aTokens, bTokens) {
+export function jaccard(aTokens: string[], bTokens: string[]) {
   const a = new Set(aTokens);
   const b = new Set(bTokens);
   if (a.size === 0 && b.size === 0) return 0;
@@ -59,7 +62,7 @@ export function jaccard(aTokens, bTokens) {
 // is every real entry), since union size grows with unrelated alias/tag
 // words the query naturally won't contain. Tags are metadata for --tag
 // filtering, not phrasing to match against.
-export function bestMatchScore(queryTokens, entry) {
+export function bestMatchScore(queryTokens: string[], entry: Pick<QaEntry, "question" | "aliases">) {
   const candidates = [entry.question, ...(entry.aliases || [])];
   let best = 0;
   for (const candidate of candidates) {
@@ -69,7 +72,7 @@ export function bestMatchScore(queryTokens, entry) {
   return best;
 }
 
-export function verdictFor(score) {
+export function verdictFor(score: number): Verdict {
   if (score > 0.8) return "exact";
   if (score >= 0.5) return "likely";
   if (score >= 0.2) return "weak";
@@ -79,7 +82,7 @@ export function verdictFor(score) {
 // Rank every qa[] entry against one question. Returns [{entry, score,
 // verdict}] sorted best-first. Callers decide what to do with a verdict —
 // the script never decides "same question" on its own.
-export function rankAgainstQa(question, qa) {
+export function rankAgainstQa(question: string, qa: QaEntry[]) {
   const queryTokens = tokenize(question);
   return qa
     .map((entry) => {
@@ -89,12 +92,12 @@ export function rankAgainstQa(question, qa) {
     .sort((a, b) => b.score - a.score);
 }
 
-export function loadProfile() {
+export function loadProfile(): Profile {
   let path;
   try {
     path = profilePath();
   } catch (err) {
-    console.error(err.message);
+    console.error((err as Error).message);
     process.exit(1);
   }
   if (!existsSync(path)) {
@@ -106,7 +109,7 @@ export function loadProfile() {
   return profile;
 }
 
-export function saveProfile(profile) {
+export function saveProfile(profile: Profile) {
   const path = profilePath();
   const tmp = `${path}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(profile, null, 2)}\n`, "utf8");

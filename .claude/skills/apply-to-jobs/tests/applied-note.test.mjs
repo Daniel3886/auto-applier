@@ -22,7 +22,7 @@ beforeAll(() => {
   }
   writeFileSync(data.path(`${DIR}/submitted.gif`), "GIF89a");
   // A real salary-quote --json output, so the note uses the script's own line.
-  const q = data.run("salary-quote.mjs", "--min=28000", "--max=32000", "--currency=PLN", "--period=month", "--basis=b2b-net", "--source=vacancy salary field", "--json");
+  const q = data.run("salary-quote.mts", "--min=28000", "--max=32000", "--currency=PLN", "--period=month", "--basis=b2b-net", "--source=vacancy salary field", "--json");
   assert.equal(q.status, 0, q.stderr);
   writeFileSync(data.path(`${DIR}/quote.json`), q.stdout);
   writeFileSync(data.path(`${LOW}/quote.json`), JSON.stringify({ note: "Desired salary: NOT SUBMITTED", belowFloor: true }));

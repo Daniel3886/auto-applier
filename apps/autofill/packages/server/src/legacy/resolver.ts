@@ -1,43 +1,21 @@
 // The one seam between this package and the agent-side scripts in
 // lib/. Everything that decides "what is the right answer for this field"
-// stays in resolve-fields.mjs / qa-match.mjs / field-labels.mjs, so a question
+// stays in resolve-fields.mts / qa-match.mts / field-labels.mts, so a question
 // never resolves differently depending on whether the agent or the extension
 // asked it. Nothing here re-implements any of that.
 import type { FieldDescriptor } from '@applier/protocol';
+import type { ApplyConfig } from '@job-search/lib/field-labels.mts';
+import type { Profile } from '@job-search/lib/profile.mts';
+import type { ClassifyResult } from '@job-search/lib/resolve-fields.mts';
 
-export interface ClassifyResult {
-  status: 'resolved' | 'runtime' | 'narrative' | 'review' | 'unknown' | 'skip';
-  value?: unknown;
-  source?: string;
-  why?: string;
-  runtime?: 'cv' | 'salary';
-  candidates?: { id: string; q: string; a: string; score: number }[];
-}
+export type { ClassifyResult };
 
-export interface AgentConfig {
-  paths?: { resumeRepo?: string; baseResume?: string };
-  resumeFileName?: string;
-}
+export type AgentConfig = ApplyConfig;
 
 /** Profile + vocabulary are re-read on every call: a qa[] entry added a minute ago must apply now. */
 export interface Resolver {
   classify(field: FieldDescriptor): Promise<ClassifyResult>;
   loadConfig(): Promise<AgentConfig>;
-}
-
-type ResolveFieldsModule = {
-  classify(field: unknown, profile: unknown, vocab: unknown): ClassifyResult;
-};
-type QaMatchModule = { loadProfile(): unknown };
-type FieldLabelsModule = {
-  buildVocabulary(profile: unknown): unknown;
-  loadConfig(): AgentConfig | null;
-};
-
-const load = <T>(file: string): Promise<T> => import(`@job-search/lib/${file}`) as Promise<T>;
-
-interface PersonalProfile {
-  personal?: { currentCity?: string; currentCountry?: string };
 }
 
 /**
@@ -49,9 +27,9 @@ interface PersonalProfile {
 export function withCountryForSuggestions(
   field: FieldDescriptor,
   result: ClassifyResult,
-  profile: unknown,
+  profile: Profile,
 ): ClassifyResult {
-  const { currentCity, currentCountry } = (profile as PersonalProfile).personal ?? {};
+  const { currentCity, currentCountry } = profile.personal ?? {};
   const isSuggestBox = field.kind === 'combobox' && field.optionsHidden === true;
   if (!isSuggestBox || result.status !== 'resolved' || !currentCity || !currentCountry) {
     return result;
@@ -65,9 +43,9 @@ export function createLegacyResolver(): Resolver {
   return {
     async classify(field) {
       const [{ classify }, { loadProfile }, { buildVocabulary }] = await Promise.all([
-        load<ResolveFieldsModule>('resolve-fields.mjs'),
-        load<QaMatchModule>('qa-match.mjs'),
-        load<FieldLabelsModule>('field-labels.mjs'),
+        import('@job-search/lib/resolve-fields.mts'),
+        import('@job-search/lib/qa-match.mts'),
+        import('@job-search/lib/field-labels.mts'),
       ]);
       const profile = loadProfile();
       return withCountryForSuggestions(
@@ -77,8 +55,8 @@ export function createLegacyResolver(): Resolver {
       );
     },
     async loadConfig() {
-      const { loadConfig } = await load<FieldLabelsModule>('field-labels.mjs');
-      return loadConfig() ?? {};
+      const { loadConfig } = await import('@job-search/lib/field-labels.mts');
+      return loadConfig();
     },
   };
 }

@@ -1,12 +1,12 @@
-// Question → theme regression test for lib/story-themes.mjs. Run after touching
+// Question → theme regression test for lib/story-themes.mts. Run after touching
 // the vocabulary:  pnpm test
 // Add a row whenever a real form question fell through (English or Polish).
 
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { themesFor, looksLikeAbout, THEMES } from "../story-themes.mjs";
+import { themesFor, looksLikeAbout, THEMES } from "../story-themes.mts";
 
-const CASES = [
+const CASES: [string, string][] = [
   ["Describe a time you disagreed with a teammate", "conflict"],
   ["Opisz sytuację konfliktową w zespole i jak ją rozwiązałeś", "conflict"],
   ["Opisz sytuacje konfliktowa w zespole", "conflict"], // no diacritics

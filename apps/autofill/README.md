@@ -8,14 +8,14 @@ without a browser tool (see "Agent commands" below); the only way it presses a s
 button is an explicit `autofill_submit` call the agent makes after your OK.
 
 ```
-page ── content script ──▶ background worker ──▶ localhost server ──▶ resolve-fields.mjs ──▶ profile.json
+page ── content script ──▶ background worker ──▶ localhost server ──▶ resolve-fields.mts ──▶ profile.json
  (scan, fill, panel)        (only network door)    (plan per field)     (same code as the agent)
 ```
 
 - `packages/protocol` — zod schemas shared by both sides: field descriptors,
   plan entries (a closed set of actions), API and message contracts.
 - `packages/server` — Hono on `127.0.0.1:7357`. Delegates every decision to
-  `lib/resolve-fields.mjs`, so the agent and the
+  `lib/resolve-fields.mts`, so the agent and the
   extension never answer the same question differently. Also serves the tailored
   CVs from `<resumeRepo>/out/SAVED/`.
 - Your `profile.json` and `apply-config.json` are not in this repo: they live in your
@@ -201,7 +201,7 @@ never reach a dev server that holds the real profile and passwords, and refuses 
 | Exact `qa[]` answers             | a box gets the entry's `value` (never its agent-facing `answer`; `value: null` = never typed); select/radio only if an option unambiguously matches                                            |
 | Mandatory data consent           | ticked; optional / future-recruitment / account boxes never                                                                                                                                    |
 | CV                               | attached from the selected tailored PDF                                                                                                                                                        |
-| Salary                           | quoted by `salary-quote.mjs` for THIS vacancy (type the published band in the panel; empty = your baseline). A band radio gets the band that holds it; under your floor it refuses and says so |
+| Salary                           | quoted by `salary-quote.mts` for THIS vacancy (type the published band in the panel; empty = your baseline). A band radio gets the band that holds it; under your floor it refuses and says so |
 | Language level                   | the profile's CEFR level mapped onto the form's own scale (C1/C2 second-highest step, B2 the one below) and shown for you to check                                                             |
 | Start date / notice period       | `2 weeks` matches `2 tygodnie`, `immediately` matches `Natychmiast`                                                                                                                            |
 | Free text, unknown questions     | **left to you**, listed in the panel — the core rule holds                                                                                                                                     |

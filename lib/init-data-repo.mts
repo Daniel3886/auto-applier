@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// init-data-repo.mjs [--dir=<path>] [--resume-repo=<path>] [--resume-file=<pdf>] [--no-git] [--no-link]
+// init-data-repo.mts [--dir=<path>] [--resume-repo=<path>] [--resume-file=<pdf>] [--no-git] [--no-link]
 //
 //   (default)      creates the data repo as data/ at the root of this repo (git-ignored)
 //   --dir          creates it there instead, links data/ to it and allows the folder in
@@ -12,12 +12,12 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync, copyFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
-import { REPO_ROOT, DEFAULT_DATA_DIR } from "./data-dir.mjs";
+import { REPO_ROOT, DEFAULT_DATA_DIR } from "./data-dir.mts";
 
 const args = process.argv.slice(2);
-const flag = (name) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const has = (name) => args.includes(`--${name}`);
-const fail = (msg) => {
+const flag = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const has = (name: string) => args.includes(`--${name}`);
+const fail = (msg: string): never => {
   console.error(`init-data-repo: ${msg}`);
   process.exit(1);
 };
@@ -26,7 +26,7 @@ const target = resolve(flag("dir") || DEFAULT_DATA_DIR);
 const templates = join(REPO_ROOT, "templates", "data-repo");
 
 const elsewhere = target !== DEFAULT_DATA_DIR;
-const lexists = (p) => { try { lstatSync(p); return true; } catch { return false; } };
+const lexists = (p: string) => { try { lstatSync(p); return true; } catch { return false; } };
 if (elsewhere && (target === REPO_ROOT || target.startsWith(REPO_ROOT + "/")))
   fail("inside the code repo only data/ is allowed; pass no --dir, or a folder outside the repo.");
 if (elsewhere && !has("no-link") && lexists(DEFAULT_DATA_DIR) && (!existsSync(target) || realpathSync(DEFAULT_DATA_DIR) !== realpathSync(target)))
@@ -38,7 +38,7 @@ const resumeFile = flag("resume-file");
 if (resumeFile && (!existsSync(resolve(resumeFile)) || !/\.pdf$/i.test(resumeFile)))
   fail(`--resume-file must be an existing .pdf: ${resolve(resumeFile)}`);
 
-function copyTree(from, to) {
+function copyTree(from: string, to: string) {
   mkdirSync(to, { recursive: true });
   for (const name of readdirSync(from)) {
     const src = join(from, name);

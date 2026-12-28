@@ -5,30 +5,36 @@
 // hand-edited into a corrupted state mid-run.
 //
 // Usage:
-//   profile-qa.mjs find "<question text>" [--limit=5] [--json]
-//   profile-qa.mjs add --question="..." --answer="..." --canonical=topic
+//   profile-qa.mts find "<question text>" [--limit=5] [--json]
+//   profile-qa.mts add --question="..." --answer="..." --canonical=topic
 //                       --kind=fact|policy|narrative|employer-specific
 //                       [--value="text a form receives" | --no-value] [--pick="option to look for"]
 //                       [--tags=a,b] [--aliases="v1|v2"] [--force]
-//   profile-qa.mjs set-value <id> (--value="..." | --no-value | --clear) [--pick="..." | --clear-pick]
-//   profile-qa.mjs migrate-values [--apply]   (propose, then write, a `value` for entries without one)
-//   profile-qa.mjs alias <id> --add="new phrasing seen on this ATS"
-//   profile-qa.mjs touch <id>
-//   profile-qa.mjs remove <id>      (e.g. after moving a story into stories.json)
-//   profile-qa.mjs list [--tag=x] [--grep=text]
+//   profile-qa.mts set-value <id> (--value="..." | --no-value | --clear) [--pick="..." | --clear-pick]
+//   profile-qa.mts migrate-values [--apply]   (propose, then write, a `value` for entries without one)
+//   profile-qa.mts alias <id> --add="new phrasing seen on this ATS"
+//   profile-qa.mts touch <id>
+//   profile-qa.mts remove <id>      (e.g. after moving a story into stories.json)
+//   profile-qa.mts list [--tag=x] [--grep=text]
 
-import { typeableAnswer } from "./resolve-fields.mjs";
+import { typeableAnswer } from "./resolve-fields.mts";
 import {
   tokenize,
   bestMatchScore,
   verdictFor,
   loadProfile,
   saveProfile,
-} from "./qa-match.mjs";
+} from "./qa-match.mts";
+import type { QaEntry } from "./profile.mts";
 
-function parseArgs(argv) {
-  const positional = [];
-  const flags = {};
+type Flags = Record<string, string | true>;
+
+/** A flag that takes a value; `--name` alone counts as not given. */
+const text = (flag: string | true | undefined) => (typeof flag === "string" ? flag : undefined);
+
+function parseArgs(argv: string[]) {
+  const positional: string[] = [];
+  const flags: Flags = {};
   for (const arg of argv) {
     if (arg.startsWith("--")) {
       const eq = arg.indexOf("=");
@@ -41,7 +47,7 @@ function parseArgs(argv) {
   return { positional, flags };
 }
 
-function generateId(canonical) {
+function generateId(canonical: string) {
   const base = (canonical || "qa")
     .replace(/[^a-z0-9]+/gi, "-")
     .toLowerCase()
@@ -54,13 +60,13 @@ function today() {
   return new Date().toISOString().slice(0, 10);
 }
 
-function cmdFind(positional, flags) {
+function cmdFind(positional: string[], flags: Flags) {
   const query = positional[0];
   if (!query) {
-    console.error('Usage: profile-qa.mjs find "<question text>" [--limit=5] [--json]');
+    console.error('Usage: profile-qa.mts find "<question text>" [--limit=5] [--json]');
     process.exit(1);
   }
-  const limit = flags.limit ? parseInt(flags.limit, 10) : 5;
+  const limit = flags.limit ? parseInt(String(flags.limit), 10) : 5;
   const profile = loadProfile();
   const queryTokens = tokenize(query);
   const scored = profile.qa
@@ -92,12 +98,13 @@ function cmdFind(positional, flags) {
   }
 }
 
-function cmdAdd(flags) {
-  const { question, answer, canonical, kind, tags, aliases, force, value, pick } = flags;
+function cmdAdd(flags: Flags) {
+  const [question, answer, canonical, kind, tags, aliases] = ["question", "answer", "canonical", "kind", "tags", "aliases"].map((name) => text(flags[name]));
+  const { force } = flags;
   const KINDS = ["fact", "policy", "narrative", "employer-specific"];
-  if (!question || !answer || !canonical || !KINDS.includes(kind)) {
+  if (!question || !answer || !canonical || !kind || !KINDS.includes(kind)) {
     console.error(
-      `Usage: profile-qa.mjs add --question="..." --answer="..." --canonical=topic --kind=${KINDS.join("|")} [--tags=a,b] [--aliases="v1|v2"] [--force]`,
+      `Usage: profile-qa.mts add --question="..." --answer="..." --canonical=topic --kind=${KINDS.join("|")} [--tags=a,b] [--aliases="v1|v2"] [--force]`,
     );
     console.error(
       "  fact: a true statement about the user. policy: a standing rule for how to answer (consents, self-assessments, opt-outs).",
@@ -115,7 +122,7 @@ function cmdAdd(flags) {
   const sameTopic = profile.qa.find((e) => e.canonicalTopic === canonical);
   if (sameTopic && !force) {
     console.error(`Refusing to add: canonical topic "${canonical}" already exists as ${sameTopic.id}.`);
-    console.error(`Consider instead: node profile-qa.mjs alias ${sameTopic.id} --add="${question}"`);
+    console.error(`Consider instead: node profile-qa.mts alias ${sameTopic.id} --add="${question}"`);
     process.exit(1);
   }
   const queryTokens = tokenize(question);
@@ -127,12 +134,12 @@ function cmdAdd(flags) {
   if (!force && nearDuplicate && nearDuplicate.score > 0.85) {
     console.error(`Refusing to add: near-duplicate found (score ${nearDuplicate.score.toFixed(3)}):`);
     console.error(`  ${nearDuplicate.entry.id}: "${nearDuplicate.entry.question}" -> "${nearDuplicate.entry.answer}"`);
-    console.error(`Consider instead: node profile-qa.mjs alias ${nearDuplicate.entry.id} --add="${question}"`);
+    console.error(`Consider instead: node profile-qa.mts alias ${nearDuplicate.entry.id} --add="${question}"`);
     console.error("Or pass --force to add as a separate entry anyway.");
     process.exit(1);
   }
 
-  const entry = {
+  const entry: QaEntry = {
     id: generateId(canonical),
     canonicalTopic: canonical,
     kind,
@@ -154,19 +161,19 @@ function cmdAdd(flags) {
 // An entry has two voices: `answer` is what the agent reads (the fact with its how-and-when), `value`
 // is the exact text a form box receives (`null` = never typed, only the agent decides) and `pick` is
 // what to look for in a list when that differs from `answer`. See SKILL.md § The qa[] answer format.
-function voice(flags) {
-  const out = {};
+function voice(flags: Flags) {
+  const out: Pick<QaEntry, "value" | "pick"> = {};
   if (flags["no-value"]) out.value = null;
   else if (typeof flags.value === "string") out.value = flags.value;
   if (typeof flags.pick === "string") out.pick = flags.pick;
   return out;
 }
 
-function cmdSetValue(positional, flags) {
+function cmdSetValue(positional: string[], flags: Flags) {
   const id = positional[0];
   const wants = flags["no-value"] || flags.clear || typeof flags.value === "string" || typeof flags.pick === "string" || flags["clear-pick"];
   if (!id || !wants) {
-    console.error('Usage: profile-qa.mjs set-value <id> (--value="..." | --no-value | --clear) [--pick="..." | --clear-pick]');
+    console.error('Usage: profile-qa.mts set-value <id> (--value="..." | --no-value | --clear) [--pick="..." | --clear-pick]');
     process.exit(1);
   }
   const profile = loadProfile();
@@ -185,9 +192,9 @@ function cmdSetValue(positional, flags) {
 // Proposes a `value` for every entry that has none, from the same heuristic the resolver used on
 // legacy entries: a clean answer needs nothing; a note-bearing one gets its short lead; an answer
 // that is itself an instruction gets `null` (the agent decides). Nothing is written without --apply.
-function cmdMigrateValues(flags) {
+function cmdMigrateValues(flags: Flags) {
   const profile = loadProfile();
-  const changes = [];
+  const changes: { entry: QaEntry; proposal: string | null }[] = [];
   for (const entry of profile.qa) {
     if ("value" in entry) continue;
     const typed = typeableAnswer(entry.answer, "text");
@@ -209,10 +216,10 @@ function cmdMigrateValues(flags) {
   console.log("Written.");
 }
 
-function cmdRemove(positional) {
+function cmdRemove(positional: string[]) {
   const id = positional[0];
   if (!id) {
-    console.error("Usage: profile-qa.mjs remove <id>");
+    console.error("Usage: profile-qa.mts remove <id>");
     process.exit(1);
   }
   const profile = loadProfile();
@@ -223,13 +230,14 @@ function cmdRemove(positional) {
   }
   const [gone] = profile.qa.splice(at, 1);
   saveProfile(profile);
-  console.log(`Removed ${id} (${gone.canonicalTopic}).`);
+  console.log(`Removed ${id} (${gone!.canonicalTopic}).`);
 }
 
-function cmdAlias(positional, flags) {
+function cmdAlias(positional: string[], flags: Flags) {
   const id = positional[0];
-  if (!id || !flags.add) {
-    console.error('Usage: profile-qa.mjs alias <id> --add="new phrasing"');
+  const added = text(flags.add);
+  if (!id || !added) {
+    console.error('Usage: profile-qa.mts alias <id> --add="new phrasing"');
     process.exit(1);
   }
   const profile = loadProfile();
@@ -239,15 +247,15 @@ function cmdAlias(positional, flags) {
     process.exit(1);
   }
   entry.aliases = entry.aliases || [];
-  if (!entry.aliases.includes(flags.add)) entry.aliases.push(flags.add);
+  if (!entry.aliases.includes(added)) entry.aliases.push(added);
   saveProfile(profile);
-  console.log(`Added alias to ${id}: "${flags.add}"`);
+  console.log(`Added alias to ${id}: "${added}"`);
 }
 
-function cmdTouch(positional) {
+function cmdTouch(positional: string[]) {
   const id = positional[0];
   if (!id) {
-    console.error("Usage: profile-qa.mjs touch <id>");
+    console.error("Usage: profile-qa.mts touch <id>");
     process.exit(1);
   }
   const profile = loadProfile();
@@ -262,14 +270,14 @@ function cmdTouch(positional) {
   console.log(`Touched ${id}: timesUsed=${entry.timesUsed}, lastUsed=${entry.lastUsed}`);
 }
 
-function cmdList(flags) {
+function cmdList(flags: Flags) {
   const profile = loadProfile();
   let entries = profile.qa;
   if (flags.tag) {
-    entries = entries.filter((e) => (e.tags || []).includes(flags.tag));
+    entries = entries.filter((e) => (e.tags || []).includes(String(flags.tag)));
   }
   if (flags.grep) {
-    const needle = flags.grep.toLowerCase();
+    const needle = String(flags.grep).toLowerCase();
     entries = entries.filter(
       (e) =>
         e.question.toLowerCase().includes(needle) ||
@@ -284,7 +292,7 @@ function cmdList(flags) {
   for (const e of entries) {
     console.log(`${e.id} [${(e.tags || []).join(",")}] used:${e.timesUsed || 0}`);
     console.log(`  Q: ${e.question}`);
-    if ((e.aliases || []).length) console.log(`  aliases: ${e.aliases.join(" | ")}`);
+    if ((e.aliases || []).length) console.log(`  aliases: ${e.aliases!.join(" | ")}`);
     console.log(`  A: ${e.answer}`);
     if ("value" in e) console.log(`  value: ${e.value === null ? "null (agent only)" : JSON.stringify(e.value)}`);
     if (e.pick) console.log(`  pick: ${JSON.stringify(e.pick)}`);
@@ -320,6 +328,6 @@ switch (cmd) {
     cmdList(flags);
     break;
   default:
-    console.error("Usage: profile-qa.mjs <find|add|alias|touch|set-value|migrate-values|remove|list> ...");
+    console.error("Usage: profile-qa.mts <find|add|alias|touch|set-value|migrate-values|remove|list> ...");
     process.exit(1);
 }

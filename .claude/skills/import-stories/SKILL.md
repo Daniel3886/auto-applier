@@ -40,10 +40,10 @@ Go through the material and put each piece into exactly one bucket:
 
 Tell the user what you dropped, in a short list, so nothing vanishes silently.
 
-**Also sweep `data/profile.json` `qa[]`** (`profile-qa.mjs list --grep=` / read the file):
+**Also sweep `data/profile.json` `qa[]`** (`profile-qa.mts list --grep=` / read the file):
 entries of `kind: narrative`, or any answer that tells what happened, are stories filed
 in the wrong place. Pull the facts out into `data/stories.json` — including facts only the
-`qa[]` answer carries (a download count, a team's name) — then `profile-qa.mjs remove <id>`
+`qa[]` answer carries (a download count, a team's name) — then `profile-qa.mts remove <id>`
 the old entry, or, when the question also wants a plain yes/no, rewrite it to the
 one-line answer. `qa[]` ends up with facts, policies and short answers only. Tell the
 user what moved.
@@ -61,10 +61,10 @@ One story = one event, in the user's own facts:
 - Nothing about one employer-to-be, nothing about money.
 - `title`: a plain description of the event, not a slogan.
 - `themes`: 2–5 tags from the fixed vocabulary — run
-  `node lib/stories.mjs themes` and use only those.
+  `node lib/stories.mts themes` and use only those.
   Tag by what the story would answer (a rejected proposal that was adopted later is
   `influence` + `improvement`, not just `tooling`). If a real question type has no
-  theme, add one to `lib/story-themes.mjs` (with `keys`) rather than inventing
+  theme, add one to `lib/story-themes.mts` (with `keys`) rather than inventing
   a tag.
 - `stack`: the technologies the story is concrete about (`["React", "Vue"]`); `[]`
   for a story with none. This is what lets a question that names a stack find it.
@@ -74,7 +74,7 @@ One story = one event, in the user's own facts:
   seen it yet. Show the drafts and flip to `true` only on their ok; the apply run
   treats an unreviewed `short` as a draft it must still flag.
 
-Entry shape (the schema is enforced by `stories.mjs validate`):
+Entry shape (the schema is enforced by `stories.mts validate`):
 
 ```json
 {
@@ -96,7 +96,7 @@ Entry shape (the schema is enforced by `stories.mjs validate`):
 ## 4. Fill the gaps — by asking, never by guessing
 
 ```sh
-node lib/stories.mjs coverage
+node lib/stories.mts coverage
 ```
 
 lists themes with no story. Forms and interviews keep asking about: a conflict, a
@@ -118,7 +118,7 @@ proudest of at work?" and follow up.
   when you change an existing entry.
 - Write the file (Edit / Write — it is just JSON), then:
   ```sh
-  node lib/stories.mjs validate
+  node lib/stories.mts validate
   ```
   It must print `0 error(s)`. Fix what it names; `warn` lines (a field over 1200 chars)
   mean two stories or a neighbouring section got merged — split it.
@@ -143,4 +143,4 @@ wording. `qa[]` gets at most a one-line fact if the question also asked yes/no.
 - **All stories live here, not in `qa[]`.** `qa[]` is for facts, policies and short answers.
 - **Shorts are drafts until the user says ok** (`shortReviewed`).
 - This skill has no script of its own and none should be added — the point is that
-  any material works. `stories.mjs validate` is the only mechanical check.
+  any material works. `stories.mts validate` is the only mechanical check.

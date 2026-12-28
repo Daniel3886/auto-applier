@@ -43,7 +43,7 @@ are found by exact innerText through shadow roots; coordinate clicks also work
   the dialog (X, then **Discard**) and park the vacancy with `pending.md`. Do this
   before spending a CV upload on a vacancy you will park.
 - **Salary shown in the header** (`$30/yr - $40/yr`) is LinkedIn's own guess and often
-  mislabels hourly pay as yearly. Run it through `salary-quote.mjs` as an hourly band
+  mislabels hourly pay as yearly. Run it through `salary-quote.mts` as an hourly band
   before applying; a band under the floor is exit 3, ask the user.
 - **Simplify** pops up "Add Custom Application" after Submit: Cancel it.
 - **Draft dialog:** closing the form asks "Save this application?"; choose Discard so

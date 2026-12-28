@@ -22,6 +22,62 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 export const SCHEMA_VERSION = 2;
 
+export interface Entry {
+  id: string;
+  domain: string;
+  company: string | null;
+  login: string;
+  password: string;
+  url: string | null;
+  verified: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+  createdBy: string;
+  note: string | null;
+  /** Hand-written; see isDead. */
+  status?: string;
+}
+
+/** An entry as a file may hold it: schema 1, or edited by hand. */
+type RawEntry = Partial<Entry> & Pick<Entry, "domain" | "login" | "password">;
+
+export interface Store {
+  $schemaVersion: number;
+  note: string;
+  entries: Entry[];
+}
+
+export type MatchLevel = "exact" | "related";
+
+export interface Summary {
+  id: string;
+  domain: string;
+  login: string;
+  level: MatchLevel;
+  verified: boolean;
+  lastUsedAt: string | null;
+}
+
+export interface NewLogin {
+  origin: string;
+  login: string;
+  password: string;
+  verified?: boolean | undefined;
+  createdBy?: string | undefined;
+  company?: string | null | undefined;
+  note?: string | null | undefined;
+}
+
+export interface NewAccount {
+  origin: string;
+  login: string;
+  length?: number | undefined;
+  alphanumeric?: boolean | undefined;
+  regenerate?: boolean | undefined;
+  company?: string | null | undefined;
+}
+
 // Character classes. Deliberately excludes look-alikes (O/0, l/1/I) because these
 // get retyped by hand from a terminal, and the punctuation is limited to what
 // employer portals reliably accept — several reject quotes, backslashes and spaces.
@@ -30,13 +86,13 @@ const UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const DIGIT = "23456789";
 const SYMBOL = "!#$%&*+-=?@^_";
 
-const pick = (set) => set[randomInt(set.length)];
+const pick = (set: string) => set[randomInt(set.length)]!;
 
 /** Fisher-Yates over a crypto RNG — no Math.random anywhere in this file. */
-const shuffle = (arr) => {
+const shuffle = (arr: string[]) => {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
   }
   return arr;
 };
@@ -82,9 +138,9 @@ const TWO_LABEL_SUFFIX = new Set([
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 /** Lower-cased host without a leading "www." */
-export const normalizeHost = (host) => String(host).toLowerCase().replace(/^www\./, "");
+export const normalizeHost = (host: string) => String(host).toLowerCase().replace(/^www\./, "");
 
-export function registrable(host) {
+export function registrable(host: string) {
   const h = normalizeHost(host);
   if (IPV4.test(h) || !h.includes(".")) return h;
   const labels = h.split(".");
@@ -93,8 +149,8 @@ export function registrable(host) {
 }
 
 /** {host, secure} of an origin/URL string, or null when it is not an http(s) page. */
-export function parseOrigin(origin) {
-  let url;
+export function parseOrigin(origin: string) {
+  let url: URL;
   try {
     url = new URL(origin);
   } catch {
@@ -111,7 +167,7 @@ export function parseOrigin(origin) {
  * domain, not a multi-tenant host) or null. Dot-boundary only — "evil-acme.com" is not
  * "acme.com" — and never across a multi-tenant suffix.
  */
-export function matchLevel(entryDomain, pageHost) {
+export function matchLevel(entryDomain: string, pageHost: string): MatchLevel | null {
   const entry = normalizeHost(entryDomain);
   const page = normalizeHost(pageHost);
   if (entry === page) return "exact";
@@ -124,7 +180,7 @@ export function matchLevel(entryDomain, pageHost) {
 // ---------------------------------------------------------------------------
 // The file.
 
-export const entryId = (domain, login) =>
+export const entryId = (domain: string, login: string) =>
   createHash("sha1").update(`${normalizeHost(domain)}\0${login.toLowerCase()}`).digest("hex").slice(0, 12);
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -133,9 +189,9 @@ const today = () => new Date().toISOString().slice(0, 10);
  * An entry the user marked as never having worked ("status": "UNUSED — …": a password that was
  * generated and handed over but never submitted anywhere). It is kept as a record, never offered.
  */
-export const isDead = (entry) => /^UNUSED/i.test(String(entry.status ?? ""));
+export const isDead = (entry: { status?: string }) => /^UNUSED/i.test(String(entry.status ?? ""));
 
-function normalize(entry) {
+function normalize(entry: RawEntry): Entry {
   return {
     ...entry, // fields this code does not know (a hand-written `status`) survive a rewrite
     id: entry.id || entryId(entry.domain, entry.login),
@@ -153,13 +209,13 @@ function normalize(entry) {
   };
 }
 
-export function loadStore(file) {
+export function loadStore(file: string): Store {
   if (!existsSync(file)) return { $schemaVersion: SCHEMA_VERSION, note: "", entries: [] };
   const raw = JSON.parse(readFileSync(file, "utf8"));
   return { ...raw, $schemaVersion: SCHEMA_VERSION, entries: (raw.entries ?? []).map(normalize) };
 }
 
-export function saveStore(file, data) {
+export function saveStore(file: string, data: Store) {
   data.$schemaVersion = SCHEMA_VERSION;
   data.note =
     "Employer-portal accounts, one entry per (domain, login). Written by " +
@@ -174,7 +230,7 @@ export function saveStore(file, data) {
 }
 
 /** An entry without its password: all a page-side script is shown until a fill. */
-export const summarize = (entry, level) => ({
+export const summarize = (entry: Entry, level: MatchLevel): Summary => ({
   id: entry.id,
   domain: entry.domain,
   login: entry.login,
@@ -183,13 +239,13 @@ export const summarize = (entry, level) => ({
   lastUsedAt: entry.lastUsedAt,
 });
 
-const byRelevance = (a, b) =>
+const byRelevance = (a: Summary, b: Summary) =>
   (a.level === "exact" ? 0 : 1) - (b.level === "exact" ? 0 : 1) ||
   Number(b.verified) - Number(a.verified) ||
   (b.lastUsedAt ?? "").localeCompare(a.lastUsedAt ?? "");
 
 /** Saved logins that may be offered on `origin`, best first. Empty on an insecure page. */
-export function findMatches(file, origin) {
+export function findMatches(file: string, origin: string): Summary[] {
   const page = parseOrigin(origin);
   if (!page?.secure) return [];
   return loadStore(file)
@@ -201,7 +257,7 @@ export function findMatches(file, origin) {
 }
 
 /** The login and password of entry `id` — only if it matches `origin`. Null otherwise. */
-export function reveal(file, origin, id) {
+export function reveal(file: string, origin: string, id: string) {
   const page = parseOrigin(origin);
   if (!page?.secure) return null;
   const store = loadStore(file);
@@ -216,7 +272,7 @@ export function reveal(file, origin, id) {
  * Remember a login proven (or about to be tried) on `origin`. Same (host, login) with a
  * different password updates it; the same password is a no-op apart from `verified`.
  */
-export function saveLogin(file, { origin, login, password, verified = true, createdBy = "extension", company = null, note = null }) {
+export function saveLogin(file: string, { origin, login, password, verified = true, createdBy = "extension", company = null, note = null }: NewLogin): { id: string; result: "created" | "updated" | "unchanged" } {
   const page = parseOrigin(origin);
   if (!page?.secure) throw new Error("refusing to save a login for an insecure page");
   const store = loadStore(file);
@@ -247,7 +303,7 @@ export function saveLogin(file, { origin, login, password, verified = true, crea
  * password is not lost. Asking again for the same (host, login) hands back the stored
  * draft's password rather than minting a second one, unless `regenerate`.
  */
-export function draftAccount(file, { origin, login, length = 20, alphanumeric = false, regenerate = false, company = null }) {
+export function draftAccount(file: string, { origin, login, length = 20, alphanumeric = false, regenerate = false, company = null }: NewAccount) {
   const page = parseOrigin(origin);
   if (!page?.secure) throw new Error("refusing to create an account on an insecure page");
   const store = loadStore(file);
@@ -275,7 +331,7 @@ export function draftAccount(file, { origin, login, length = 20, alphanumeric = 
  * other password) or "same". "same" is the proof an account works, so it is recorded here:
  * the entry becomes verified and its last-used time moves.
  */
-export function checkLogin(file, { origin, login, password }) {
+export function checkLogin(file: string, { origin, login, password }: { origin: string; login: string; password: string }): "new" | "changed" | "same" {
   const page = parseOrigin(origin);
   if (!page?.secure) return "same"; // never offer to store anything for an insecure page
   const store = loadStore(file);
@@ -288,7 +344,7 @@ export function checkLogin(file, { origin, login, password }) {
   return "same";
 }
 
-export function markVerified(file, origin, id) {
+export function markVerified(file: string, origin: string, id: string) {
   const page = parseOrigin(origin);
   const store = loadStore(file);
   const entry = store.entries.find((e) => e.id === id);
@@ -299,7 +355,7 @@ export function markVerified(file, origin, id) {
   return true;
 }
 
-export function removeEntry(file, origin, id) {
+export function removeEntry(file: string, origin: string, id: string) {
   const page = parseOrigin(origin);
   const store = loadStore(file);
   const entry = store.entries.find((e) => e.id === id);

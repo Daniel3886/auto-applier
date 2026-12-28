@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
 
 const STAR = {
   situation: "A checkout page loaded slowly for most users.",
@@ -19,17 +19,17 @@ const story = (over = {}) => ({
   ...over,
 });
 
-const db = (stories, about = []) => ({ $schemaVersion: 2, stories, about });
+const db = (stories: unknown[], about: unknown[] = []) => ({ $schemaVersion: 2, stories, about });
 
-let data;
+let data: ReturnType<typeof makeDataDir>;
 beforeEach(() => {
   data = makeDataDir();
 });
 afterEach(() => data.cleanup());
 
-const validate = (value) => {
+const validate = (value: unknown) => {
   data.write("stories.json", value);
-  return data.run("stories.mjs", "validate");
+  return data.run("stories.mts", "validate");
 };
 
 describe("stories validate", () => {
@@ -38,7 +38,7 @@ describe("stories validate", () => {
     assert.equal(r.status, 0, r.stdout);
   });
 
-  const broken = [
+  const broken: [string, unknown, RegExp][] = [
     ["a wrong schema version", { ...db([story()]), $schemaVersion: 1 }, /\$schemaVersion must be 2/],
     ["schema 1 leftovers", db([story({ variants: [] })]), /leftovers of schema 1/],
     ["a non-kebab id", db([story({ id: "Checkout Speed" })]), /kebab-case/],
@@ -70,7 +70,7 @@ describe("stories validate", () => {
 
   it("rejects a file that is not JSON", () => {
     data.write("stories.json", "{ not json");
-    assert.notEqual(data.run("stories.mjs", "validate").status, 0);
+    assert.notEqual(data.run("stories.mts", "validate").status, 0);
   });
 });
 
@@ -86,32 +86,32 @@ describe("stories find, show and coverage", () => {
   });
 
   it("find ranks the story that shares the question's theme", () => {
-    const out = data.run("stories.mjs", "find", "Tell us about a project where you improved performance").stdout;
+    const out = data.run("stories.mts", "find", "Tell us about a project where you improved performance").stdout;
     assert.match(out, /Themes it touches: .*performance/);
     assert.ok(out.indexOf("[checkout-speed]") < out.indexOf("[team-conflict]") || !out.includes("[team-conflict]"));
   });
 
   it("find on a question no story fits says not to stretch one", () => {
-    const out = data.run("stories.mjs", "find", "Describe a time you mentored a junior engineer").stdout;
+    const out = data.run("stories.mts", "find", "Describe a time you mentored a junior engineer").stdout;
     assert.match(out, /Do NOT stretch one to fit/);
   });
 
   it("find points a tell-us-about-yourself question at the about texts", () => {
-    assert.match(data.run("stories.mjs", "find", "Tell us about yourself").stdout, /reads like a 'tell us about yourself' question/);
+    assert.match(data.run("stories.mts", "find", "Tell us about yourself").stdout, /reads like a 'tell us about yourself' question/);
   });
 
   it("show prints the full STAR of one story and fails on an unknown id", () => {
-    assert.match(data.run("stories.mjs", "show", "checkout-speed").stdout, /RESULT: The first render/);
-    assert.equal(data.run("stories.mjs", "show", "nope").status, 1);
+    assert.match(data.run("stories.mts", "show", "checkout-speed").stdout, /RESULT: The first render/);
+    assert.equal(data.run("stories.mts", "show", "nope").status, 1);
   });
 
   it("coverage lists the themes with no story", () => {
-    const out = data.run("stories.mjs", "coverage").stdout;
+    const out = data.run("stories.mts", "coverage").stdout;
     assert.match(out, /performance\s+1\s+checkout-speed/);
     assert.match(out, /No story for: .*mentoring/);
   });
 
   it("an unknown command prints usage and fails", () => {
-    assert.equal(data.run("stories.mjs", "frobnicate").status, 1);
+    assert.equal(data.run("stories.mts", "frobnicate").status, 1);
   });
 });

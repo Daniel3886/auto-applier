@@ -1,4 +1,4 @@
-// The real salary-quote.mjs on the fake profile (baseline 30 000, floor 25 000 PLN/month).
+// The real salary-quote.mts on the fake profile (baseline 30 000, floor 25 000 PLN/month).
 import { describe, expect, it } from 'vitest';
 import type { FieldDescriptor } from '@applier/protocol';
 import { SalaryService } from '../src/services/salary-service';

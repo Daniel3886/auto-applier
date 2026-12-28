@@ -364,7 +364,7 @@ const manualSalary = (c: Control, hint: string): Outcome => ({
 });
 
 /**
- * The figure comes from salary-quote.mjs for THIS vacancy. A field of ranges ("26 000 -
+ * The figure comes from salary-quote.mts for THIS vacancy. A field of ranges ("26 000 -
  * 28 000 zł") gets the band that holds it; a box gets the figure itself. Anything else is
  * handed back with the number, never filled by guesswork.
  */
