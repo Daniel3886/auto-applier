@@ -20,6 +20,7 @@ node .claude/skills/resume-blocks/skills.mts rate "React" "Next.js" "Rust"   # r
 node .claude/skills/resume-blocks/skills.mts search "state management"       # how the base names something
 node .claude/skills/resume-blocks/skills.mts list --min=4 --grep=test        # browse the base
 node .claude/skills/resume-blocks/skills.mts check draft.txt "React" "Kafka" # skills draft vs vacancy terms
+node .claude/skills/resume-blocks/skills.mts overlap summary.txt vacancy.md  # phrases copied from the posting
 ```
 
 Flags: `--json`, `--limit=<n>`, `--min/--max=<n>`, `--grep=<text>`, `--csv=<path>`.
@@ -56,8 +57,13 @@ do not edit the file.
    obvious technologies, but also practice areas, scale words and product descriptors
    (`heavy data pipelines`, `high-traffic`, `multi-tenant`). Anything under 3, unrated, or not in
    the base must be cut; a phrase that maps nowhere is borrowed from the posting, so cut it too.
-   Then read the Summary once against the portability test below. Run `check` on the Skills block
-   and add whatever it reports as MISSING.
+   Then read the Summary once against the portability test below, and run `overlap` on it: save
+   the Summary alone to a file, and the posting's full text to another if it is not in one yet
+   (temporary files, not in `data/`). Rewrite every span it reports in the base CV's own
+   vocabulary (`data/CV_Base.html`) or remove it, then run it again until it reports none. A phrase that
+   `data/CV_Base.html` already has is not reported. An empty
+   report does not replace the portability read: it only sees runs of three or more words.
+   Run `check` on the Skills block and add whatever it reports as MISSING.
 6. **Check what the gates deleted**, which `check` cannot see: compare the posting's minimum years
    against the count and open sentence 1 with it if it clears; then walk the requirements you
    dropped for rating ≤1 and ask, per requirement, whether a category substitute or a language

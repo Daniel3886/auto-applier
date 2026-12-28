@@ -5,6 +5,7 @@ repo="$(cd "$here/../.." && pwd)"
 persona="$repo/fixtures/persona"
 mkdir -p data
 cp "$persona/skills.csv" "$persona/CV_Base.html" "$persona/resume-config.json" data/
+if [ -f "$repo/.eval-copy" ]; then ln -sfn "$PWD/data" "$repo/data"; fi
 cp "$persona/vacancies/$(basename "$here" | sed 's/^resume-blocks-//').md" ./vacancy.md
 for dir in "$repo"/.claude/skills/*/; do
   name="$(basename "$dir")"

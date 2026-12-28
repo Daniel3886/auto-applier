@@ -161,6 +161,79 @@ describe('check', () => {
   });
 });
 
+describe('overlap', () => {
+  const file = (text: string) => {
+    const p = join(dir, `text-${Math.random().toString(36).slice(2)}.txt`);
+    writeFileSync(p, text);
+    return p;
+  };
+  const shared = (summary: string, vacancy: string) => json(['overlap', file(summary), file(vacancy)]);
+
+  it('reports a copied phrase as the summary writes it, and exits 1', () => {
+    const r = shared('Engineer with a Strong testing culture.', '- We value a strong testing culture Jest, Playwright.');
+    assert.equal(r.code, 1);
+    assert.deepEqual(r.body, ['Strong testing culture']);
+  });
+
+  it('reports one maximal span, not its pieces', () => {
+    const r = shared('Building fast-paced consumer trading products.', 'Our fast-paced consumer trading products grow.');
+    assert.deepEqual(r.body, ['fast-paced consumer trading products']);
+  });
+
+  it('ignores stop words when matching and when counting', () => {
+    assert.deepEqual(shared('A culture of craft and improvement.', 'culture, craft').body, []);
+    assert.deepEqual(shared('Drives the culture of craft and improvement.', 'Culture craft improvement matter.').body, ['culture of craft and improvement']);
+    assert.deepEqual(shared('Cares about testing and the culture.', 'testing culture').body, []);
+  });
+
+  it('keeps a phrase the base CV next to skills.csv already has', () => {
+    const base = mkdtempSync(join(dir, 'base-'));
+    const csvCopy = join(base, 'skills.csv');
+    writeFileSync(csvCopy, 'skill,rating\nReact,5');
+    writeFileSync(join(base, 'CV_Base.html'), '<style>p {}</style><p>Built <b>strong</b>\n  testing culture &amp; more.</p><li>Trading</li><li>products team</li>');
+    const run = (text: string) => spawnSync(process.execPath, [SCRIPT, 'overlap', file(text), file(text), `--csv=${csvCopy}`, '--json'], { encoding: 'utf8' });
+
+    assert.deepEqual(JSON.parse(run('A strong testing culture.').stdout), []);
+    // list items are separate phrases, so this one is not in the base
+    assert.deepEqual(JSON.parse(run('Trading products team.').stdout), ['Trading products team']);
+  });
+
+  it('passes a two-word match and exits 0', () => {
+    const r = shared('Ships consumer products.', 'Consumer products for everyone.');
+    assert.equal(r.code, 0);
+    assert.deepEqual(r.body, []);
+  });
+
+  it('ignores a skills.csv row, including one spelling of a slash row', () => {
+    assert.deepEqual(shared('Uses TanStack React Query.', 'We use TanStack React Query daily.').body, ['TanStack React Query']);
+    assert.deepEqual(shared('Knows React Query well.', 'React Query').body, []);
+    writeFileSync(csvPath, `${CSV}\nPractices,Event-driven Architecture,3,`);
+    try {
+      assert.deepEqual(shared('Designs event-driven architecture.', 'An event driven architecture.').body, []);
+    } finally {
+      writeFileSync(csvPath, CSV);
+    }
+  });
+
+  it('ignores rows laid end to end, the role name and the years formula', () => {
+    assert.deepEqual(shared('TypeScript React Next.js work.', 'TypeScript React Next.js').body, []);
+    assert.deepEqual(shared('Senior Frontend Engineer with 6+ years of experience.', 'A Senior Frontend Engineer with 6+ years of experience').body, []);
+  });
+
+  it('does not join the items of a list into one span', () => {
+    assert.deepEqual(shared('Focused on correctness, speed, testability.', 'correctness, speed, testability').body, []);
+  });
+
+  it('matches across a hard-wrapped line in either file', () => {
+    assert.deepEqual(shared('Owns real user\nbehaviour.', 'based on real\nuser behaviour').body, ['real user behaviour']);
+  });
+
+  it('prints the spans as a list', () => {
+    const r = cli(['overlap', file('A strong testing culture.'), file('strong testing culture')]);
+    assert.match(r.stdout, /^- strong testing culture$/m);
+  });
+});
+
 describe('command line', () => {
   it('fails on a csv without skill and rating columns', () => {
     const bad = join(dir, 'bad.csv');

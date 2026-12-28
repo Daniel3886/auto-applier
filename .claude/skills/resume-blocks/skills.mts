@@ -6,13 +6,15 @@
  *   node skills.mts rate "React" "Next.js" "Rust"   — ratings for chosen terms
  *   node skills.mts search "state"                  — find a name in the base
  *   node skills.mts list --min=4 --grep=test        — browse the base
+ *   node skills.mts overlap summary.txt vacancy.md  — phrases the Summary shares with the posting
  *
  * Common flags: --json, --csv=<path to another skills.csv>
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { unescapeHtml } from '../../../lib/html.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CSV = resolve(HERE, '../../../data/skills.csv');
@@ -295,6 +297,100 @@ function check(draftText: string, vacancyTerms: string[], skills: Skill[]) {
   };
 }
 
+// ─────────────────────────────────────────── phrases copied from the vacancy
+
+/** A shared span shorter than this, in words that are not stop words, is ordinary English. */
+const MIN_SPAN = 3;
+
+/**
+ * Words that neither count towards a span nor break it. "years of experience" is here
+ * because the skill itself tells the agent to write it, whatever the posting says.
+ */
+const STOP_WORDS = new Set(`a across all an and are as at be both by for from has have in including into is it its of on
+  or our over such that the their these this those through to using we who will with within you your
+  years experience experienced`.split(/\s+/));
+
+/** The role name in sentence 1 mirrors the vacancy's title on purpose. */
+const ROLE_WORDS = ('junior middle mid senior lead staff principal software web frontend front end backend back '
+  + 'full stack fullstack engineer developer').split(' ');
+
+interface Word {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/**
+ * Splits a text into phrases of words. Punctuation and line breaks end a phrase, so the items
+ * of a list ("accessibility, performance, testability") never add up to one span. A hard-wrapped
+ * sentence is one phrase. "Next.js" is one word, "event-driven" is two.
+ */
+function phrases(text: string): Word[][] {
+  const unwrapped = text.replace(/(?<![.!?:;\s])\r?\n(?=\p{Ll})/gu, ' ');
+  const out: Word[][] = [[]];
+  let last = 0;
+  for (const m of unwrapped.matchAll(/[\p{L}\p{N}]+(?:[.'’][\p{L}\p{N}]+)*[+#]*/gu)) {
+    if (/[.,;:!?()[\]{}|•"“”–—\n]|\s-\s/.test(unwrapped.slice(last, m.index))) out.push([]);
+    last = m.index + m[0].length;
+    const word = m[0].toLowerCase();
+    if (STOP_WORDS.has(word) || /^\d+\+?$/.test(word)) continue;
+    out.at(-1)!.push({ text: word, start: m.index, end: last });
+  }
+  return out.filter((p) => p.length > 0);
+}
+
+/** The text a reader of the base CV sees. A block tag ends a phrase, an inline one does not. */
+function htmlText(html: string): string {
+  return unescapeHtml(html
+    .replace(/<!--[\s\S]*?-->|<(style|script)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/<\/?(?:a|abbr|b|em|i|mark|small|span|strong|sub|sup|u)\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, ' | '));
+}
+
+/** The words of a phrase as one string, padded so that `includes` matches whole words only. */
+const joined = (words: string[]) => ` ${words.join(' ')} `;
+
+/** True when the words are nothing but skills.csv rows and role words laid end to end. */
+function isBaseVocabulary(words: string[], known: Set<string>): boolean {
+  const reached = [true];
+  for (let end = 1; end <= words.length; end += 1) {
+    reached[end] = words.slice(0, end).some((_, start) => reached[start] && known.has(joined(words.slice(start, end))));
+  }
+  return reached[words.length]!;
+}
+
+/**
+ * Spans of the summary, as written there, that the vacancy also contains. A span the base CV
+ * contains too is the candidate's own wording, not a copy.
+ */
+function overlap(summary: string, vacancy: string, skills: Skill[], baseCv: string) {
+  // the summary is one paragraph, so its line breaks mean nothing
+  const flat = summary.replace(/\s+/g, ' ');
+  const posting = phrases(vacancy).map((p) => joined(p.map((w) => w.text)));
+  const own = phrases(htmlText(baseCv)).map((p) => joined(p.map((w) => w.text)));
+  const names = skills.flatMap((s) => [s.name, ...s.name.split(' / ')]);
+  const known = new Set([...names, ...ROLE_WORDS].flatMap((n) => phrases(n).map((p) => joined(p.map((w) => w.text)))));
+
+  const spans = new Set<string>();
+  for (const phrase of phrases(flat)) {
+    const words = phrase.map((w) => w.text);
+    let reported = 0;
+    for (let start = 0; start < words.length; start += 1) {
+      let end = start;
+      while (end < words.length && posting.some((p) => p.includes(joined(words.slice(start, end + 1))))) end += 1;
+      // a span ending no further than the previous one is a piece of it
+      if (end <= reported || end - start < MIN_SPAN) continue;
+      reported = end;
+      const span = words.slice(start, end);
+      if (!isBaseVocabulary(span, known) && !own.some((p) => p.includes(joined(span)))) {
+        spans.add(flat.slice(phrase[start]!.start, phrase[end - 1]!.end));
+      }
+    }
+  }
+  return [...spans];
+}
+
 // ─────────────────────────────────────────── output
 
 const ratingCell = (r: number | null) => (r === null ? '—' : String(r));
@@ -353,6 +449,13 @@ function renderCheck(r: ReturnType<typeof check>) {
   return `${out.join('\n')}\n`;
 }
 
+function renderOverlap(spans: string[]) {
+  if (spans.length === 0) return 'No phrases shared with the vacancy.\n';
+  const out = ['Phrases the Summary shares with the vacancy (rewrite in the base\'s vocabulary, or remove):'];
+  for (const span of spans) out.push(`- ${span}`);
+  return `${out.join('\n')}\n`;
+}
+
 function renderList(rows: Skill[]) {
   const out = ['| skill | rating |', '| --- | --- |'];
   for (const s of rows) out.push(`| ${s.name} | ${ratingCell(s.rating)} |`);
@@ -367,6 +470,7 @@ const USAGE = `Usage:
   node skills.mts search "state management"        how a skill is named in the base
   node skills.mts list --min=4 --grep=test         browse the base
   node skills.mts check draft.txt "React" "Kafka"  a skills block draft against the vacancy requirements
+  node skills.mts overlap summary.txt vacancy.md   phrases the Summary shares with the vacancy
 Flags: --json --csv=<path> --limit=<n> --min=<n> --max=<n> --grep=<text>`;
 
 function main(argv: string[]) {
@@ -381,7 +485,8 @@ function main(argv: string[]) {
 
   if (!command || flags.has('help')) { console.log(USAGE); process.exit(command ? 0 : 2); }
 
-  const skills = readSkills(flags.has('csv') ? resolve(process.cwd(), flags.get('csv')!) : DEFAULT_CSV);
+  const csvPath = flags.has('csv') ? resolve(process.cwd(), flags.get('csv')!) : DEFAULT_CSV;
+  const skills = readSkills(csvPath);
   const asJson = flags.has('json');
   const limit = Number(flags.get('limit') ?? 12);
 
@@ -403,6 +508,18 @@ function main(argv: string[]) {
     const blocking = report.missing.length + report.forbidden.length
       + report.weakNotRequired.length + report.misplaced.length;
     process.exit(blocking > 0 ? 1 : 0);
+  }
+
+  if (command === 'overlap') {
+    const [summaryPath, vacancyPath] = rest;
+    if (!summaryPath || !vacancyPath) { console.error(USAGE); process.exit(2); }
+    const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+    // the base CV lies next to skills.csv
+    const basePath = resolve(dirname(csvPath), 'CV_Base.html');
+    const baseCv = existsSync(basePath) ? read(basePath) : '';
+    const spans = overlap(read(summaryPath), read(vacancyPath), skills, baseCv);
+    process.stdout.write(asJson ? `${JSON.stringify(spans, null, 2)}\n` : renderOverlap(spans));
+    process.exit(spans.length > 0 ? 1 : 0);
   }
 
   if (command === 'search') {
