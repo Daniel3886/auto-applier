@@ -41,7 +41,8 @@ A skill's `SKILL.md` says how to *run* it. This section says what to keep in min
   `migrate-data` are exempt: setting up and checking the other skills is their job.
 - **Secrets.** A script reads a secret from the environment first, then from a git-ignored
   `.env.local`: in the skill's folder, or in `data/` when it belongs to the candidate (the
-  ElevenLabs key). `SKILL.md` says never to print it or write it anywhere else.
+  ElevenLabs key). `SKILL.md` says never to print it or write it anywhere else. A committed `.env.example` (in the skill's
+  folder, or in `templates/data-repo/`) lists the names and where to get them.
 
 ### Scripts do the repeatable work
 

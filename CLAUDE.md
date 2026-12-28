@@ -41,6 +41,10 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
 What a skill needs is in its own folder, in `lib/` (shared code and the ATS notes) or in
 `data/`. One skill names another to use it and never reaches into its folder.
 
+A script reads a secret from the environment first, then from a git-ignored `.env.local`: in
+the skill's folder, or in `data/` when it belongs to the candidate. The `.env.example` beside
+it lists the names and where to get them. Never print a value or write it anywhere else.
+
 ## Interviews
 
 Read `data/interviews/README.md` before creating or changing anything in `data/interviews/`:
