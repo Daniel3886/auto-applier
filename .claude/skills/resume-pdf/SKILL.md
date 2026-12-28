@@ -17,12 +17,12 @@ making a PDF.
 ## The tool
 
 ```bash
-node .claude/skills/resume-pdf/topdf.mjs 'data/out/Acme-Senior-FE/<resumeFileName>.html'  # → ….pdf
-node .claude/skills/resume-pdf/topdf.mjs cv.html --out=resume.pdf    # explicit path
-node .claude/skills/resume-pdf/topdf.mjs cv.html --width=210 --pad=8 # page width, bottom pad (mm)
-node .claude/skills/resume-pdf/topdf.mjs cv.html --side=14           # left/right margins (mm)
-node .claude/skills/resume-pdf/topdf.mjs cv.html --scale=0.95        # shrink the content
-node .claude/skills/resume-pdf/topdf.mjs browsers                    # which Chromium it will use
+node .claude/skills/resume-pdf/topdf.mts 'data/out/Acme-Senior-FE/<resumeFileName>.html'  # → ….pdf
+node .claude/skills/resume-pdf/topdf.mts cv.html --out=resume.pdf    # explicit path
+node .claude/skills/resume-pdf/topdf.mts cv.html --width=210 --pad=8 # page width, bottom pad (mm)
+node .claude/skills/resume-pdf/topdf.mts cv.html --side=14           # left/right margins (mm)
+node .claude/skills/resume-pdf/topdf.mts cv.html --scale=0.95        # shrink the content
+node .claude/skills/resume-pdf/topdf.mts browsers                    # which Chromium it will use
 ```
 
 Flags: `--browser=<path>` (or `CHROME_PATH`), `--force` to overwrite an existing PDF.

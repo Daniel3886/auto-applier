@@ -36,7 +36,7 @@ export class CredsService {
     private readonly login: LoginSource = profileEmail,
   ) {}
 
-  /** The same store the `credentials.mjs` CLI uses. */
+  /** The same store the `credentials.mts` CLI uses. */
   private store = () => import('@job-search/lib/credentials-store.mts');
 
   async match(origin: string): Promise<LoginSummary[]> {

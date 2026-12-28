@@ -81,11 +81,11 @@ PROFILE_QA      = lib/profile-qa.mts
 RESOLVE_FIELDS  = lib/resolve-fields.mts
 STORIES         = lib/stories.mts
 SALARY_QUOTE    = lib/salary-quote.mts
-CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mjs
-PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mjs
-RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mjs
-APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mjs
-REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mjs
+CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mts
+PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mts
+RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mts
+APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mts
+REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mts
 EXTRACT_FORM    = .claude/skills/apply-to-jobs/browser/extract-form.js
 BROWSER_GUIDE   = .claude/skills/apply-to-jobs/browser/README.md
 ATS_REGISTRY    = lib/ats/
@@ -103,7 +103,7 @@ below.
   OneTap.Work and records every result there, so there is nothing to do without it. Name
   the fix — add the OneTap.Work connector in Claude Code's settings. Never fall back to
   applying without recording the status.
-- **Run `scripts/preflight.mjs` first, and stop on the first red line.** One list covers the
+- **Run `scripts/preflight.mts` first, and stop on the first red line.** One list covers the
   data repo, `paths.resumeRepo` (a moved repo leaves it pointing at a folder that is gone),
   the plan server **and the folder it was started from** (a server left over from an old
   checkout answers 500 while the extension still reports "connected"), the built extension,
@@ -112,9 +112,9 @@ below.
   must be `true` (Chrome open, extension loaded). Skipping this and discovering the same
   failures one by one cost a whole run (2026-12-09). The three checks below are what it runs
   for the resume and the server.
-- **A resume is configured.** Run `scripts/check-resume.mjs`; exit 1 means stop and
+- **A resume is configured.** Run `scripts/check-resume.mts`; exit 1 means stop and
   point the user at `setup` (resume step).
-- **The autofill plan server is running.** Run `scripts/check-server.mjs`; exit 1 means start
+- **The autofill plan server is running.** Run `scripts/check-server.mts`; exit 1 means start
   it (`pnpm dev:server` in `apps/autofill/`, left running in the background — you may start it
   yourself) and re-check before the first browser step. Without it the Applier extension has
   no CV list, fills nothing from the profile and **cannot save a password** after a sign-in
@@ -1033,7 +1033,7 @@ account, was it ever confirmed by a sign-in? Then, on the portal's page:
    if a new password was typed — press **Save**). Carry on with the application.
 4. The page shows an error instead? Press **Fill login** once more; if it is still refused the
    password on file is stale — park the vacancy (§ Parking a vacancy) naming the portal,
-   and **remove the record** (`credentials.mjs remove --domain=<host>`) unless a sign-in to
+   and **remove the record** (`credentials.mts remove --domain=<host>`) unless a sign-in to
    that host ever succeeded. A password that never worked is not a credential; leaving it
    makes the next run fill a dead login. Never press "Forgot password" yourself: the user
    decides whether to reset, or signs in their own way.
@@ -1059,7 +1059,7 @@ account, was it ever confirmed by a sign-in? Then, on the portal's page:
    parks the vacancy.
 
 You **never read, type, log or echo a password yourself**: the extension holds it, the page
-receives it, and `credentials.mjs` prints one only on an explicit `get`/`add` for the user.
+receives it, and `credentials.mts` prints one only on an explicit `get`/`add` for the user.
 One password per site, ever — never reuse one across portals. Take the login (the profile
 e-mail) from the extension; never invent a username.
 

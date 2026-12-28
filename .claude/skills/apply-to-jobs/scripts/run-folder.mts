@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Makes one vacancy's run folder and copies its resume in under the name a recruiter sees.
 //
-//   run-folder.mjs --run <run-id> --company "<Company>" --vacancy <vacancyId> [--cv <pdf>] [--json]
+//   run-folder.mts --run <run-id> --company "<Company>" --vacancy <vacancyId> [--cv <pdf>] [--json]
 //
 // Without --cv it only makes the folder and prints its path, so every step of a run writes to
 // the same folder (salary.json before the resume exists, for one).
@@ -21,14 +21,21 @@ import { requireDataDir } from "../../../../lib/data-dir.mts";
 export const RUN_ID = /^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$/;
 
 // "<Company>_<vacancyId>": spaces become hyphens; the underscore is the separator, so it goes.
-export function vacancyDirName(company, vacancyId) {
+export function vacancyDirName(company: string, vacancyId: string) {
   const slug = company.trim().replace(/[\\/:*?"<>|_]+/g, " ").trim().replace(/\s+/g, "-");
   if (!slug) throw new Error("--company is empty once cleaned");
   if (!/^[A-Za-z0-9]+$/.test(vacancyId)) throw new Error(`--vacancy is not a vacancy id: ${vacancyId}`);
   return `${slug}_${vacancyId}`;
 }
 
-export function prepare(dataDir, { run, company, vacancy, cv }) {
+export interface RunFolder {
+  run: string;
+  company: string;
+  vacancy: string;
+  cv?: string | undefined;
+}
+
+export function prepare(dataDir: string, { run, company, vacancy, cv }: RunFolder) {
   if (!RUN_ID.test(run)) throw new Error(`--run must be <YYYY-MM-DD>-<slug>, got: ${run}`);
   if (cv === undefined) {
     const dirName = vacancyDirName(company, vacancy);
@@ -65,19 +72,19 @@ export function prepare(dataDir, { run, company, vacancy, cv }) {
   };
 }
 
-function main(argv) {
-  const args = {};
+function main(argv: string[]) {
+  const args: Partial<RunFolder> = {};
   let json = false;
   for (let i = 0; i < argv.length; i++) {
-    const key = argv[i].replace(/^--/, "");
+    const key = argv[i]!.replace(/^--/, "");
     if (key === "json") json = true;
-    else if (["run", "company", "vacancy", "cv"].includes(key) && argv[i + 1] !== undefined) args[key] = argv[++i];
+    else if (["run", "company", "vacancy", "cv"].includes(key) && argv[i + 1] !== undefined) args[key as keyof RunFolder] = argv[++i]!;
     else return usage(`unknown argument: ${argv[i]}`);
   }
-  const missing = ["run", "company", "vacancy"].filter((k) => !args[k]);
+  const missing = (["run", "company", "vacancy"] as const).filter((k) => !args[k]);
   if (missing.length) return usage(`missing --${missing.join(", --")}`);
   try {
-    const result = prepare(requireDataDir(), args);
+    const result = prepare(requireDataDir(), args as RunFolder); // the required ones were checked above
     if (json) console.log(JSON.stringify(result, null, 2));
     else console.log(`${result.action}: ${result.cv ?? result.dir}`);
     if (result.cvNamesVacancy === false) {
@@ -85,14 +92,14 @@ function main(argv) {
     }
     return 0;
   } catch (err) {
-    console.error(err.message);
+    console.error((err as Error).message);
     return 1;
   }
 }
 
-function usage(msg) {
-  console.error(`${msg}\nusage: run-folder.mjs --run <run-id> --company "<Company>" --vacancy <vacancyId> [--cv <pdf>] [--json]`);
+function usage(msg: string) {
+  console.error(`${msg}\nusage: run-folder.mts --run <run-id> --company "<Company>" --vacancy <vacancyId> [--cv <pdf>] [--json]`);
   return 1;
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(main(process.argv.slice(2)));
+if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) process.exit(main(process.argv.slice(2)));

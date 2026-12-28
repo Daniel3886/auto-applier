@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import {
   PLACEHOLDERS, checkStructure, escapeHtml, fill, locate, outputPath, parseBlocks,
   readCvName, renderSkills, skillsLine, slug, validate,
-} from '../render.mjs';
+} from '../render.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SCRIPT = join(ROOT, '.claude/skills/resume-render/render.mjs');
+const SCRIPT = join(ROOT, '.claude/skills/resume-render/render.mts');
 const EXAMPLE_BASE = join(ROOT, 'templates/data-repo/CV_Base.example.html');
 
 const HEAD = '<html><head><style>.a{font-weight:700}.b{font-size:10pt}</style></head><body>'
@@ -19,7 +19,7 @@ const HEAD = '<html><head><style>.a{font-weight:700}.b{font-size:10pt}</style></
   + '<p class="s"><span class="b">[Summary placeholder]</span></p>'
   + '<p class="h"><span class="a">SKILLS</span></p>';
 const TAIL = '<p class="h"><span class="a">EDUCATION</span></p></body></html>';
-const page = (skillsMarkup) => `${HEAD}${skillsMarkup}${TAIL}`;
+const page = (skillsMarkup: string) => `${HEAD}${skillsMarkup}${TAIL}`;
 
 const BLOCKS = {
   title: 'Senior Frontend Engineer',
@@ -39,7 +39,7 @@ Frontend: React, Next.js
 Backend & Data: Node.js, <PostgreSQL>
 `;
 
-const withTitleAndSummary = (html) => html
+const withTitleAndSummary = (html: string) => html
   .replace(PLACEHOLDERS.title, escapeHtml(BLOCKS.title))
   .replace(PLACEHOLDERS.summary, escapeHtml(BLOCKS.summary));
 
@@ -92,7 +92,7 @@ describe('locate', () => {
 });
 
 describe('skillsLine', () => {
-  const lineOf = (html) => skillsLine(html, locate(html, PLACEHOLDERS.skills), PLACEHOLDERS.skills);
+  const lineOf = (html: string) => skillsLine(html, locate(html, PLACEHOLDERS.skills), PLACEHOLDERS.skills);
 
   it('takes the whole paragraph the placeholder sits in', () => {
     const line = '<p class="x1"><span class="y2">[skills placeholder]</span></p>';
@@ -115,7 +115,7 @@ describe('skillsLine', () => {
     ['other text on the same line', '<p><span>Skills: [skills placeholder] and more</span></p>'],
     ['a nested list inside the list item', '<ul><li><span>[skills placeholder]</span><ul><li>x</li></ul></li></ul>'],
     ['no paragraph or list item at all', '<div>[skills placeholder]</div>'],
-  ]) {
+  ] as [string, string][]) {
     it(`refuses ${name}`, () => {
       const html = name === 'no paragraph or list item at all' ? `<html><body>${markup}</body></html>` : page(markup);
       assert.throws(() => lineOf(html), /must sit alone on its own line/);
@@ -133,11 +133,11 @@ describe('renderSkills', () => {
   });
 
   it('makes the category bold and the items regular', () => {
-    assert.ok(lines[0].includes('<span style="font-weight:700">Frontend</span><span style="font-weight:400">: React, Next.js</span>'));
+    assert.ok(lines[0]!.includes('<span style="font-weight:700">Frontend</span><span style="font-weight:400">: React, Next.js</span>'));
   });
 
   it('escapes &, < and > from the blocks', () => {
-    assert.ok(lines[1].includes('Backend &amp; Data</span><span style="font-weight:400">: Node.js, &lt;PostgreSQL&gt;</span>'));
+    assert.ok(lines[1]!.includes('Backend &amp; Data</span><span style="font-weight:400">: Node.js, &lt;PostgreSQL&gt;</span>'));
   });
 });
 
@@ -190,16 +190,18 @@ describe('fill', () => {
 
   it('works on a Google Docs export whatever its class names are', () => {
     const example = readFileSync(EXAMPLE_BASE, 'utf8');
-    const renumbered = example.replace(/\bc(\d+)\b/g, (_, n) => `c${Number(n) + 40}`);
+    const renumbered = example.replace(/\bc(\d+)\b/g, (_, n: string) => `c${Number(n) + 40}`);
     for (const html of [example, renumbered]) {
       const out = fill(html, BLOCKS);
       const skillsParagraph = html.match(/<p class="([^"]*)"><span class="([^"]*)">\[skills placeholder\]/i);
-      assert.ok(out.includes(`<p class="${skillsParagraph[1]}"><span class="${skillsParagraph[2]}"><span style="font-weight:700">Frontend</span>`));
+      assert.ok(out.includes(`<p class="${skillsParagraph![1]}"><span class="${skillsParagraph![2]}"><span style="font-weight:700">Frontend</span>`));
     }
   });
 });
 
 describe('file name', () => {
+  const titled = (title: string) => ({ ...BLOCKS, title });
+
   it('reads resumeFileName from resume-config.json without the .pdf, CV otherwise', () => {
     const dir = tempDir();
     try {
@@ -220,16 +222,16 @@ describe('file name', () => {
   });
 
   it('puts the vacancy into the folder and honours --out', () => {
-    const path = outputPath({ title: 'Senior Frontend Engineer' }, new Map([['company', 'Acme_cm1']]));
+    const path = outputPath(titled('Senior Frontend Engineer'), new Map([['company', 'Acme_cm1']]));
     assert.match(path, /\/out\/Acme_cm1-Senior-Frontend-Engineer\/[^/]+\.html$/);
-    assert.equal(outputPath({ title: 't' }, new Map([['out', '-']])), '-');
+    assert.equal(outputPath(titled('t'), new Map([['out', '-']])), '-');
   });
 });
 
 describe('command line', () => {
-  const run = (args, cwd) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
+  const run = (args: string[], cwd: string) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8' });
 
-  const withFiles = (baseHtml, blocksMd, fn) => {
+  const withFiles = (baseHtml: string, blocksMd: string, fn: (dir: string) => void) => {
     const dir = tempDir();
     try {
       writeFileSync(join(dir, 'base.html'), baseHtml);

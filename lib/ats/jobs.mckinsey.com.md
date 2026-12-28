@@ -17,5 +17,5 @@ Job page on `www.mckinsey.com` → "Apply Now" is a plain same-tab link to
 - **Never press the extension's Create account twice for one portal.** It generates and saves a new
   password each time; when the first run has already registered the account (or the user finished the
   captcha and submitted), the second password is wrong and sign-in fails ("An account with this email
-  already exists", then "username or password may be incorrect"). Check `credentials.mjs status` first and
+  already exists", then "username or password may be incorrect"). Check `credentials.mts status` first and
   sign in instead; if the account exists but the password is lost, only the user can reset it.

@@ -6,17 +6,17 @@
 // without ever seeing a password.
 //
 // Usage
-//   node credentials.mjs status --domain=<host> [--domain=<host> ...]
+//   node credentials.mts status --domain=<host> [--domain=<host> ...]
 //        secret-free: does an account exist, and was it ever confirmed by a sign-in?
 //        exit 0 = every host has a verified account, 1 = some only unverified/missing, 2 = none known
-//   node credentials.mjs list [--secrets]        # passwords are masked unless asked for
-//   node credentials.mjs get --domain=<host>     # "Company: login - password"
-//   node credentials.mjs add --domain=<host> --company="<Name>" [--login=<email>]
+//   node credentials.mts list [--secrets]        # passwords are masked unless asked for
+//   node credentials.mts get --domain=<host>     # "Company: login - password"
+//   node credentials.mts add --domain=<host> --company="<Name>" [--login=<email>]
 //                            [--url=<signup url>] [--note="..."] [--length=20]
 //        generates a password, stores it unverified and prints it. The extension does this
 //        itself on a sign-up form ("Create account"); this is the manual fallback.
-//   node credentials.mjs verify --domain=<host> [--login=<email>]   # a sign-in worked
-//   node credentials.mjs remove --domain=<host> [--login=<email>]
+//   node credentials.mts verify --domain=<host> [--login=<email>]   # a sign-in worked
+//   node credentials.mts remove --domain=<host> [--login=<email>]
 //
 // The store is credentials.json in the data repo. It holds real credentials for real
 // accounts: same no-public-remote rule as profile.json, stories.json.
@@ -34,6 +34,7 @@ import {
   matchLevel,
   normalizeHost,
   saveStore,
+  type Entry,
 } from "../../../../lib/credentials-store.mts";
 
 export { generatePassword }; // importers of the old location keep working
@@ -54,14 +55,14 @@ const RUN_AS_CLI = process.argv[1] && fileURLToPath(import.meta.url) === process
 
 const args = process.argv.slice(2);
 const cmd = args[0];
-const flag = (name) => {
+const flag = (name: string) => {
   const hits = args.filter((a) => a.startsWith(`--${name}=`)).map((a) => a.slice(name.length + 3));
   return hits.length ? hits : null;
 };
-const one = (name) => (flag(name) || [null])[0];
-const has = (name) => args.includes(`--${name}`);
-const mask = (p) => p.slice(0, 2) + "…".repeat(6) + p.slice(-2);
-const forHost = (entries, host, login, { dead = false } = {}) =>
+const one = (name: string) => (flag(name) || [null])[0];
+const has = (name: string) => args.includes(`--${name}`);
+const mask = (p: string) => p.slice(0, 2) + "…".repeat(6) + p.slice(-2);
+const forHost = (entries: Entry[], host: string, login?: string | null, { dead = false } = {}) =>
   entries.filter((e) => (dead || !isDead(e)) && matchLevel(e.domain, host) && (!login || e.login === login));
 
 if (!RUN_AS_CLI) {
@@ -82,9 +83,9 @@ if (!RUN_AS_CLI) {
       missing++;
     } else if (hits.some((e) => e.verified)) {
       const e = hits.find((x) => x.verified);
-      console.log(`${d}: account (${e.login})`);
+      console.log(`${d}: account (${e!.login})`);
     } else {
-      console.log(`${d}: account created, not yet confirmed by a sign-in (${hits[0].login})`);
+      console.log(`${d}: account created, not yet confirmed by a sign-in (${hits[0]!.login})`);
       unverified++;
     }
   }

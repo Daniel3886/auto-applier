@@ -3,7 +3,7 @@
 // OneTap.Work still holds as SAVED, so not applied to. A parked one carries its pending.md;
 // one without a pending.md was not reached. Settled ones (applied, closed) are only counted.
 //
-//   remaining.mjs --run <run-id> --saved <file>... [--write]
+//   remaining.mts --run <run-id> --saved <file>... [--write]
 //
 // --saved  the SAVED queue saved to a file after the run's last status write, every page.
 // --write  also writes the list to data/runs/<run-id>/remaining.md.
@@ -17,12 +17,22 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { requireDataDir } from "../../../../lib/data-dir.mts";
-import { blockersOf, parseVacancyDir, savedIndex } from "./parked.mjs";
+import { blockersOf, parseVacancyDir, savedIndex, type SavedVacancy } from "./parked.mts";
 
-export function remaining(dataDir, runId, saved) {
+interface Item {
+  vacancyId: string;
+  company: string;
+  title: string | null;
+  link: string | null;
+  state: "not-reached" | "parked";
+  blocker: string | null | undefined;
+  todo: string[];
+}
+
+export function remaining(dataDir: string, runId: string, saved: Map<string, SavedVacancy>) {
   const runDir = join(dataDir, "runs", runId);
   if (!existsSync(runDir) || !statSync(runDir).isDirectory()) throw new Error(`no run folder runs/${runId}`);
-  const items = [];
+  const items: Item[] = [];
   let settled = 0;
   for (const name of readdirSync(runDir).sort()) {
     const parsed = parseVacancyDir(name);
@@ -48,7 +58,7 @@ export function remaining(dataDir, runId, saved) {
   return { runId, settled, items };
 }
 
-export function toMarkdown({ runId, settled, items }) {
+export function toMarkdown({ runId, settled, items }: ReturnType<typeof remaining>) {
   const parked = items.filter((i) => i.state === "parked");
   const unreached = items.filter((i) => i.state === "not-reached");
   const out = [
@@ -64,14 +74,14 @@ export function toMarkdown({ runId, settled, items }) {
   return `${out.join("\n")}\n`;
 }
 
-function main(argv) {
-  const savedFiles = [];
-  let run = null;
+function main(argv: string[]) {
+  const savedFiles: string[] = [];
+  let run: string | null = null;
   let write = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--write") write = true;
-    else if (argv[i] === "--run" && argv[i + 1]) run = argv[++i];
-    else if (argv[i] === "--saved" && argv[i + 1]) savedFiles.push(argv[++i]);
+    else if (argv[i] === "--run" && argv[i + 1]) run = argv[++i]!;
+    else if (argv[i] === "--saved" && argv[i + 1]) savedFiles.push(argv[++i]!);
     else return usage(`unknown argument: ${argv[i]}`);
   }
   if (!run || !savedFiles.length) return usage("--run and --saved are required");
@@ -83,14 +93,14 @@ function main(argv) {
     process.stdout.write(markdown);
     return 0;
   } catch (err) {
-    console.error(err.message);
+    console.error((err as Error).message);
     return 1;
   }
 }
 
-function usage(msg) {
-  console.error(`${msg}\nusage: remaining.mjs --run <run-id> --saved <file>... [--write]`);
+function usage(msg: string) {
+  console.error(`${msg}\nusage: remaining.mts --run <run-id> --saved <file>... [--write]`);
   return 1;
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(main(process.argv.slice(2)));
+if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) process.exit(main(process.argv.slice(2)));

@@ -7,11 +7,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SCRIPT = join(ROOT, '.claude/skills/resume-pdf/topdf.mjs');
+const SCRIPT = join(ROOT, '.claude/skills/resume-pdf/topdf.mts');
 const PERSONA_CV = join(ROOT, 'fixtures/persona/CV_Base.html');
 
-let dir;
-const run = (args, env = {}) => spawnSync(process.execPath, [SCRIPT, ...args], {
+let dir: string;
+const run = (args: string[], env = {}) => spawnSync(process.execPath, [SCRIPT, ...args], {
   encoding: 'utf8', cwd: dir, env: { ...process.env, CHROME_PATH: '', PUPPETEER_EXECUTABLE_PATH: '', ...env }, timeout: 60_000,
 });
 
@@ -25,7 +25,7 @@ beforeAll(() => {
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-describe('topdf.mjs command line', () => {
+describe('topdf.mts command line', () => {
   it('prints usage and exits 2 without a file', () => {
     const r = run([]);
     assert.equal(r.status, 2);
@@ -61,7 +61,7 @@ describe('topdf.mjs command line', () => {
   });
 });
 
-describe.skipIf(!browserFound)('topdf.mjs with a real browser', () => {
+describe.skipIf(!browserFound)('topdf.mts with a real browser', () => {
   it('prints a resume as a single page next to the html', () => {
     copyFileSync(PERSONA_CV, join(dir, 'Daniel_Nowak_CV.html'));
     const r = run(['Daniel_Nowak_CV.html']);

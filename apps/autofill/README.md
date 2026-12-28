@@ -27,7 +27,7 @@ page ── content script ──▶ background worker ──▶ localhost serve
 
 ```sh
 cd apps/autofill && pnpm install
-pnpm dev:server                 # leave running (check: node ../.claude/skills/apply-to-jobs/scripts/check-server.mjs)
+pnpm dev:server                 # leave running (check: node ../.claude/skills/apply-to-jobs/scripts/check-server.mts)
 pnpm --filter @applier/extension build
 ```
 
@@ -165,7 +165,7 @@ read from the page after the submit — the form is gone and no error text shows
 `credentials.json` is schema 2 (`id`, `domain` = the exact host, `login`, `password`, `verified`,
 `createdAt`, `updatedAt`, `lastUsedAt`, `createdBy`); schema-1 files are read as they are and
 upgraded on the next save. `verified: false` is an account the extension created that no
-sign-in has confirmed yet. The CLI (`.claude/skills/apply-to-jobs/scripts/credentials.mjs`:
+sign-in has confirmed yet. The CLI (`.claude/skills/apply-to-jobs/scripts/credentials.mts`:
 `status`, `list`, `get`, `add`, `verify`, `remove`) works on the same file.
 
 **Reloading.** Reload the extension in `chrome://extensions` once (the manifest carries a `key`,

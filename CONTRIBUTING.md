@@ -49,10 +49,10 @@ A skill's `SKILL.md` says how to *run* it. This section says what to keep in min
 A step that runs the same way for every vacancy (fetch, parse, compare, list) belongs in a
 script, not in the agent's reasoning: a script costs no tokens per vacancy and gives the same
 answer on every run. The agent keeps the judgment: verdicts, answers, what to submit. A script
-is a lookup, like `skills.mjs`, never a decision-maker.
+is a lookup, like `skills.mts`, never a decision-maker.
 
 - Save a large MCP response to a file and let a script read it, rather than reading it in the
-  conversation (`parked.mjs --saved`, `remaining.mjs --saved`, `triage.mts batch`,
+  conversation (`parked.mts --saved`, `remaining.mts --saved`, `triage.mts batch`,
   `check.mts companies`).
 - During a run, a one-off helper goes in the session's scratch directory, never in `data/` or
   this repo.

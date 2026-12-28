@@ -5,24 +5,24 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findAllVacancyFolders, findVacancyFolders } from '../find-vacancy-folders.mjs';
+import { findAllVacancyFolders, findVacancyFolders } from '../find-vacancy-folders.mts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SCRIPT = join(ROOT, '.claude/skills/organize-by-status/organize.mjs');
+const SCRIPT = join(ROOT, '.claude/skills/organize-by-status/organize.mts');
 
 const ID_A = 'cmvphewsn000y0doh6zit7uhr';
 const ID_B = 'cmwamhix10m7rom0f8yrjnjqm';
 
-let out;
+let out: string;
 
-const vacancy = (...parts) => {
+const vacancy = (...parts: string[]) => {
   const dir = join(out, ...parts);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'Daniel_Nowak_CV.html'), '<html></html>');
   return dir;
 };
 
-const run = (map, ...flags) => {
+const run = (map: object, ...flags: string[]) => {
   const mapPath = join(out, '..', 'mapping.json');
   writeFileSync(mapPath, JSON.stringify(map));
   const r = spawnSync(process.execPath, [SCRIPT, `--map=${mapPath}`, `--dir=${out}`, ...flags], { encoding: 'utf8' });
@@ -63,7 +63,7 @@ describe('findVacancyFolders', () => {
   });
 });
 
-describe('organize.mjs', () => {
+describe('organize.mts', () => {
   it('is a dry run without --apply', () => {
     const src = vacancy(`Acme_${ID_A}-Senior-Frontend-Engineer`);
     const r = run({ byId: { [ID_A]: 'APPLIED' } });

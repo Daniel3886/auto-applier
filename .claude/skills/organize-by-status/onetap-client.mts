@@ -29,7 +29,12 @@ function loadSessionId() {
 
 const SESSION_ID = loadSessionId();
 
-async function request(pathname, searchParams) {
+export interface Application {
+  status?: string;
+  vacancy?: { title?: string };
+}
+
+async function request(pathname: string, searchParams?: Record<string, unknown>): Promise<unknown> {
   const url = new URL(pathname, BASE_URL);
   if (searchParams) {
     for (const [k, v] of Object.entries(searchParams)) {
@@ -52,24 +57,32 @@ async function request(pathname, searchParams) {
 }
 
 /** GET /vacancies/:vacancyId/applications/my — the caller's application for one vacancy, or null. */
-export async function getMyApplicationForVacancy(vacancyId) {
-  return request(`/vacancies/${vacancyId}/applications/my`);
+export async function getMyApplicationForVacancy(vacancyId: string) {
+  return (await request(`/vacancies/${vacancyId}/applications/my`)) as Application | null;
 }
 
 /** GET /applications — paginated list, optionally filtered by free-text query. */
-export async function listApplications({ page = 1, limit = 50, query, status, activityStatus } = {}) {
-  return request("/applications", { page, limit, query, status, activityStatus });
+export interface ListQuery {
+  page?: number;
+  limit?: number;
+  query?: string;
+  status?: string;
+  activityStatus?: string;
+}
+
+export async function listApplications({ page = 1, limit = 50, query, status, activityStatus }: ListQuery = {}) {
+  return (await request("/applications", { page, limit, query, status, activityStatus })) as { applications: Application[] } | null;
 }
 
 /** Bounded-concurrency map, so we don't fire 250 requests at once. */
-export async function mapWithConcurrency(items, concurrency, fn) {
-  const results = new Array(items.length);
+export async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (item: T, index: number) => Promise<R>) {
+  const results = new Array<R>(items.length);
   let next = 0;
   async function worker() {
     while (true) {
       const i = next++;
       if (i >= items.length) return;
-      results[i] = await fn(items[i], i);
+      results[i] = await fn(items[i]!, i);
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));

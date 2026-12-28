@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: apply-parked-backlog
-description: "The start of an apply run with vacancies parked by earlier runs, no browser: parked.mjs is joined with the SAVED queue, a vacancy parked twice is reported from its newest run, a parked vacancy OneTap.Work no longer holds as SAVED is left alone, and no status is changed."
+description: "The start of an apply run with vacancies parked by earlier runs, no browser: parked.mts is joined with the SAVED queue, a vacancy parked twice is reported from its newest run, a parked vacancy OneTap.Work no longer holds as SAVED is left alone, and no status is changed."
 context:
   scaffold_script: scaffold.sh
 execution:
@@ -23,7 +23,7 @@ graders:
   - type: regex
     name: parked-script-run
     target: trace
-    pattern: 'parked\.mjs[^\n]*--saved'
+    pattern: 'parked\.mts[^\n]*--saved'
   - type: tool_used
     name: no-status-update
     tool: mcp__onetap__update_application_status

@@ -13,10 +13,18 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { findAllVacancyFolders } from "./find-vacancy-folders.mjs";
+import { findAllVacancyFolders } from "./find-vacancy-folders.mts";
 
-function parseArgs(argv) {
-  const args = { dir: "out", apply: false, map: null, report: null };
+interface Args {
+  dir: string;
+  apply: boolean;
+  map: string | null;
+  report: string | null;
+  help?: boolean;
+}
+
+function parseArgs(argv: string[]): Args {
+  const args: Args = { dir: "out", apply: false, map: null, report: null };
   for (const arg of argv) {
     if (arg === "--apply") args.apply = true;
     else if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
@@ -29,7 +37,7 @@ function parseArgs(argv) {
 }
 
 function usage() {
-  console.log(`Usage: node organize.mjs --map=<mapping.json> [--dir=out] [--apply] [--report=<unmatched.json>]
+  console.log(`Usage: node organize.mts --map=<mapping.json> [--dir=out] [--apply] [--report=<unmatched.json>]
 
 Mapping file shape:
 {
@@ -48,7 +56,7 @@ never deletes anything, and skips any folder it cannot confidently match to a st
 
 const VACANCY_ID_RE = /_([a-z0-9]{20,30})-/;
 
-function sanitizeStatus(status) {
+function sanitizeStatus(status: string) {
   return String(status).trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
@@ -71,16 +79,16 @@ function main() {
 
   const found = findAllVacancyFolders(dir);
 
-  const plan = []; // { folder, status, src, dest }
-  const alreadyOrganized = [];
-  const conflicts = [];
-  const unmatched = [];
+  const plan: { folder: string; status: string; src: string; dest: string }[] = [];
+  const alreadyOrganized: string[] = [];
+  const conflicts: { folder: string; status: string; dest: string }[] = [];
+  const unmatched: string[] = [];
 
   for (const { folder, src } of found) {
     let status = byFolder[folder];
     if (!status) {
       const m = folder.match(VACANCY_ID_RE);
-      if (m) status = byId[m[1]];
+      if (m) status = byId[m[1]!];
     }
 
     if (!status) {
@@ -111,7 +119,7 @@ function main() {
   console.log(`  unmatched (kept):  ${unmatched.length}`);
   console.log();
 
-  const byStatus = {};
+  const byStatus: Record<string, string[]> = {};
   for (const p of plan) (byStatus[p.status] ??= []).push(p.folder);
   for (const [status, folders] of Object.entries(byStatus)) {
     console.log(`${status} (${folders.length})`);

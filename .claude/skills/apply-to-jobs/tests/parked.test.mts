@@ -3,19 +3,20 @@ import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { SCRIPTS, makeDataDir } from "./helpers.mjs";
+import { SCRIPTS, makeDataDir } from "./helpers.mts";
+import type { Reported } from "../scripts/parked.mts";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
 
-const put = (rel, text, when) => {
+const put = (rel: string, text: string, when?: Date) => {
   const file = data.path(rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   if (when) utimesSync(file, when, when);
 };
 
-const saved = (...ids) => ({
+const saved = (...ids: string[]) => ({
   total: ids.length,
   applications: ids.map((vacancyId) => ({
     status: "SAVED",
@@ -24,12 +25,13 @@ const saved = (...ids) => ({
   })),
 });
 
-const parked = (...args) => {
-  const r = data.run("parked.mjs", ...args, "--json");
+const parked = (...args: string[]): Reported[] => {
+  const r = data.run("parked.mts", ...args, "--json");
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 };
-const byId = (items) => Object.fromEntries(items.map((i) => [i.vacancyId, i]));
+type Id = "cmvac1" | "cmvac2" | "cmvac3" | "cmvac5" | "cmvac9";
+const byId = (items: Reported[]) => Object.fromEntries(items.map((i) => [i.vacancyId, i])) as Record<Id, Reported>;
 
 beforeAll(() => {
   // Parked twice: an unanswered question first, a sign-in wall in the later run.
@@ -51,7 +53,7 @@ beforeAll(() => {
   put("saved.json", JSON.stringify(saved("cmvac1", "cmvac2", "cmvac9")));
 });
 
-describe("parked.mjs", () => {
+describe("parked.mts", () => {
   it("lists every vacancy with a pending.md once, and nothing else", () => {
     const ids = parked().map((i) => i.vacancyId).sort();
     assert.deepEqual(ids, ["cmvac1", "cmvac2", "cmvac3", "cmvac5"]);
@@ -105,20 +107,20 @@ describe("parked.mjs", () => {
   });
 
   it("refuses a SAVED queue with a page missing, rather than call its vacancies settled", () => {
-    const r = data.run("parked.mjs", "--saved", data.path("page1.json"));
+    const r = data.run("parked.mts", "--saved", data.path("page1.json"));
     assert.equal(r.status, 1);
     assert.match(r.stderr, /incomplete SAVED queue: 1 of 2/);
   });
 
   it("says the list was checked even when every parked vacancy is settled", () => {
     put("none.json", JSON.stringify(saved()));
-    const r = data.run("parked.mjs", "--saved", data.path("none.json"));
+    const r = data.run("parked.mts", "--saved", data.path("none.json"));
     assert.match(r.stdout, /Still SAVED: 0/);
     assert.doesNotMatch(r.stdout, /not checked/);
   });
 
   it("the text report groups open vacancies by blocker and lists closed ones apart", () => {
-    const r = data.run("parked.mjs", "--saved", data.path("saved.json"));
+    const r = data.run("parked.mts", "--saved", data.path("saved.json"));
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Still SAVED: 2/);
     assert.match(r.stdout, /account \(1\)\n {2}Company cmvac1 — Role cmvac1 \(cmvac1\)/);
@@ -129,13 +131,13 @@ describe("parked.mjs", () => {
 
   it("refuses a file that is not a get_my_applications response", () => {
     put("bad.json", JSON.stringify({ vacancies: [] }));
-    const r = data.run("parked.mjs", "--saved", data.path("bad.json"));
+    const r = data.run("parked.mts", "--saved", data.path("bad.json"));
     assert.equal(r.status, 1);
     assert.match(r.stderr, /not a get_my_applications response/);
   });
 
   it("without a data repo, says how to make one instead of crashing", () => {
-    const gone = spawnSync(process.execPath, [join(SCRIPTS, "parked.mjs")], {
+    const gone = spawnSync(process.execPath, [join(SCRIPTS, "parked.mts")], {
       env: { ...process.env, APPLIER_DATA_DIR: data.path("does-not-exist") },
       encoding: "utf8",
     });
@@ -147,7 +149,7 @@ describe("parked.mjs", () => {
   it("an empty data repo has nothing parked", () => {
     const empty = makeDataDir();
     try {
-      const r = empty.run("parked.mjs");
+      const r = empty.run("parked.mts");
       assert.equal(r.status, 0, r.stderr);
       assert.match(r.stdout, /No parked vacancies/);
     } finally {

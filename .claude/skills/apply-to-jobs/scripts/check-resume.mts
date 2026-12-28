@@ -2,7 +2,7 @@
 // Reports which resume mode apply-config.json puts the user in and whether it
 // actually works, so setup (and a doubtful user) can see it without a run.
 //
-//   check-resume.mjs
+//   check-resume.mts
 //
 // Exit 0: usable (tailored with PDFs, tailored without any yet, or a base PDF).
 // Exit 1: nothing usable is configured / a configured path is missing.
@@ -14,9 +14,9 @@ import { requireDataDir } from "../../../../lib/data-dir.mts";
 const cfgPath = join(requireDataDir(), "apply-config.json");
 const cfg = existsSync(cfgPath) ? JSON.parse(readFileSync(cfgPath, "utf8")) : {};
 const { resumeRepo, baseResume } = cfg.paths ?? {};
-const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
-const isPdf = (p) => existsSync(p) && statSync(p).isFile() && /\.pdf$/i.test(p);
-const say = (msg) => console.log(msg);
+const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
+const isPdf = (p: string) => existsSync(p) && statSync(p).isFile() && /\.pdf$/i.test(p);
+const say = (msg: string) => console.log(msg);
 let ok = true;
 
 if (resumeRepo) {

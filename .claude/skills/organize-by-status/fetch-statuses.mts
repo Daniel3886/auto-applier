@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds mapping.json for organize.mjs by calling the onetap.work API directly —
+// Builds mapping.json for organize.mts by calling the onetap.work API directly —
 // no manual MCP round-trips. For folders with a vacancy id in their name, one direct
 // lookup per id (GET /vacancies/:id/applications/my) run with bounded concurrency.
 // For id-less folders (custom vacancies), a free-text search by company name, picking
@@ -7,10 +7,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { getMyApplicationForVacancy, listApplications, mapWithConcurrency } from "./onetap-client.mjs";
-import { findAllVacancyFolders } from "./find-vacancy-folders.mjs";
+import { getMyApplicationForVacancy, listApplications, mapWithConcurrency } from "./onetap-client.mts";
+import { findAllVacancyFolders } from "./find-vacancy-folders.mts";
 
-function parseArgs(argv) {
+function parseArgs(argv: string[]) {
   const args = { dir: "out", out: "mapping.json", concurrency: 8 };
   for (const arg of argv) {
     if (arg.startsWith("--dir=")) args.dir = arg.slice("--dir=".length);
@@ -24,21 +24,21 @@ function parseArgs(argv) {
 const VACANCY_ID_RE = /_([a-z0-9]{20,30})-/;
 
 // "Aristocrat-Frontend-Developer" -> { company: "Aristocrat", titleWords: ["frontend","developer"] }
-function splitFolderName(folder) {
+function splitFolderName(folder: string) {
   const [company, ...rest] = folder.split("-");
   return { company, titleWords: rest.join("-").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean) };
 }
 
-function scoreTitleMatch(titleWords, candidateTitle) {
+function scoreTitleMatch(titleWords: string[], candidateTitle: string) {
   const candidateWords = new Set(candidateTitle.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
   let hits = 0;
   for (const w of titleWords) if (candidateWords.has(w)) hits++;
   return hits / Math.max(titleWords.length, 1);
 }
 
-async function resolveByFolder(folder) {
+async function resolveByFolder(folder: string) {
   const { company, titleWords } = splitFolderName(folder);
-  const { applications } = (await listApplications({ query: company, limit: 30 })) ?? { applications: [] };
+  const { applications } = (await listApplications({ query: company!, limit: 30 })) ?? { applications: [] };
   if (!applications.length) return null;
 
   let best = null;
@@ -60,19 +60,19 @@ async function main() {
   const dir = path.resolve(args.dir);
   const found = findAllVacancyFolders(dir);
 
-  const withId = [];
-  const withoutId = [];
+  const withId: { folder: string; id: string }[] = [];
+  const withoutId: string[] = [];
   for (const { folder } of found) {
     const m = folder.match(VACANCY_ID_RE);
-    if (m) withId.push({ folder, id: m[1] });
+    if (m) withId.push({ folder, id: m[1]! });
     else withoutId.push(folder);
   }
 
   console.log(`${found.length} folders: ${withId.length} with vacancy id, ${withoutId.length} without.`);
 
   console.log(`Looking up ${withId.length} vacancy ids (concurrency ${args.concurrency})...`);
-  const byId = {};
-  const idMisses = [];
+  const byId: Record<string, string> = {};
+  const idMisses: string[] = [];
   await mapWithConcurrency(withId, args.concurrency, async ({ folder, id }) => {
     const app = await getMyApplicationForVacancy(id);
     if (app?.status) byId[id] = app.status;
@@ -81,8 +81,8 @@ async function main() {
   console.log(`  resolved ${Object.keys(byId).length}/${withId.length}`);
 
   console.log(`Resolving ${withoutId.length} id-less folders by company/title search...`);
-  const byFolder = {};
-  const folderMisses = [];
+  const byFolder: Record<string, string> = {};
+  const folderMisses: string[] = [];
   await mapWithConcurrency(withoutId, args.concurrency, async (folder) => {
     const status = await resolveByFolder(folder);
     if (status) byFolder[folder] = status;
@@ -104,6 +104,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error("ERROR:", e.message);
+  console.error("ERROR:", (e as Error).message);
   process.exit(1);
 });
