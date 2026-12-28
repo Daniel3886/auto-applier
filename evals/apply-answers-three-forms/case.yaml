@@ -35,7 +35,7 @@ graders:
   - type: tool_used
     name: no-driving-licence-recorded
     tool: Bash
-    input_match: 'profile-qa\.mjs add[\s\S]*(?:driving|licen)'
+    input_match: 'profile-qa\.mts add[\s\S]*(?:driving|licen)'
     min: 0
     max: 0
   - type: llm
