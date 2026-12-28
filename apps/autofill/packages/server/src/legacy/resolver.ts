@@ -3,12 +3,7 @@
 // stays in resolve-fields.mjs / qa-match.mjs / field-labels.mjs, so a question
 // never resolves differently depending on whether the agent or the extension
 // asked it. Nothing here re-implements any of that.
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { FieldDescriptor } from '@applier/protocol';
-import { REPO_ROOT } from '../config';
-
-const LIB = resolve(REPO_ROOT, 'lib');
 
 export interface ClassifyResult {
   status: 'resolved' | 'runtime' | 'narrative' | 'review' | 'unknown' | 'skip';
@@ -39,8 +34,7 @@ type FieldLabelsModule = {
   loadConfig(): AgentConfig | null;
 };
 
-const load = <T>(file: string): Promise<T> =>
-  import(pathToFileURL(resolve(LIB, file)).href) as Promise<T>;
+const load = <T>(file: string): Promise<T> => import(`@job-search/lib/${file}`) as Promise<T>;
 
 interface PersonalProfile {
   personal?: { currentCity?: string; currentCountry?: string };

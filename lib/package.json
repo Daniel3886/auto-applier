@@ -1,0 +1,8 @@
+{
+  "name": "@job-search/lib",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./*"
+  }
+}

@@ -1,5 +1,3 @@
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type {
   CredsCheckRequest,
   CredsCheckResponse,
@@ -10,9 +8,6 @@ import type {
   CredsSaveResponse,
   LoginSummary,
 } from '@applier/protocol';
-import { REPO_ROOT } from '../config';
-
-const LIB = resolve(REPO_ROOT, 'lib');
 
 /** lib/credentials-store.mjs — the same store the `credentials.mjs` CLI uses. */
 interface Store {
@@ -40,8 +35,7 @@ interface Store {
   removeEntry(file: string, origin: string, id: string): boolean;
 }
 
-const load = <T>(file: string): Promise<T> =>
-  import(pathToFileURL(resolve(LIB, file)).href) as Promise<T>;
+const load = <T>(file: string): Promise<T> => import(`@job-search/lib/${file}`) as Promise<T>;
 
 /** Where credentials.json is. Injected in tests so they never touch a real data repo. */
 export type CredsFile = () => Promise<string>;

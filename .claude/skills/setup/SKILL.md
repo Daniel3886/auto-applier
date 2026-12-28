@@ -129,7 +129,7 @@ resume with `[Position placeholder]`, `[Summary placeholder]` and `[skills place
 and `resume-config.json` (`resumeFileName`) in `data/`, replacing the `.example` files —
 `data/README.md` says how to write the placeholders. Do not write these for them: they
 are the user's own text. `apps/skills-rating/` is a local app for rating the skills
-(`cd apps/skills-rating && npm install && npm run dev`).
+(`pnpm install && pnpm --filter career-profile dev`).
 
 With this repo's own skills, `paths.resumeRepo` is `data/` itself: `resume-render` writes
 to `data/out/<Company>-<Position>/`, `organize-by-status` sorts that into

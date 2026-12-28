@@ -14,12 +14,14 @@ Thanks for helping. A few rules keep this repo safe to share:
 ## Checks
 
 ```sh
-pnpm install && pnpm typecheck && pnpm test # scripts: lib/tests/, .claude/skills/*/tests/, tests/
-cd apps/autofill && pnpm install && pnpm check   # typecheck, lint, format, vitest
+pnpm install                             # once: one workspace, one lockfile
+pnpm typecheck && pnpm -r test           # scripts and autofill unit tests
+cd apps/autofill && pnpm check           # typecheck, lint, format, vitest
+pnpm --filter career-profile typecheck   # the skills rating app
 ```
 
-`pnpm --filter @applier/e2e test` runs the Playwright suite and needs a browser. CI runs
-`pnpm typecheck` and `pnpm test`.
+`pnpm --filter @applier/e2e e2e` runs the Playwright suite and needs a browser. CI runs
+`pnpm typecheck`, the rating app's typecheck and `pnpm -r test`.
 
 Agent evals (`evals/run.sh`, see `evals/README.md`) are not part of CI. After changing a
 skill, re-run the evals it touches. The triage mocks are generated from
@@ -33,13 +35,14 @@ A skill's `SKILL.md` says how to *run* it. This section says what to keep in min
 ### Skills are modules
 
 - **Shared code lives in `lib/`.** A script, library or note that a second skill or an app
-  needs moves there, with its tests. One that a single skill uses stays in its folder.
+  needs moves there, with its tests. An app depends on it as `@job-search/lib`. One that a single skill uses stays in its folder.
 - **Name a skill, don't point into it.** "Use the `applications-check` skill", not a path to
   one of its files. `tests/skill-boundaries.test.mts` enforces this. `setup` and
   `migrate-data` are exempt: setting up and checking the other skills is their job.
 - **Secrets.** A script reads a secret from the environment first, then from a git-ignored
   `.env.local`: in the skill's folder, or in `data/` when it belongs to the candidate (the
-  ElevenLabs key). `SKILL.md` says never to print it or write it anywhere else.
+  ElevenLabs key). `SKILL.md` says never to print it or write it anywhere else. A committed `.env.example` (in the skill's
+  folder, or in `templates/data-repo/`) lists the names and where to get them.
 
 ### Scripts do the repeatable work
 

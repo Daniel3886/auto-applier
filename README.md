@@ -46,7 +46,7 @@ that essay questions are answered from. After that:
 - A [OneTap.Work](https://onetap.work) account with its MCP server connected: it is
   where saved vacancies come from and where each application is recorded.
 - Claude Code with Chrome and the Claude in Chrome extension.
-- pnpm, for the script tests and the `apps/autofill/` extension.
+- pnpm: one `pnpm install` at the root covers the script tests and both apps.
 - macOS or Linux. On Windows use WSL.
 
 ## Your resume
