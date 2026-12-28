@@ -1,5 +1,10 @@
 packages:
-  - 'packages/*'
+  - 'apps/autofill'
+  - 'apps/autofill/packages/*'
+  - 'apps/skills-rating'
+  - 'lib'
+# `pnpm -r test` covers the script tests at the root too.
+includeWorkspaceRoot: true
 # esbuild's postinstall only verifies/links its platform binary. Everything
 # else that wants to run scripts stays blocked until it is reviewed here.
 allowBuilds:

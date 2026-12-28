@@ -149,9 +149,8 @@ A local site for rating skills from 0 to 5. The data source and the place it sav
 to the file.
 
 ```bash
-cd apps/skills-rating
-npm install   # once
-npm run dev   # → http://localhost:5173
+pnpm install                       # once
+pnpm --filter career-profile dev   # → http://localhost:5173
 ```
 
 ### Using it
@@ -191,5 +190,5 @@ The CSV path can be overridden with the `SKILLS_CSV` variable (handy for experim
 
 ```bash
 cd apps/skills-rating
-SKILLS_CSV=/tmp/test.csv npm run dev
+SKILLS_CSV=/tmp/test.csv pnpm dev
 ```

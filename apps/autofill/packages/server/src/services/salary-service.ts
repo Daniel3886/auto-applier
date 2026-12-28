@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
-import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { FieldDescriptor, SalaryBand, SalaryQuote } from '@applier/protocol';
-import { REPO_ROOT } from '../config';
 
 const run = promisify(execFile);
-const SCRIPT = resolve(REPO_ROOT, 'lib/salary-quote.mjs');
+const SCRIPT = fileURLToPath(import.meta.resolve('@job-search/lib/salary-quote.mjs'));
 
 export type SalaryResult =
   | { status: 'quote'; quote: SalaryQuote }

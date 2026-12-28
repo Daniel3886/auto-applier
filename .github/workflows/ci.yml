@@ -4,7 +4,7 @@ on:
     branches: [main]
   pull_request:
 jobs:
-  scripts:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,31 +12,11 @@ jobs:
         with:
           node-version: 22
       - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: apps/autofill/package.json
-      - name: Install script tests
+      - name: Install
         run: pnpm install --frozen-lockfile
       - name: Typecheck scripts
         run: pnpm typecheck
-      - name: Script tests
-        run: pnpm test
-      - name: Install autofill
-        working-directory: apps/autofill
-        run: pnpm install --frozen-lockfile
-      - name: Autofill unit tests
-        working-directory: apps/autofill
-        run: pnpm test
-  skills-rating:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/skills-rating
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install
-        run: npm ci
-      - name: Typecheck
-        run: npm run typecheck
+      - name: Typecheck skills-rating
+        run: pnpm --filter career-profile typecheck
+      - name: Tests
+        run: pnpm -r test
