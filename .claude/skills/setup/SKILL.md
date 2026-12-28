@@ -14,6 +14,15 @@ of this repo (git-ignored): `criteria.md` and `linkedin/` for triage, `skills.cs
 parts the user will use. It is safe to re-run: it refuses to overwrite, and on a
 second run it picks up where the parts are still empty.
 
+Each part has its own file, read only when the user sets that part up:
+
+| Part | What it is for | File |
+|---|---|---|
+| Triage | sort new vacancies against their criteria | [`triage.md`](triage.md) |
+| Resumes | tailor one per vacancy | [`resumes.md`](resumes.md) |
+| Applying | fill and send application forms | [`applying.md`](applying.md) |
+| Interviews | prepare, practise, transcribe and review calls | [`interviews.md`](interviews.md) |
+
 ## 1. Check what exists
 
 ```sh
@@ -24,49 +33,35 @@ ls -d ../*-data
 - An old layout (a `.data-dir`, folders `../*-data`, or a `profile.json` in this
   repo's root) → hand over to the **`migrate-data`** skill and stop here.
 - No `data/` → § 2.
-- `data/` exists → skip to § 4 and fill only what is still empty: `criteria.md` with
+- `data/` exists → skip to § 4 and fill only the part the user named, or else what is still empty: `criteria.md` with
   `<…>` placeholders, `profile.json` whose fields are all `null`, no `skills.csv` /
   `CV_Base.html` (only the `.example` files). Say what is already done.
 
-## 2. Ask four things, in one message
+## 2. Ask three things, in one message
 
-1. **What will they use?** Triage (sort new vacancies against their criteria),
-   resumes (tailor one per vacancy), applying (fill and send application forms),
-   interviews (prepare, practise, transcribe and review calls). Any combination; all
-   four is the default.
+1. **What will they use?** Any combination of the four parts; all four is the default. Skip
+   this when the user already named a part.
 2. **Where should it live?** Default `data/` inside this repo, nothing to configure.
    If they already have a private data repo, they clone it into `data/` instead and
    this skill goes on at § 4. Anywhere outside this repo works too: the script then
    makes `data` a symlink to it and allows that folder once in
    `.claude/settings.local.json`.
-3. **How do they send a resume?** (only with applying)
-   - **Tailored per vacancy** (the default, and the only option with resumes) → pass
-     `--resume-repo=<absolute path of data/>`, see § 4b. Another repo that tailors
-     resumes works the same way, with its path.
-   - **One resume for everything** → the path of a finished PDF (`--resume-file`). It
-     goes out untailored with every application; `paths.baseResume`.
-   - **Not yet** → neither flag. The apply run will stop and ask for a resume.
-4. **Should it have a remote?** Only ever a **private** one, and only if they want
+3. **Should it have a remote?** Only ever a **private** one, and only if they want
    off-machine backup. Never create or add a public remote: the repo will hold a
    salary floor, a phone number, work-authorization status, every job they rejected
    and recordings of filled-in forms. Creating any remote is the user's call — ask,
    and do nothing if they do not say yes.
 
-Will they use LinkedIn for triage? Reading LinkedIn needs no account. Saving and
-dismissing jobs there needs their cookies in `linkedin/session.json`, and automating
-a logged-in session can get an account restricted. Default is no; ask it in § 4a, before the LinkedIn search.
-
 ## 3. Create it
 
 ```sh
-node lib/init-data-repo.mts \
-  [--dir=<path>] [--resume-repo=<path> | --resume-file=<path-to.pdf>]
+node lib/init-data-repo.mts [--dir=<path>]
 ```
 
 It copies the whole of `templates/data-repo/` (a blank `criteria.md`,
 `linkedin/filters.json` and an empty ledger; the resume examples; a skeleton
 `profile.json` with every field `null` and `apply-config.json`; `README.md`,
-`.gitignore`, empty `out/`, `runs/` and `triage/`), fills the resume paths, runs
+`.gitignore`, empty `out/`, `runs/` and `triage/`), runs
 `git init` with one commit, and, for a `--dir` elsewhere, links `data` to it and
 allows the folder in `.claude/settings.local.json`. It refuses a directory inside
 this repo other than `data/`, and one that already has a `profile.json`.
@@ -76,111 +71,15 @@ If they asked for a remote: `gh repo create <name> --private --source=data --pus
 
 ## 4. Fill the parts they use
 
-In this order, skipping the parts they do not use. Commit in the data repo after
-each one: `git -C data add -A && git -C data commit -m "feat(<part>): initial …"`.
+Read and follow the file of each part they use, in the order of the table above, and no
+other. Commit in the data repo after each one:
+`git -C data add -A && git -C data commit -m "feat(<part>): initial …"`.
 
-### 4a. Triage
+## 5. Finish
 
-#### `criteria.md`
-
-A blank file makes every verdict a guess. Walk the user through it section by
-section, asking for real decisions rather than abstractions: ask which of the
-last postings they rejected and why, which they would have taken, and what the
-floor is.
-
-1. The candidate in one line.
-2. Stack: disqualifying, explicitly fine, where "X or Y" stops.
-3. Role type: what they want, what they never want.
-4. Location: remote, hybrid and on-site, with the places each one allows.
-5. Salary: the floor, the target, how rates are compared.
-6. Companies: permanent bans and temporary holds.
-7. Seniority: the target and what lower levels are acceptable.
-8. Language.
-
-Write only what they said. An unknown stays a `<…>` placeholder and the first
-run will surface it as `UNDECIDED` with a question. Commit in the data repo:
-`git -C data add -A && git -C data commit -m "feat(criteria): initial rules"`.
-
-#### The LinkedIn search
-
-LinkedIn has no saved search, so `linkedin/filters.json` is it. Generate it from
-the onetap saved search instead of typing it:
-
-1. Call `get_my_filters` and save the response to `/tmp/onetap-filters.json`.
-2. Set `default_country` in `data/linkedin/filters.json` to the country their cities
-   are in, because `sync-filters` appends it to a city that has no verified geoId.
-3. Preview, then write:
+Each part's file ends with its own checks. Then:
 
 ```sh
-node lib/linkedin.mts sync-filters /tmp/onetap-filters.json --dry-run
-node lib/linkedin.mts sync-filters /tmp/onetap-filters.json
-```
-
-4. Show what a sweep would cost before anyone runs one:
-   `node lib/linkedin.mts search --dry-run`.
-
-If they do not use onetap, fill `keywords` and `locations` by hand from the
-template and the notes in `.claude/skills/job-triage/sources/LINKEDIN.md`.
-
-### 4b. Resumes
-
-The user puts their own `skills.csv` (every skill rated 0–5), `CV_Base.html` (the base
-resume with `[Position placeholder]`, `[Summary placeholder]` and `[skills placeholder]`)
-and `resume-config.json` (`resumeFileName`) in `data/`, replacing the `.example` files —
-`data/README.md` says how to write the placeholders. Do not write these for them: they
-are the user's own text. `apps/skills-rating/` is a local app for rating the skills
-(`pnpm install && pnpm --filter career-profile dev`).
-
-With this repo's own skills, `paths.resumeRepo` is `data/` itself: `resume-render` writes
-to `data/out/<Company>-<Position>/`, `organize-by-status` sorts that into
-`data/out/SAVED/…`, and the user puts their `skills.csv`, `CV_Base.html` and
-`resume-config.json` in `data/` (examples are in the template). With another repo, do not
-assume how it works — read its `README.md` and `.claude/skills/`. Either way, establish,
-and write down in `data/apply-config.json`:
-
-1. **Where finished PDFs land.** The autofill extension lists them from
-   `<resumeRepo>/out/SAVED/<Company>_<vacancyId>-<Title>/<any>.pdf`. If the repo uses a
-   different layout, say so to the user and either point `AUTOFILL_RESUME_OUT` at the
-   right folder or adapt its output; do not guess.
-2. **How to build one for a vacancy** (the command or skill that does it) — that is
-   what `apply-to-jobs` Phase 1 step 5 will call. Confirm it works once on a real
-   SAVED vacancy before the first run.
-3. **`resumeFileName`** — the name the PDF should carry when it is uploaded
-   (`data/apply-config.json`).
-
-Then run `node .claude/skills/apply-to-jobs/scripts/check-resume.mts`; it must say
-`mode: tailored` and, once one is built, find a PDF in `out/SAVED/`. Any other paths in
-`data/apply-config.json` (render scripts, base HTML) are the user's own notes for the agent,
-not read by the code — record only what you actually need.
-
-Tell the user in two lines what you found and what a run will do with their repo.
-
-With a single `--resume-file` there is nothing to wire: check the file opens and
-move on.
-
-### 4c. Applying: profile and stories
-
-Hand over to the **`profile-interview`** skill: a skeleton profile makes `apply-to-jobs`
-stop on every question. Then offer **`import-stories`**: the STAR stories that essay
-questions are answered from come from any material they hand over, or it interviews
-them.
-
-### 4d. Interviews
-
-Only with interviews. Ask whether they record their calls. Yes → follow
-[`interviews.md`](interviews.md). No or not yet → skip: `transcribe-interview` offers the
-same on the first recording.
-
-## 5. Verify
-
-Run the lines for the parts they use:
-
-```sh
-node lib/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
-node .claude/skills/job-triage/triage.mts sources               # triage: lists both sources
-node .claude/skills/resume-blocks/skills.mts list --min=4         # resumes: their strongest skills
-node lib/profile-qa.mts list     # applying: "No matching qa entries." for a new profile
-node .claude/skills/apply-to-jobs/scripts/check-resume.mts        # applying: which resume mode works
 git -C data remote -v                                             # empty, or a private remote you created
 ```
 

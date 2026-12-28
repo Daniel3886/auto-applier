@@ -31,3 +31,10 @@ cannot back up `~/Interviews`. Tell the user this once, when the link is made.
 
 The user puts `ELEVENLABS_API_KEY=…` into `data/.env.local` (git-ignored) themselves. Never
 ask for the key in chat and never print it or the file.
+
+## Verify
+
+```bash
+ls -ld data/recordings                                  # a symlink to the folder they chose
+grep -c '^ELEVENLABS_API_KEY=.' data/.env.local         # 1 once the key is in; prints no value
+```

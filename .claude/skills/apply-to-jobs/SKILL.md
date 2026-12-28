@@ -113,7 +113,7 @@ below.
   failures one by one cost a whole run (2026-12-09). The three checks below are what it runs
   for the resume and the server.
 - **A resume is configured.** Run `scripts/check-resume.mts`; exit 1 means stop and
-  point the user at `setup` (resume step).
+  point the user at `setup` (applying part).
 - **The autofill plan server is running.** Run `scripts/check-server.mts`; exit 1 means start
   it (`pnpm dev:server` in `apps/autofill/`, left running in the background — you may start it
   yourself) and re-check before the first browser step. Without it the Applier extension has
