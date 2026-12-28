@@ -37,18 +37,19 @@ const SUMMARY = 'Senior Engineer specializing in React, TypeScript and Node.js, 
   + 'careful delivery of features from first idea to production. Hands-on experience with GCP, shipping reliable '
   + 'software together with product and design colleagues.';
 
-const blocks = ({ title = 'Senior Engineer', summary = SUMMARY, skills = 'Frontend: React, TypeScript, Next.js' } = {}) =>
+type Parts = { title?: string; summary?: string; skills?: string };
+const blocks = ({ title = 'Senior Engineer', summary = SUMMARY, skills = 'Frontend: React, TypeScript, Next.js' }: Parts = {}) =>
   `**Title:** ${title}\n\n**Summary:** ${summary}\n\n**Skills:**\n${skills}\n`;
 
-let dir;
-const file = (name) => join(dir, name);
+let dir: string;
+const file = (name: string) => join(dir, name);
 
-const tailor = (args, input, data = dir) => spawnSync(
+const tailor = (args: string[], input?: string, data = dir) => spawnSync(
   process.execPath,
   [SCRIPT, ...args],
   { encoding: 'utf8', input, cwd: dir, env: { ...process.env, TAILOR_DATA: data } },
 );
-const gate = (parts, extra = []) => tailor(['build', '--terms=React', '--blocks-only', ...extra], blocks(parts));
+const gate = (parts?: Parts, extra: string[] = []) => tailor(['build', '--terms=React', '--blocks-only', ...extra], blocks(parts));
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'tailor-test-'));
@@ -86,7 +87,7 @@ describe('build gates', () => {
     assert.match(r.stdout, /Blocks pass/);
   });
 
-  const rejected = [
+  const rejected: [string, Parts, RegExp][] = [
     ['a low-rated skill in the Summary', { summary: SUMMARY.replace('system design', 'data pipelines') }, /Data Pipelines \(1\)/],
     ['a low-rated skill in the Title', { title: 'Senior Java Engineer' }, /Java \(0\)/],
     ['a rating-3 skill in the Title', { title: 'Senior GCP Engineer' }, /Title names rating-3/],
@@ -108,7 +109,7 @@ describe('build gates', () => {
   }
 
   it('rejects vacancy terms with no row, in the prose or a category', () => {
-    const build = (parts) => tailor(['build', '--terms=React,Ruby on Rails,Full Stack', '--blocks-only'], blocks(parts));
+    const build = (parts?: Parts) => tailor(['build', '--terms=React,Ruby on Rails,Full Stack', '--blocks-only'], blocks(parts));
     for (const parts of [
       { title: 'Senior Ruby on Rails Engineer' },
       { summary: SUMMARY.replace('system design', 'Ruby on Rails') },
@@ -167,7 +168,7 @@ describe('build gates', () => {
     ['the Title', { title: 'Senior Rails Engineer' }],
     ['a category name', { skills: 'CoffeeScript: React' }],
     ['a spelling with a digit', { summary: SUMMARY.replace('system design', 'web3') }],
-  ]) {
+  ] as [string, Parts][]) {
     it(`rejects a technology with no row, unlisted in --terms, in ${where}`, () => {
       assert.match(gate(parts).stderr, /no rated row backs/);
     });
@@ -213,7 +214,7 @@ describe('build gates', () => {
 
   it('writes nothing when a gate fails, and the file when all pass', () => {
     const out = file('out/cv.html');
-    const build = (parts) => tailor(['build', '--terms=React'], blocks(parts));
+    const build = (parts?: Parts) => tailor(['build', '--terms=React'], blocks(parts));
     build({ title: 'Senior Java Engineer' });
     assert.equal(existsSync(out), false);
     // PDF needs a browser, so only the HTML step is asserted here
@@ -221,7 +222,17 @@ describe('build gates', () => {
     assert.match(readFileSync(out, 'utf8'), /Senior Engineer/);
   });
 
-  it('takes no flag that names a file to read or write', () => {
+  it('rejects a Summary phrase copied from the posting, without echoing the posting', () => {
+    writeFileSync(file('posting.md'), 'We expect careful delivery of features from first idea to production.\nSecret line.\n');
+    const r = gate(undefined, ['--posting=posting.md']);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stderr, /copies phrases from the vacancy.*careful delivery of features/);
+    assert.doesNotMatch(r.stderr, /Secret line/);
+    assert.equal(gate(undefined, ['--posting=vacancy.md']).status, 0);
+    assert.match(gate(undefined, ['--posting=nope.md']).stderr, /--posting file not found/);
+  });
+
+  it('takes no flag that names a file to write, or another base', () => {
     for (const flag of ['--out=/tmp/x', '--csv=fake.csv', '--base=fake.html']) {
       assert.match(tailor(['build', '--terms=React', flag], blocks()).stderr, /Unknown flag/);
     }
@@ -232,7 +243,7 @@ describe('build gates', () => {
     ['a hyphenated low-rated row', 'data-pipelines'],
     ['a known technology made of two row words', 'SQL Server'],
     ['a lower-case low-rated row', 'java'],
-  ]) {
+  ] as [string, string][]) {
     it(`rejects ${name}`, () => {
       assert.equal(gate({ summary: SUMMARY.replace('system design', summary) }).status, 1);
     });
@@ -343,7 +354,7 @@ describe('round 3 regressions', () => {
   });
 
   it('needs a row for a practice claimed in a sentence, not for one heading a line', () => {
-    const build = (parts) => tailor(['build', '--terms=React,DevOps,Observability', '--blocks-only'], blocks(parts));
+    const build = (parts?: Parts) => tailor(['build', '--terms=React,DevOps,Observability', '--blocks-only'], blocks(parts));
     assert.match(build({ summary: `${SUMMARY} Experienced in observability.` }).stderr, /no row in the base: Observability/);
     const r = build({ skills: 'DevOps: React' });
     assert.equal(r.status, 0, r.stderr);
@@ -407,10 +418,9 @@ describe('round 4 regressions', () => {
 });
 
 describe('round 5 regressions', () => {
-  const skills = ['React', 'Java', 'Node.js'];
-  const check = async (line) => {
+  const check = async (line: string) => {
     const { datedEntries, yearsProblem } = await import('../tailor.mts');
-    return yearsProblem('10+ years', datedEntries(`<p>${line}</p>`), 2026, skills);
+    return yearsProblem('10+ years', datedEntries(`<p>${line}</p>`), 2026);
   };
 
   it('counts no years from other engineering professions, listed or not', async () => {
@@ -433,7 +443,7 @@ describe('remaining risks', () => {
   it('rejects a common technology the base does not back, in any case and with no term for it', async () => {
     const { unlistedTech } = await import('../tailor.mts');
     const skills = [{ name: 'React', rating: 5 }, { name: 'JavaScript', rating: 5 }, { name: 'AWS (Lambda)', rating: 4 }, { name: 'Go', rating: 4 }];
-    const run = (summary) => unlistedTech({ title: '', summary, skills: [] }, skills).join();
+    const run = (summary: string) => unlistedTech({ title: '', summary, skills: [] }, skills).join();
     for (const name of ['kafka', 'terraform', 'ruby on rails', 'react native', 'java']) assert.match(run(`uses ${name} daily`), new RegExp(name, 'i'));
     assert.equal(run('React, JavaScript, aws, golang and lambda, with a go-to mindset'), '');
     assert.match(gate({ summary: SUMMARY.replace('system design', 'kafka') }).stderr, /does not back: Kafka/);
@@ -441,7 +451,7 @@ describe('remaining risks', () => {
 
   it('reads the field written after or around an engineering title', async () => {
     const { datedEntries, yearsProblem } = await import('../tailor.mts');
-    const check = (role) => yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026);
+    const check = (role: string) => yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026);
     for (const role of ['Aerospace Senior Engineer', 'Engineer, Aerospace', 'Senior Engineer (Civil)', 'Process Automation Engineer']) {
       assert.match(check(role) ?? '', /cover \(0\)/, role);
     }
@@ -454,7 +464,7 @@ describe('remaining risks', () => {
     const data = mkdtempSync(join(tmpdir(), 'tailor-force-'));
     for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
     const html = join(data, 'out/cv.html');
-    const build = (parts, extra = []) => tailor(['build', '--terms=React', ...extra], blocks(parts), data);
+    const build = (parts?: Parts, extra: string[] = []) => tailor(['build', '--terms=React', ...extra], blocks(parts), data);
     build();
     const first = readFileSync(html, 'utf8');
     assert.match(build({ title: 'Lead Engineer' }).stderr, /already exists/);
@@ -466,9 +476,9 @@ describe('remaining risks', () => {
 });
 
 describe('acceptance review 1', () => {
-  const check = async (role, technologies = ['Java', '.NET']) => {
+  const check = async (role: string) => {
     const { datedEntries, yearsProblem } = await import('../tailor.mts');
-    return yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026, technologies);
+    return yearsProblem('10+ years', datedEntries(`<p>${role} · 2010 – 2019</p>`), 2026);
   };
 
   it('counts no years from developers and engineers outside software', async () => {
@@ -487,7 +497,7 @@ describe('acceptance review 1', () => {
 });
 
 describe('acceptance review 2', () => {
-  const check = async (line) => {
+  const check = async (line: string) => {
     const { datedEntries, yearsProblem } = await import('../tailor.mts');
     return yearsProblem('10+ years', datedEntries(`<p>${line}</p>`), 2026);
   };

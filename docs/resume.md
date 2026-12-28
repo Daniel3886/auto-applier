@@ -69,16 +69,16 @@ The skill never changes `skills.csv` or `CV_Base.html` — it only reads them.
 
 ## Assembling the resume for a vacancy
 
-`.claude/skills/resume-render/` — a separate system: it writes nothing itself, it only puts
+`lib/render.mts` (the `resume-render` skill) — a separate system: it writes nothing itself, it only puts
 finished blocks into a copy of `CV_Base.html` in place of the `[Position placeholder]`,
 `[Summary placeholder]` and `[skills placeholder]` placeholders. The rest of the resume (contacts,
 experience, education, open source) is copied as is.
 
 ```bash
-node .claude/skills/resume-render/render.mts blocks.md --company="Acme"
-node .claude/skills/resume-render/render.mts blocks.md --company="Acme" --vacancy="<id>"
-node .claude/skills/resume-render/render.mts blocks.md --out=cv.html   # "-" = stdout
-node .claude/skills/resume-render/render.mts placeholders              # what the base declares
+node lib/render.mts blocks.md --company="Acme"
+node lib/render.mts blocks.md --company="Acme" --vacancy="<id>"
+node lib/render.mts blocks.md --out=cv.html   # "-" = stdout
+node lib/render.mts placeholders              # what the base declares
 ```
 
 `blocks.md` is the `resume-blocks` skill output as is (`Title`, `Summary`, `Skills` sections;
@@ -103,13 +103,13 @@ The script only reads `CV_Base.html` — only the user edits the base resume.
 
 ## A PDF as one long page
 
-`.claude/skills/resume-pdf/` — one more separate system: html → pdf where the paper height equals
+`lib/topdf.mts` (the `resume-pdf` skill) — one more separate system: html → pdf where the paper height equals
 the content height, so the file has exactly one page and no break in the middle of the text.
 
 ```bash
-node .claude/skills/resume-pdf/topdf.mts 'data/out/Acme-Senior-FE/<resumeFileName>.html'
-node .claude/skills/resume-pdf/topdf.mts cv.html --side=14   # side margins, mm
-node .claude/skills/resume-pdf/topdf.mts browsers            # which Chromium will be used
+node lib/topdf.mts 'data/out/Acme-Senior-FE/<resumeFileName>.html'
+node lib/topdf.mts cv.html --side=14   # side margins, mm
+node lib/topdf.mts browsers            # which Chromium will be used
 ```
 
 Flags: `--out=`, `--width=` (mm, default 210), `--pad=` (bottom padding, mm, default 8),
@@ -135,14 +135,14 @@ pnpm test   # vitest run, at the repo root
 Unit tests of the skill scripts on vitest, a dev dependency only: the scripts themselves still need
 nothing installed. They use made-up people only, never the data repo.
 
-- `resume-render/tests/render.test.mts` — `render.mts`: parsing the blocks, finding the placeholders (any letter
+- `lib/tests/render.test.mts` — `render.mts`: parsing the blocks, finding the placeholders (any letter
   case, split by formatting, missing), the skills line as a paragraph or a list item and the cases it
   refuses, escaping, the structure check, and that nothing outside the skills line changes.
 - `resume-blocks/tests/skills.test.mts` — `skills.mts` on a small csv: every verdict, spelling variants, `search`,
   `list` filters, and `check` (missing, optional, forbidden, misplaced and unasked rating-2 items).
 - `organize-by-status/tests/organize.test.mts` — `organize.mts` and folder discovery in a temp `out/`: dry run, moves
   by id and by folder name, re-sorting, conflicts, unmatched folders.
-- `resume-pdf/tests/topdf.test.mts` — `topdf.mts` argument handling; the real print to a one-page PDF runs only
+- `lib/tests/topdf.test.mts` — `topdf.mts` argument handling; the real print to a one-page PDF runs only
   when a Chromium is found.
 
 The agent itself is checked by the evals in `evals/` — real Claude runs of the skills against a

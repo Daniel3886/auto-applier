@@ -17,19 +17,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { outputPath, parseBlocks, vacancyProblem, validate, type Blocks } from '../../../lib/render.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
-const SKILLS = resolve(HERE, 'skills.mjs');
-const RENDER = resolve(HERE, '../resume-render/render.mjs');
-const TOPDF = resolve(HERE, '../resume-pdf/topdf.mjs');
+const SKILLS = resolve(HERE, 'skills.mts');
+const RENDER = resolve(ROOT, 'lib/render.mts');
+const TOPDF = resolve(ROOT, 'lib/topdf.mts');
 const OTHER_DATA = process.env.TAILOR_DATA;
 const DATA = OTHER_DATA ? resolve(OTHER_DATA) : resolve(ROOT, 'data');
 
 interface Skill { name: string; rating: number | null }
-interface Blocks { title: string; summary: string; skills: { category: string; items: string }[] }
 interface Rated { name: string; rating: number | null }
-/** What `skills.mjs check` says about an empty draft: every row the vacancy asks for. */
+/** What `skills.mts check` says about an empty draft: every row the vacancy asks for. */
 interface Asked {
   missing: Rated[];
   optionalMissing: Rated[];
@@ -40,12 +40,6 @@ export interface Coverage {
   optionalMissing: Rated[];
   weakNotRequired: string[];
   misplaced: { term: string; category: string }[];
-}
-interface Render {
-  parseBlocks(text: string): Blocks;
-  validate(blocks: Blocks): string[];
-  outputPath(blocks: Blocks, flags: Map<string, string>): string;
-  vacancyProblem(flags: Map<string, string>): string | null;
 }
 
 const run = (script: string, args: string[], input?: string) =>
@@ -73,6 +67,15 @@ function askedRows(terms: string[]): Asked {
   const r = run(SKILLS, ['check', '-', ...terms, '--json', `--csv=${dataFile('skills.csv')}`], '');
   if (!r.stdout) fail(r.stderr);
   return JSON.parse(r.stdout) as Asked;
+}
+
+/** Only ever names spans of the writer's own Summary, so the posting's file is not echoed back. */
+function copiedProblems(summary: string, posting: string): string[] {
+  if (!existsSync(posting)) fail(`Nothing written. --posting file not found: ${posting}`);
+  const r = run(SKILLS, ['overlap', '-', posting, '--json', `--csv=${dataFile('skills.csv')}`], summary);
+  if (!r.stdout) fail(r.stderr);
+  const spans = JSON.parse(r.stdout) as string[];
+  return spans.length ? [`Summary copies phrases from the vacancy (rewrite or remove): ${spans.join('; ')}`] : [];
 }
 
 // ─────────────────────────────────────────── brief
@@ -199,7 +202,7 @@ const same = (row: string, item: string) => noApi(row) === noApi(item)
   || (row.includes(' ') && key(row) === `${key(item)}s`);
 
 /**
- * The row a skills item names, by spelling only. `skills.mjs` matches loosely on purpose, for the
+ * The row a skills item names, by spelling only. `skills.mts` matches loosely on purpose, for the
  * agent to judge; nothing judges here, so "Preact" must not pass as "React".
  */
 export function rowOf(item: string, skills: Skill[]): Skill | null {
@@ -493,7 +496,6 @@ export function droppedLines(text: string, kept: number): string[] {
 // ─────────────────────────────────────────── build
 
 async function build(flags: Map<string, string>): Promise<void> {
-  const { parseBlocks, validate, outputPath, vacancyProblem } = await import(RENDER as string) as Render;
   const badId = vacancyProblem(flags);
   if (badId) fail(`Nothing written. ${badId}`);
   const text = readFileSync(0, 'utf8');
@@ -521,6 +523,7 @@ async function build(flags: Map<string, string>): Promise<void> {
     ...skillsShapeProblems(blocks, base),
     ...coverageProblems(report),
     ...droppedLines(text, blocks.skills.length),
+    ...(flags.has('posting') ? copiedProblems(blocks.summary, flags.get('posting')!) : []),
   ];
   if (problems.length) fail(`Nothing written. Fix these and run build again:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
@@ -562,9 +565,9 @@ async function build(flags: Map<string, string>): Promise<void> {
 
 const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
-  node tailor.mts build --terms="A,B" [--company=Acme] [--vacancy=<id>] [--blocks-only] [--force]  < blocks`;
+  node tailor.mts build --terms="A,B" [--company=Acme] [--vacancy=<id>] [--posting=<file>] [--blocks-only] [--force]  < blocks`;
 
-const VALUE_FLAGS = ['terms', 'company', 'vacancy'];
+const VALUE_FLAGS = ['terms', 'company', 'vacancy', 'posting'];
 const SWITCHES = ['blocks-only', 'force'];
 
 async function main(argv: string[]): Promise<void> {

@@ -1,11 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type { FieldDescriptor, FormField } from '@applier/protocol';
-import { REPO_ROOT } from '../config';
 import type { ClassifyResult, Resolver } from '../legacy/resolver';
 
-const DATA_DIR_LIB = resolve(REPO_ROOT, '.claude/skills/apply-to-jobs/scripts/lib/data-dir.mjs');
 const RUN_FOLDER = /^runs\/[A-Za-z0-9][\w.-]*\/[^/\\]+_[A-Za-z0-9]+$/;
 const HEADER = '| # | Question (as the form words it) | Answer | Source |\n|---|---|---|---|';
 const MARK = '<!-- written by autofill_read_form -->';
@@ -32,11 +29,9 @@ export class AnswerSheet {
     if (!RUN_FOLDER.test(dir)) {
       throw new Error(`sheet must be runs/<run-id>/<Company>_<vacancyId>, got: ${dir}`);
     }
-    const lib = (await import(pathToFileURL(DATA_DIR_LIB).href)) as {
-      dataPath(...parts: string[]): string;
-    };
-    const folder = lib.dataPath(dir);
-    if (!existsSync(folder)) throw new Error(`no ${dir}: make it with run-folder.mjs first`);
+    const { dataPath } = await import('@job-search/lib/data-dir.mts');
+    const folder = dataPath(dir);
+    if (!existsSync(folder)) throw new Error(`no ${dir}: make it with run-folder.mts first`);
     const path = resolve(folder, 'answers.md');
     if (existsSync(path) && !readFileSync(path, 'utf8').startsWith(MARK)) {
       throw new Error(`${dir}/answers.md was written by hand: not overwritten`);

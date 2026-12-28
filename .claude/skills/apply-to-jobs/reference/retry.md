@@ -13,7 +13,7 @@ A vacancy parked by an earlier run is not dead. Before leaving one parked again,
 3. **Account walls are routine** (Taleo, Avature, Workday): Applier **Create account**, then the portal's own button.
 4. **Do not trust prefilled data.** Resume parsers (Taleo) write nonsense names/employers — verify every field.
 5. **A new fact needed → one batched `AskUserQuestion`** with real options (education dates, "no Electron
-   experience"…), then `profile-qa.mjs add` so it is never asked again.
+   experience"…), then `profile-qa.mts add` so it is never asked again.
 6. **Park only what is truly the user's:** a voice/video recording, a CAPTCHA challenge, essays about
    things the user did that no story covers, "current pay" the user does not disclose. Say which, and
    leave the prepared values in `pending.md`.

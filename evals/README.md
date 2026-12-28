@@ -112,9 +112,9 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
   the quotes):
 
   ```sh
-  node .claude/skills/resume-render/render.mts fixtures/persona/Daniel_Nowak_CV.blocks.md \
+  node lib/render.mts fixtures/persona/Daniel_Nowak_CV.blocks.md \
     --base=fixtures/persona/CV_Base.html --out=/tmp/Daniel_Nowak_CV.html
-  node .claude/skills/resume-pdf/topdf.mts /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
+  node lib/topdf.mts /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
   cp /tmp/Daniel_Nowak_CV.pdf fixtures/persona/Daniel_Nowak_CV.pdf
   ```
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and

@@ -31,7 +31,7 @@ if it still is not there, leave the vacancy `SAVED` with a note as above.
 
 **When the link itself is gated, this stops here.** Teamtailor's verify link
 redirects to a Connect sign-in page rather than confirming (see
-`ats/teamtailor.com.md`), and signing in is out of scope. Then the vacancy stays
+`lib/ats/teamtailor.com.md`), and signing in is out of scope. Then the vacancy stays
 `SAVED` — but put the verification URL you found into the note, so the user
 clicks it without hunting through the mailbox. A recruiter's "thank you for
 applying" auto-reply is **not** proof the application completed; those arrive
@@ -63,7 +63,7 @@ account, was it ever confirmed by a sign-in? Then, on the portal's page:
    if a new password was typed — press **Save**). Carry on with the application.
 4. The page shows an error instead? Press **Fill login** once more; if it is still refused the
    password on file is stale — park the vacancy (§ Parking a vacancy) naming the portal,
-   and **remove the record** (`credentials.mjs remove --domain=<host>`) unless a sign-in to
+   and **remove the record** (`credentials.mts remove --domain=<host>`) unless a sign-in to
    that host ever succeeded. A password that never worked is not a credential; leaving it
    makes the next run fill a dead login. Never press "Forgot password" yourself: the user
    decides whether to reset, or signs in their own way.
@@ -89,6 +89,6 @@ account, was it ever confirmed by a sign-in? Then, on the portal's page:
    parks the vacancy.
 
 You **never read, type, log or echo a password yourself**: the extension holds it, the page
-receives it, and `credentials.mjs` prints one only on an explicit `get`/`add` for the user.
+receives it, and `credentials.mts` prints one only on an explicit `get`/`add` for the user.
 One password per site, ever — never reuse one across portals. Take the login (the profile
 e-mail) from the extension; never invent a username.

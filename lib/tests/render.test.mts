@@ -10,8 +10,8 @@ import {
   readCvName, renderSkills, skillsLine, slug, validate,
 } from '../render.mts';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SCRIPT = join(ROOT, '.claude/skills/resume-render/render.mts');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const SCRIPT = join(ROOT, 'lib/render.mts');
 const EXAMPLE_BASE = join(ROOT, 'templates/data-repo/CV_Base.example.html');
 
 const HEAD = '<html><head><style>.a{font-weight:700}.b{font-size:10pt}</style></head><body>'
@@ -289,7 +289,7 @@ describe('command line', () => {
 
 describe('blocks and folder names', () => {
   it('drops a bullet in front of a category, and keeps a non-Latin company name', async () => {
-    const { parseBlocks, slug } = await import('../render.mjs');
+    const { parseBlocks, slug } = await import('../render.mts');
     assert.equal(parseBlocks('Skills:\n- Backend: Node.js\n• Frontend: React').skills.map((s) => s.category).join(), 'Backend,Frontend');
     assert.equal(slug('Яндекс Такси'.normalize('NFC')).length > 0, true);
     assert.equal(slug('Łódź Acme'), 'odz-Acme');
@@ -298,7 +298,7 @@ describe('blocks and folder names', () => {
 
 describe('acceptance review 1', () => {
   it('drops any dash bullet and keeps hyphenated or mixed non-Latin company names apart', async () => {
-    const { parseBlocks, slug } = await import('../render.mjs');
+    const { parseBlocks, slug } = await import('../render.mts');
     assert.equal(parseBlocks('Skills:\n– A: x\n— B: y\n+ C: z').skills.map((s) => s.category).join(), 'A,B,C');
     assert.equal(slug('Ростелеком-Солар'), 'Ростелеком-Солар');
     assert.equal(slug('Яндекс 360'), 'Яндекс-360');
@@ -307,9 +307,9 @@ describe('acceptance review 1', () => {
 });
 
 describe('the folder autofill looks a resume up by', () => {
-  const folder = async (flags) => {
-    const { outputPath } = await import('../render.mjs');
-    return dirname(outputPath({ title: 'Dev' }, new Map(flags))).split('/').at(-1);
+  const folder = async (flags: [string, string][]) => {
+    const { outputPath } = await import('../render.mts');
+    return dirname(outputPath({ title: 'Dev', summary: '', skills: [] }, new Map(flags))).split('/').at(-1);
   };
   const id = 'cmtgy8k2j0001abcd1234efgh';
 
@@ -322,12 +322,12 @@ describe('the folder autofill looks a resume up by', () => {
 
   it('shortens a long company and never the id', async () => {
     const name = await folder([['company', 'International Business Consulting Group'.repeat(3)], ['vacancy', id]]);
-    assert.ok(name.endsWith(`_${id}-Dev`), name);
-    assert.ok(name.split('-Dev')[0].length <= 60, name);
+    assert.ok(name!.endsWith(`_${id}-Dev`), name);
+    assert.ok(name!.split('-Dev')[0]!.length <= 60, name);
   });
 
   it('refuses a value that is not a vacancy id', async () => {
-    const { vacancyProblem } = await import('../render.mjs');
+    const { vacancyProblem } = await import('../render.mts');
     for (const bad of ['', 'true', 'unknown', 'abc', 'CMTGY8K2J0001ABCD1234EFGH', 'https://onetap.work/job?id=abc', '../x', 'a'.repeat(300)]) {
       assert.ok(vacancyProblem(new Map([['vacancy', bad]])), bad);
     }

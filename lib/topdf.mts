@@ -19,7 +19,7 @@ import { dirname, resolve, relative, join, basename, extname } from 'node:path';
 import { homedir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, '../../..');
+const ROOT = resolve(HERE, '..');
 
 /** Default page width, mm (A4 — what the base resume is laid out for). */
 const WIDTH_MM = 210;

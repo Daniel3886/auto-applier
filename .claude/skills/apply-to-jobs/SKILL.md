@@ -77,15 +77,15 @@ they go to `data/triage/<date>.md` (see `apply-method-triage`).
 Paths inside this repo:
 
 ```
-PROFILE_QA      = .claude/skills/apply-to-jobs/scripts/profile-qa.mjs
-RESOLVE_FIELDS  = .claude/skills/apply-to-jobs/scripts/resolve-fields.mjs
-STORIES         = .claude/skills/apply-to-jobs/scripts/stories.mjs
-SALARY_QUOTE    = .claude/skills/apply-to-jobs/scripts/salary-quote.mjs
-CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mjs
-PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mjs
-RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mjs
-APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mjs
-REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mjs
+PROFILE_QA      = lib/profile-qa.mts
+RESOLVE_FIELDS  = lib/resolve-fields.mts
+STORIES         = lib/stories.mts
+SALARY_QUOTE    = lib/salary-quote.mts
+CREDENTIALS     = .claude/skills/apply-to-jobs/scripts/credentials.mts
+PARKED          = .claude/skills/apply-to-jobs/scripts/parked.mts
+RUN_FOLDER      = .claude/skills/apply-to-jobs/scripts/run-folder.mts
+APPLIED_NOTE    = .claude/skills/apply-to-jobs/scripts/applied-note.mts
+REMAINING       = .claude/skills/apply-to-jobs/scripts/remaining.mts
 REFERENCE       = .claude/skills/apply-to-jobs/reference/   read a file there when its trigger comes up
 EXTRACT_FORM    = .claude/skills/apply-to-jobs/browser/extract-form.js
 BROWSER_GUIDE   = .claude/skills/apply-to-jobs/browser/README.md
@@ -113,7 +113,7 @@ below.
   must be `true` (Chrome open, extension loaded). Skipping this and discovering the same
   failures one by one cost a whole run (2026-12-09).
 - A small round **!** bottom-left on a page mid-run means the autofill server is down: run
-  `scripts/check-server.mjs` and start it (`pnpm dev:server` in `apps/autofill/`, in the
+  `scripts/check-server.mts` and start it (`pnpm dev:server` in `apps/autofill/`, in the
   background). Without it nothing is filled and no password can be saved.
 - If `data/profile.json`'s structured sections (`personal`, `links`,
   `workAuthorization`, `location`, `compensation`, `availability`) are

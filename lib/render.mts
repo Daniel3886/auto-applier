@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve, relative } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, '../../..');
+const ROOT = resolve(HERE, '..');
 const DEFAULT_BASE = resolve(ROOT, 'data/CV_Base.html');
 const DEFAULT_OUT_DIR = resolve(ROOT, 'data/out');
 
@@ -231,7 +231,7 @@ export function vacancyFolder(company = '', vacancy = '') {
 }
 
 /** Why `--vacancy` cannot name a folder, or null. The shape is the one organize-by-status matches. */
-export function vacancyProblem(flags) {
+export function vacancyProblem(flags: Flags) {
   const id = flags.get('vacancy');
   return id === undefined || /^[a-z0-9]{20,30}$/.test(id)
     ? null

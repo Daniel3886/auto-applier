@@ -515,7 +515,7 @@ function main(argv: string[]) {
   if (command === 'overlap') {
     const [summaryPath, vacancyPath] = rest;
     if (!summaryPath || !vacancyPath) { console.error(USAGE); process.exit(2); }
-    const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
+    const read = (path: string) => readFileSync(path === '-' ? 0 : resolve(process.cwd(), path), 'utf8');
     // the base CV lies next to skills.csv
     const basePath = resolve(dirname(csvPath), 'CV_Base.html');
     const baseCv = existsSync(basePath) ? read(basePath) : '';

@@ -38,7 +38,8 @@ BLOCKS
 ```
 
 `--terms` is every technology, practice and domain the posting names, in its own spelling, whether
-or not the base has it. Add `--blocks-only` when only the text was asked for. The call writes
+or not the base has it. When the vacancy is a file, add `--posting="<that path>"`: the build then
+rejects phrases the Summary copies from it. Rewrite those in the base CV's own words. Add `--blocks-only` when only the text was asked for. The call writes
 nothing and lists what to fix when a gate fails: fix exactly that and run it again. A skills item
 must be a row of the base by name, and every name in the Title, Summary and category names must be
 one too: when the check rejects a word, reword or drop it, never work around it. `--force` only

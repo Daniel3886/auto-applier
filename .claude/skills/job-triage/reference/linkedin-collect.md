@@ -1,6 +1,6 @@
 # Collecting from LinkedIn
 
-**LinkedIn.** No login, no cookies — `sources/linkedin.mts` uses LinkedIn's
+**LinkedIn.** No login, no cookies — `lib/linkedin.mts` uses LinkedIn's
 public `jobs-guest` endpoints. (Only the *writes* in step 5 need a session.)
 
 A collect runs an hour or more, so it lives on its own: it is a separate
@@ -82,7 +82,7 @@ LinkedIn itself:
   it, and the snapshot carries `window_gap: {from, to}`. The run goes on — the
   choice was the candidate's — but the gap goes in the report (step 10).
 
-`--dry-run` on `sources/linkedin.mts search` shows the `f_TPR` each query will
+`--dry-run` on `lib/linkedin.mts search` shows the `f_TPR` each query will
 send before anything is spent.
 
 That runs search and fetch **interleaved**: each query's new postings are
