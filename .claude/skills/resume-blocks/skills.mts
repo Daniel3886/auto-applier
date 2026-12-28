@@ -11,9 +11,10 @@
  * Common flags: --json, --csv=<path to another skills.csv>
  */
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { unescapeHtml } from '../../../lib/html.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_CSV = resolve(HERE, '../../../data/skills.csv');
@@ -338,6 +339,15 @@ function phrases(text: string): Word[][] {
   return out.filter((p) => p.length > 0);
 }
 
+/** The text a reader of the base CV sees. A block tag ends a phrase, an inline one does not. */
+function htmlText(html: string): string {
+  return unescapeHtml(html
+    .replace(/<!--[\s\S]*?-->|<(style|script)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/<\/?(?:a|abbr|b|em|i|mark|small|span|strong|sub|sup|u)\b[^>]*>/gi, '')
+    .replace(/<[^>]*>/g, ' | '));
+}
+
 /** The words of a phrase as one string, padded so that `includes` matches whole words only. */
 const joined = (words: string[]) => ` ${words.join(' ')} `;
 
@@ -350,11 +360,15 @@ function isBaseVocabulary(words: string[], known: Set<string>): boolean {
   return reached[words.length]!;
 }
 
-/** Spans of the summary, as written there, that the vacancy also contains. */
-function overlap(summary: string, vacancy: string, skills: Skill[]) {
+/**
+ * Spans of the summary, as written there, that the vacancy also contains. A span the base CV
+ * contains too is the candidate's own wording, not a copy.
+ */
+function overlap(summary: string, vacancy: string, skills: Skill[], baseCv: string) {
   // the summary is one paragraph, so its line breaks mean nothing
   const flat = summary.replace(/\s+/g, ' ');
   const posting = phrases(vacancy).map((p) => joined(p.map((w) => w.text)));
+  const own = phrases(htmlText(baseCv)).map((p) => joined(p.map((w) => w.text)));
   const names = skills.flatMap((s) => [s.name, ...s.name.split(' / ')]);
   const known = new Set([...names, ...ROLE_WORDS].flatMap((n) => phrases(n).map((p) => joined(p.map((w) => w.text)))));
 
@@ -368,7 +382,8 @@ function overlap(summary: string, vacancy: string, skills: Skill[]) {
       // a span ending no further than the previous one is a piece of it
       if (end <= reported || end - start < MIN_SPAN) continue;
       reported = end;
-      if (!isBaseVocabulary(words.slice(start, end), known)) {
+      const span = words.slice(start, end);
+      if (!isBaseVocabulary(span, known) && !own.some((p) => p.includes(joined(span)))) {
         spans.add(flat.slice(phrase[start]!.start, phrase[end - 1]!.end));
       }
     }
@@ -470,7 +485,8 @@ function main(argv: string[]) {
 
   if (!command || flags.has('help')) { console.log(USAGE); process.exit(command ? 0 : 2); }
 
-  const skills = readSkills(flags.has('csv') ? resolve(process.cwd(), flags.get('csv')!) : DEFAULT_CSV);
+  const csvPath = flags.has('csv') ? resolve(process.cwd(), flags.get('csv')!) : DEFAULT_CSV;
+  const skills = readSkills(csvPath);
   const asJson = flags.has('json');
   const limit = Number(flags.get('limit') ?? 12);
 
@@ -498,7 +514,10 @@ function main(argv: string[]) {
     const [summaryPath, vacancyPath] = rest;
     if (!summaryPath || !vacancyPath) { console.error(USAGE); process.exit(2); }
     const read = (path: string) => readFileSync(resolve(process.cwd(), path), 'utf8');
-    const spans = overlap(read(summaryPath), read(vacancyPath), skills);
+    // the base CV lies next to skills.csv
+    const basePath = resolve(dirname(csvPath), 'CV_Base.html');
+    const baseCv = existsSync(basePath) ? read(basePath) : '';
+    const spans = overlap(read(summaryPath), read(vacancyPath), skills, baseCv);
     process.stdout.write(asJson ? `${JSON.stringify(spans, null, 2)}\n` : renderOverlap(spans));
     process.exit(spans.length > 0 ? 1 : 0);
   }

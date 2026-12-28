@@ -60,7 +60,8 @@ do not edit the file.
    Then read the Summary once against the portability test below, and run `overlap` on it: save
    the Summary alone to a file, and the posting's full text to another if it is not in one yet
    (temporary files, not in `data/`). Rewrite every span it reports in the base CV's own
-   vocabulary (`data/CV_Base.html`) or remove it, then run it again until it reports none. An empty
+   vocabulary (`data/CV_Base.html`) or remove it, then run it again until it reports none. A phrase that
+   `data/CV_Base.html` already has is not reported. An empty
    report does not replace the portability read: it only sees runs of three or more words.
    Run `check` on the Skills block and add whatever it reports as MISSING.
 6. **Check what the gates deleted**, which `check` cannot see: compare the posting's minimum years

@@ -186,6 +186,18 @@ describe('overlap', () => {
     assert.deepEqual(shared('Cares about testing and the culture.', 'testing culture').body, []);
   });
 
+  it('keeps a phrase the base CV next to skills.csv already has', () => {
+    const base = mkdtempSync(join(dir, 'base-'));
+    const csvCopy = join(base, 'skills.csv');
+    writeFileSync(csvCopy, 'skill,rating\nReact,5');
+    writeFileSync(join(base, 'CV_Base.html'), '<style>p {}</style><p>Built <b>strong</b>\n  testing culture &amp; more.</p><li>Trading</li><li>products team</li>');
+    const run = (text: string) => spawnSync(process.execPath, [SCRIPT, 'overlap', file(text), file(text), `--csv=${csvCopy}`, '--json'], { encoding: 'utf8' });
+
+    assert.deepEqual(JSON.parse(run('A strong testing culture.').stdout), []);
+    // list items are separate phrases, so this one is not in the base
+    assert.deepEqual(JSON.parse(run('Trading products team.').stdout), ['Trading products team']);
+  });
+
   it('passes a two-word match and exits 0', () => {
     const r = shared('Ships consumer products.', 'Consumer products for everyone.');
     assert.equal(r.code, 0);
