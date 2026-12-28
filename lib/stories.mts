@@ -13,33 +13,61 @@
 // `validate` is the guard that keeps that hand-edited file clean.
 //
 // Usage:
-//   stories.mjs find "<question or topic>" [--limit=N] [--full]
-//   stories.mjs show <story-id|about-id>
-//   stories.mjs list
-//   stories.mjs themes              the tag vocabulary, with what each means
-//   stories.mjs coverage            which themes have a story and which have none
-//   stories.mjs validate            exit 1 on any error
+//   stories.mts find "<question or topic>" [--limit=N] [--full]
+//   stories.mts show <story-id|about-id>
+//   stories.mts list
+//   stories.mts themes              the tag vocabulary, with what each means
+//   stories.mts coverage            which themes have a story and which have none
+//   stories.mts validate            exit 1 on any error
 
 import { readFileSync, existsSync } from "node:fs";
-import { THEMES, THEME_IDS, themesFor, looksLikeAbout, mentions } from "./story-themes.mjs";
-import { optionalDataPath } from "./data-dir.mjs";
+import { THEMES, THEME_IDS, themesFor, looksLikeAbout, mentions } from "./story-themes.mts";
+import { optionalDataPath } from "./data-dir.mts";
+
+type StarPart = "situation" | "task" | "action" | "result";
+/** An entry as the file holds it: hand-edited, so `validate` is what guarantees these. */
+type Story = Record<StarPart, string> & {
+  id: string;
+  title: string;
+  lang: string;
+  themes?: string[];
+  stack?: string[];
+  short?: string;
+  shortReviewed?: boolean;
+  variants?: unknown;
+  sources?: unknown;
+  bestFor?: unknown;
+  principles?: unknown;
+};
+interface About {
+  id: string;
+  title: string;
+  text: string;
+  lang: string;
+}
+interface Db {
+  $schemaVersion?: number;
+  answers?: unknown;
+  stories?: Story[];
+  about?: About[];
+}
 
 const SCHEMA_VERSION = 2;
-const STAR = ["situation", "task", "action", "result"];
+const STAR: StarPart[] = ["situation", "task", "action", "result"];
 const LANGS = ["en", "pl"];
 const STAR_MAX = 1200; // longer usually means two stories or a neighbouring section got merged in
 const SHORT_MAX = 400;
 
 const argv = process.argv.slice(2);
 const cmd = argv[0];
-const flag = (name, dflt) => {
+const flag = (name: string, dflt: number) => {
   const hit = argv.find((a) => a.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : dflt;
 };
-const has = (name) => argv.includes(`--${name}`);
+const has = (name: string) => argv.includes(`--${name}`);
 
 if (cmd === "themes") {
-  for (const id of THEME_IDS) console.log(`${id.padEnd(20)} ${THEMES[id].about}`);
+  for (const id of THEME_IDS) console.log(`${id.padEnd(20)} ${THEMES[id]!.about}`);
   process.exit(0);
 }
 
@@ -51,25 +79,25 @@ if (!STORIES_PATH || !existsSync(STORIES_PATH)) {
   );
   process.exit(1);
 }
-let db;
+let db: Db;
 try {
   db = JSON.parse(readFileSync(STORIES_PATH, "utf8"));
 } catch (e) {
-  console.error(`stories.json is not valid JSON: ${e.message}`);
+  console.error(`stories.json is not valid JSON: ${(e as Error).message}`);
   process.exit(1);
 }
-const stories = Array.isArray(db.stories) ? db.stories : [];
-const about = Array.isArray(db.about) ? db.about : [];
+const stories: Story[] = Array.isArray(db.stories) ? db.stories : [];
+const about: About[] = Array.isArray(db.about) ? db.about : [];
 
-const oneLine = (s, n = 160) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
+const oneLine = (s: string, n = 160) => (s || "").replace(/\s+/g, " ").trim().slice(0, n);
 
 // ---------------------------------------------------------------- validate
 
 function validate() {
-  const errors = [];
-  const warnings = [];
-  const err = (where, msg) => errors.push(`${where}: ${msg}`);
-  const warn = (where, msg) => warnings.push(`${where}: ${msg}`);
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const err = (where: string, msg: string) => errors.push(`${where}: ${msg}`);
+  const warn = (where: string, msg: string) => warnings.push(`${where}: ${msg}`);
 
   if (db.$schemaVersion !== SCHEMA_VERSION) {
     err("file", `$schemaVersion must be ${SCHEMA_VERSION} (got ${JSON.stringify(db.$schemaVersion)})`);
@@ -79,13 +107,13 @@ function validate() {
   }
 
   const seen = new Set();
-  const checkId = (where, id) => {
+  const checkId = (where: string, id: unknown) => {
     if (typeof id !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) err(where, `id must be kebab-case, got ${JSON.stringify(id)}`);
     else if (seen.has(id)) err(where, `duplicate id "${id}"`);
     seen.add(id);
   };
   // Things that must never sit inside a story: they belong elsewhere or to someone else.
-  const leaks = (where, text, lang) => {
+  const leaks = (where: string, text: string, lang: string) => {
     if (/\bWhy [A-Z][\w&.-]*( [A-Z][\w&.-]*)?\s*:/.test(text)) err(where, 'contains a "Why <Company>:" section — company-specific, does not belong here');
     if (/salary|wynagrodzen|\b\d[\d ,.]*\s*(PLN|zł|EUR|USD)\b/i.test(text)) err(where, "mentions salary or money — compensation lives in profile.json only");
     if (lang === "en" && /[а-яіїєґА-ЯІЇЄҐ]/.test(text)) err(where, "Cyrillic text in an English entry");
@@ -96,8 +124,8 @@ function validate() {
     const where = `stories[${i}] ${s.id ?? "(no id)"}`;
     checkId(where, s.id);
     if (!s.title || typeof s.title !== "string") err(where, "title missing");
-    if (!Array.isArray(s.themes) || !s.themes.length) err(where, "themes missing — tag it from `stories.mjs themes`");
-    else for (const t of s.themes) if (!THEMES[t]) err(where, `unknown theme "${t}" (see \`stories.mjs themes\`)`);
+    if (!Array.isArray(s.themes) || !s.themes.length) err(where, "themes missing — tag it from `stories.mts themes`");
+    else for (const t of s.themes) if (!THEMES[t]) err(where, `unknown theme "${t}" (see \`stories.mts themes\`)`);
     if (!Array.isArray(s.stack)) err(where, "stack must be an array (may be empty)");
     if (!LANGS.includes(s.lang)) err(where, `lang must be one of ${LANGS.join("/")}`);
     for (const k of STAR) {
@@ -129,7 +157,7 @@ function validate() {
 
 // ---------------------------------------------------------------- printing
 
-function printStory(s, { full, matched = [] } = {}) {
+function printStory(s: Story, { full = false, matched = [] }: { full?: boolean; matched?: string[] } = {}) {
   const themes = (s.themes || []).map((t) => (matched.includes(t) ? `*${t}` : t)).join(", ");
   console.log(`\n[${s.id}]  ${s.title}  (${s.lang})`);
   console.log(`  themes: ${themes}${s.stack?.length ? `   stack: ${s.stack.join(", ")}` : ""}`);
@@ -137,7 +165,7 @@ function printStory(s, { full, matched = [] } = {}) {
   if (full) for (const k of STAR) console.log(`  ${k.toUpperCase()}: ${s[k].replace(/\n/g, "\n    ")}`);
 }
 
-function printAbout(a, full) {
+function printAbout(a: About, full: boolean) {
   console.log(`\n[${a.id}]  ${a.title}  (${a.lang})`);
   console.log(`  ${full ? a.text.replace(/\n/g, "\n  ") : oneLine(a.text, 220)}`);
 }
@@ -149,7 +177,7 @@ if (cmd === "validate") {
 } else if (cmd === "find") {
   const query = argv[1];
   if (!query) {
-    console.error('Usage: stories.mjs find "<question or topic>"');
+    console.error('Usage: stories.mts find "<question or topic>"');
     process.exit(1);
   }
   const limit = Number(flag("limit", 4));
@@ -162,7 +190,7 @@ if (cmd === "validate") {
     .map((s) => {
       const shared = (s.themes || []).filter((t) => hits[t]);
       const stackHits = (s.stack || []).filter((w) => mentions(query, w));
-      const score = shared.reduce((n, t) => n + Math.min(hits[t], 2), 0) + 1.5 * stackHits.length;
+      const score = shared.reduce((n, t) => n + Math.min(hits[t]!, 2), 0) + 1.5 * stackHits.length;
       return { s, score, shared };
     })
     .sort((a, b) => b.score - a.score);
@@ -204,12 +232,12 @@ if (cmd === "validate") {
   console.log(`\n${about.length} about entries:`);
   for (const a of about) console.log(`  [${a.id}] ${a.title}`);
 } else if (cmd === "coverage") {
-  const by = Object.fromEntries(THEME_IDS.map((t) => [t, []]));
-  for (const s of stories) for (const t of s.themes || []) if (by[t]) by[t].push(s.id);
-  const empty = THEME_IDS.filter((t) => !by[t].length);
-  for (const t of THEME_IDS) if (by[t].length) console.log(`${t.padEnd(20)} ${by[t].length}  ${by[t].join(", ")}`);
+  const by: Record<string, string[]> = Object.fromEntries(THEME_IDS.map((t) => [t, []]));
+  for (const s of stories) for (const t of s.themes || []) by[t]?.push(s.id);
+  const empty = THEME_IDS.filter((t) => !by[t]!.length);
+  for (const t of THEME_IDS) if (by[t]!.length) console.log(`${t.padEnd(20)} ${by[t]!.length}  ${by[t]!.join(", ")}`);
   console.log(`\nNo story for: ${empty.length ? empty.join(", ") : "(all covered)"}`);
 } else {
-  console.error('Usage: stories.mjs <find "<text>" | show <id> | list | themes | coverage | validate> [--limit=N] [--full]');
+  console.error('Usage: stories.mts <find "<text>" | show <id> | list | themes | coverage | validate> [--limit=N] [--full]');
   process.exit(1);
 }

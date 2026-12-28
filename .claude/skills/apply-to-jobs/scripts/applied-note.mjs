@@ -7,7 +7,7 @@
 //                    [--caveat "<one line>"] [--date YYYY-MM-DD] [--json]
 //
 // The salary line is the `note` of quote.json in the --dir folder, the saved output of
-// salary-quote.mjs --json. --salary replaces it, for "not asked on the form" or a figure
+// salary-quote.mts --json. --salary replaces it, for "not asked on the form" or a figure
 // the user approved.
 // A below-floor quote is refused without --salary: the user decides that figure, not the script.
 //
@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { requireDataDir } from "../../../../lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mts";
 
 export const NOTE_CAP = 1000;
 const EVIDENCE = ["answers.md", "filled-form.gif", "submitted.gif"];
@@ -34,9 +34,9 @@ export function buildNote(dataDir, opts) {
   let salary = opts.salary;
   if (!salary) {
     const quotePath = join(abs, "quote.json");
-    if (!existsSync(quotePath)) throw new Error(`no quote.json in ${dir}: save salary-quote.mjs --json output there, or pass --salary`);
+    if (!existsSync(quotePath)) throw new Error(`no quote.json in ${dir}: save salary-quote.mts --json output there, or pass --salary`);
     const quote = JSON.parse(readFileSync(quotePath, "utf8"));
-    if (typeof quote.note !== "string") throw new Error(`${dir}/quote.json is not salary-quote.mjs --json output`);
+    if (typeof quote.note !== "string") throw new Error(`${dir}/quote.json is not salary-quote.mts --json output`);
     if (quote.belowFloor) throw new Error("the quote is below the floor: pass the figure the user approved with --salary");
     salary = quote.note;
   }

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The portal-account store, from the command line. The same file and the same rules
-// as the autofill extension's password manager (lib/credentials-store.mjs): the
+// as the autofill extension's password manager (lib/credentials-store.mts): the
 // extension fills and saves logins in the browser; this is for looking, adding and
 // removing them from the terminal, and for the agent to ask "is there an account?"
 // without ever seeing a password.
@@ -23,8 +23,8 @@
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { dataPath } from "../../../../lib/data-dir.mjs";
-import { profilePath } from "../../../../lib/qa-match.mjs";
+import { dataPath } from "../../../../lib/data-dir.mts";
+import { profilePath } from "../../../../lib/qa-match.mts";
 import {
   draftAccount,
   entryId,
@@ -34,7 +34,7 @@ import {
   matchLevel,
   normalizeHost,
   saveStore,
-} from "../../../../lib/credentials-store.mjs";
+} from "../../../../lib/credentials-store.mts";
 
 export { generatePassword }; // importers of the old location keep working
 

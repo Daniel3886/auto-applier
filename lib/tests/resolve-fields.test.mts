@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
+import type { ClassifyResult } from "../resolve-fields.mts";
 
 const FIELDS = [
   { label: "First name", kind: "text", key: "first", required: true },
@@ -16,15 +17,16 @@ const FIELDS = [
   { label: "Favourite colour of your first car", kind: "text", key: "odd", required: true },
 ];
 
-let data;
-let byKey;
+let data: ReturnType<typeof makeDataDir>;
+type Key = "first" | "imie" | "phone" | "start" | "email" | "auth" | "story" | "pronouns" | "salary" | "odd" | "react-text" | "react-list";
+let byKey: Record<Key, ClassifyResult>;
 
 beforeAll(() => {
   data = makeDataDir();
   data.write("form.json", { host: "jobs.example.invalid", path: "/apply", fields: FIELDS });
-  const r = data.run("resolve-fields.mjs", data.path("form.json"), "--json");
+  const r = data.run("resolve-fields.mts", data.path("form.json"), "--json");
   assert.equal(r.status, 0, r.stderr);
-  byKey = Object.fromEntries(JSON.parse(r.stdout)[0].fields.map((f) => [f.key, f]));
+  byKey = Object.fromEntries(JSON.parse(r.stdout)[0].fields.map((f: ClassifyResult & { key: string }) => [f.key, f])) as Record<Key, ClassifyResult>;
 });
 
 afterAll(() => data.cleanup());

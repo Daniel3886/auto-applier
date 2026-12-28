@@ -29,7 +29,7 @@ export const SalaryUnit = z.object({
 });
 export type SalaryUnit = z.infer<typeof SalaryUnit>;
 
-/** What salary-quote.mjs decided for this vacancy, in the unit the field asks for. */
+/** What salary-quote.mts decided for this vacancy, in the unit the field asks for. */
 export const SalaryQuote = z.object({
   amount: z.number().positive(),
   unit: SalaryUnit,
@@ -51,7 +51,7 @@ export const PlanEntry = z.discriminatedUnion('action', [
   z.object({ ...Base, action: z.literal('leave') }),
   z.object({ ...Base, action: z.literal('decline') }),
   z.object({ ...Base, action: z.literal('upload-cv') }),
-  /** Money: computed per vacancy by salary-quote.mjs, never taken from a qa[] baseline. */
+  /** Money: computed per vacancy by salary-quote.mts, never taken from a qa[] baseline. */
   z.object({ ...Base, action: z.literal('salary'), quote: SalaryQuote }),
   /** A language-proficiency question: the profile's CEFR level, mapped onto the form's own scale. */
   z.object({ ...Base, action: z.literal('language-level'), cefr: Cefr }),

@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import type { FieldDescriptor, SalaryBand, SalaryQuote } from '@applier/protocol';
 
 const run = promisify(execFile);
-const SCRIPT = fileURLToPath(import.meta.resolve('@job-search/lib/salary-quote.mjs'));
+const SCRIPT = fileURLToPath(import.meta.resolve('@job-search/lib/salary-quote.mts'));
 
 export type SalaryResult =
   | { status: 'quote'; quote: SalaryQuote }
@@ -19,7 +19,7 @@ interface QuoteJson {
 }
 
 /**
- * The figure for one salary field, computed by salary-quote.mjs — the same script the
+ * The figure for one salary field, computed by salary-quote.mts — the same script the
  * agent uses — from the band THIS vacancy published (or none). The unit it is quoted in
  * follows what the field asks for, so an hourly-rate field never gets a rounded month.
  */

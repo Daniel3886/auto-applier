@@ -89,7 +89,7 @@ and then hands back to this interview.
    which is machine-managed — never hand-edit that array).
 6. **Seed `qa[]` with the most common ATS phrasings**, scoped to the user's
    current base country (from step 2/4), via
-   `node lib/profile-qa.mjs add --question=… --answer=…
+   `node lib/profile-qa.mts add --question=… --answer=…
    --canonical=<topic> --kind=fact|policy|narrative|employer-specific
    [--value="<exact text a form box takes>" | --no-value]` for each
    (`--canonical` and `--kind` are required; a topic that already exists is refused —
@@ -131,14 +131,14 @@ and then hands back to this interview.
    - how they use AI tools at work, as a short answer a form box can take
    - years of hands-on experience with each main technology of their stack,
      where it differs from the total
-   Use `profile-qa.mjs find "<question>"` first to make sure you're not
+   Use `profile-qa.mts find "<question>"` first to make sure you're not
    about to add something the `add` command's own dedupe check would
    already catch — but the command refuses near-duplicates itself
    (score > 0.85), so don't over-worry about this.
 7. **Seed the local job market's vocabulary** if the user applies to forms
    written in a language other than English. `apply-to-jobs` matches field
    labels against English phrasings built into
-   `lib/field-labels.mjs`, plus whatever
+   `lib/field-labels.mts`, plus whatever
    `data/apply-config.json`'s `formVocabulary` adds on top. Ask which language(s)
    the user's applications are usually in and write the field, topic and
    language-alias phrasings for those into the config. Skipping this only
@@ -184,7 +184,7 @@ documentation for `apply-to-jobs`, not something to fill in per-user.
 `compensation.derivation` and `compensation.strategy` hold numbers the applier
 computes from, not answers to read out. When a salary changes, it changes in
 one place — the anchor and `compensation.strategy` here. `qa[]` holds no salary
-entries: salary fields are always computed per vacancy by `salary-quote.mjs`.
+entries: salary fields are always computed per vacancy by `salary-quote.mts`.
 
 `eeo.policy` defaults to `"decline"` (prefer-not-to-answer on voluntary
 demographic questions). Only change it if the user explicitly asks to
@@ -197,8 +197,8 @@ Use it any time: a new country's work-authorization question comes up
 mid-application and the user wants it seeded proactively for next time,
 a salary expectation changes, a notice period changes after a new job
 starts, etc. When updating an existing `qa[]` entry's answer rather than
-adding a new fact, remove it and add it again (`profile-qa.mjs remove <id>`, then
+adding a new fact, remove it and add it again (`profile-qa.mts remove <id>`, then
 `add` with the same `--canonical`); never edit the array by hand, as step 5 says.
-`profile-qa.mjs` has no `update` command by design, since changing an existing fact
+`profile-qa.mts` has no `update` command by design, since changing an existing fact
 is rare enough to not need its own CLI surface. The one exception is the form-facing
-text: `profile-qa.mjs set-value <id> --value="…"` (or `--no-value`, `--pick`).
+text: `profile-qa.mts set-value <id> --value="…"` (or `--no-value`, `--pick`).

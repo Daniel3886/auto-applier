@@ -9,7 +9,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { requireDataDir } from "../../../../lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mts";
 
 const cfgPath = join(requireDataDir(), "apply-config.json");
 const cfg = existsSync(cfgPath) ? JSON.parse(readFileSync(cfgPath, "utf8")) : {};

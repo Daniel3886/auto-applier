@@ -14,7 +14,7 @@
 // the policy there, never here.
 //
 // Usage:
-//   salary-quote.mjs [band] [output] [--source="..."] [--tier=premium] [--json]
+//   salary-quote.mts [band] [output] [--source="..."] [--tier=premium] [--json]
 //
 //   band     --min=N --max=N --currency=PLN --period=month|hour|year
 //            --basis=b2b-net|uop-gross          (omit --min/--max: no band)
@@ -25,28 +25,45 @@
 // Exit codes: 0 = quote it. 3 = the quote lands under the floor — do NOT submit,
 // ask the user whether to apply at all (strategy rule `floor`).
 
-import { loadProfile } from "./qa-match.mjs";
+import { loadProfile } from "./qa-match.mts";
+import type { Profile, SalaryStrategy } from "./profile.mts";
+
+interface Unit {
+  currency: string;
+  period: string;
+  basis: string;
+}
+type Band = { unit: Unit } & ({ min: number; max: number | undefined } | { min: undefined; max: number });
+type Converter = ReturnType<typeof makeConverter>;
+interface Decision {
+  rule: string;
+  why: string;
+  anchor: number;
+  capAnchor?: number;
+  exact?: { value: number; unit: Unit };
+}
 
 const PERIODS = new Set(["month", "hour", "year"]);
 const BASES = new Set(["b2b-net", "uop-gross"]);
 
-function parseArgs(argv) {
-  const out = { flags: new Set() };
+function parseArgs(argv: string[]) {
+  const flags = new Set<string>();
+  const values: Record<string, string> = {};
   for (const arg of argv) {
     const m = /^--([a-z-]+)(?:=(.*))?$/.exec(arg);
     if (!m) fail(`unrecognised argument: ${arg}`);
-    if (m[2] === undefined) out.flags.add(m[1]);
-    else out[m[1]] = m[2];
+    if (m[2] === undefined) flags.add(m[1]!);
+    else values[m[1]!] = m[2];
   }
-  return out;
+  return { flags, values };
 }
 
-function fail(message) {
+function fail(message: string): never {
   console.error(`salary-quote: ${message}`);
   process.exit(1);
 }
 
-const num = (raw, what) => {
+const num = (raw: string | undefined, what: string) => {
   if (raw === undefined) return undefined;
   // Bands are copied straight off job pages: "40 000", "40,000", "40k",
   // "8 000 PLN netto" — unit words and thin spaces are dropped. Anything left
@@ -69,15 +86,15 @@ const num = (raw, what) => {
 // on a B2B invoice — because "is this band above or below the baseline" is
 // meaningless until an hourly UoP-gross band and a monthly B2B-net anchor are
 // the same kind of number.
-function makeConverter(profile, rate) {
+function makeConverter(profile: Profile, rate: number | undefined) {
   const d = profile.compensation?.derivation || {};
   const hours = d.hoursPerMonth || 168;
   const uopFactor = d.contractForm?.uopGrossFactor ?? 1;
   const anchorCurrency = profile.compensation?.defaultCurrency || "PLN";
-  const lastRates = d.currency?.lastRates || {};
+  const lastRates: Record<string, number> = d.currency?.lastRates || {};
 
-  const warned = new Set();
-  const rateFor = (currency) => {
+  const warned = new Set<string>();
+  const rateFor = (currency: string): number => {
     if (currency === anchorCurrency) return 1;
     if (rate) return rate;
     const known = lastRates[currency];
@@ -94,19 +111,19 @@ function makeConverter(profile, rate) {
     fail(`no FX rate for ${currency}. Fetch the NBP table-A mid rate and pass --rate=<PLN per 1 ${currency}>.`);
   };
 
-  const periodFactor = (period) => (period === "hour" ? hours : period === "year" ? 1 / 12 : 1);
+  const periodFactor = (period: string) => (period === "hour" ? hours : period === "year" ? 1 / 12 : 1);
 
   return {
     hours,
     anchorCurrency,
-    toAnchor: (amount, u) =>
+    toAnchor: (amount: number, u: Unit) =>
       amount * rateFor(u.currency) * periodFactor(u.period) * (u.basis === "uop-gross" ? 1 / uopFactor : 1),
-    fromAnchor: (amount, u) =>
+    fromAnchor: (amount: number, u: Unit) =>
       (amount / rateFor(u.currency) / periodFactor(u.period)) * (u.basis === "uop-gross" ? uopFactor : 1),
   };
 }
 
-function roundingStep(unit, strategy, anchorCurrency) {
+function roundingStep(unit: Unit, strategy: SalaryStrategy, anchorCurrency: string) {
   const r = strategy.rounding || {};
   const home = unit.currency === anchorCurrency;
   if (unit.period === "hour") return home ? r.hourlyPln || 5 : r.hourlyForeign || 1;
@@ -114,12 +131,12 @@ function roundingStep(unit, strategy, anchorCurrency) {
   return home ? r.monthlyPln || 500 : r.monthlyForeign || 100;
 }
 
-const fmt = (n) => (Number.isInteger(n) ? n.toLocaleString("en-US") : n.toFixed(2));
-const unitLabel = (u) => `${u.currency}/${u.period} ${u.basis === "uop-gross" ? "gross UoP" : "net B2B"}`;
+const fmt = (n: number) => (Number.isInteger(n) ? n.toLocaleString("en-US") : n.toFixed(2));
+const unitLabel = (u: Unit) => `${u.currency}/${u.period} ${u.basis === "uop-gross" ? "gross UoP" : "net B2B"}`;
 
 // ---------------------------------------------------------------- the rules
 
-function decide({ band, tier, strategy, conv }) {
+function decide({ band, tier, strategy, conv }: { band: Band | null; tier: string; strategy: SalaryStrategy; conv: Converter }): Decision {
   const baseline = tier === "premium" ? strategy.premium?.quote ?? strategy.baseline : strategy.baseline;
 
   if (!band) {
@@ -133,18 +150,18 @@ function decide({ band, tier, strategy, conv }) {
     };
   }
 
-  const topAnchor = band.max === undefined ? undefined : conv.toAnchor(band.max, band.unit);
-
   if (band.max === undefined) {
     // "from 20 000" is a floor the employer named, not a band. It can raise the
     // quote, never lower it.
-    const minAnchor = conv.toAnchor(band.min, band.unit);
+    const minAnchor = conv.toAnchor(band.min!, band.unit); // a band has a bound: no max, so a min
     return {
       rule: "open-ended-band",
       why: `only a lower bound published -> max(baseline ${fmt(baseline)}, that bound) in the anchor basis`,
       anchor: Math.max(baseline, minAnchor),
     };
   }
+
+  const topAnchor = conv.toAnchor(band.max, band.unit);
 
   if (topAnchor <= strategy.baseline) {
     // Rule 2: the top of the band, exactly. Not the bottom, not the middle.
@@ -192,7 +209,7 @@ function decide({ band, tier, strategy, conv }) {
 // ---------------------------------------------------------------- main
 
 function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const { flags, values: args } = parseArgs(process.argv.slice(2));
   const profile = loadProfile();
   const strategy = profile.compensation?.strategy;
   if (!strategy?.baseline || !strategy?.floor) {
@@ -220,14 +237,8 @@ function main() {
 
   const min = num(args.min, "--min");
   const max = num(args.max, "--max");
-  const band =
-    min === undefined && max === undefined
-      ? null
-      : {
-          min,
-          max,
-          unit: bandUnit,
-        };
+  const band: Band | null =
+    min !== undefined ? { min, max, unit: bandUnit } : max !== undefined ? { min, max, unit: bandUnit } : null;
   if (band && min !== undefined && max !== undefined && min > max) fail("--min is above --max");
 
   const tier = args.tier === "premium" ? "premium" : "default";
@@ -238,8 +249,8 @@ function main() {
   // One helper for the submitted number and for every equivalent shown beside
   // it, so a form asking for the hourly rate never gets a differently-rounded
   // version of the same decision.
-  const quoteIn = (unit) => {
-    const sameUnit = (a, b) => a.currency === b.currency && a.period === b.period && a.basis === b.basis;
+  const quoteIn = (unit: Unit) => {
+    const sameUnit = (a: Unit, b: Unit) => a.currency === b.currency && a.period === b.period && a.basis === b.basis;
     if (decision.exact && sameUnit(unit, decision.exact.unit)) return decision.exact.value;
     const step = roundingStep(unit, strategy, conv.anchorCurrency);
     let value = Math.round(conv.fromAnchor(decision.anchor, unit) / step) * step;
@@ -269,7 +280,7 @@ function main() {
     .filter((p) => p !== target.period)
     .map((p) => ({ period: p, amount: quoteIn({ ...target, period: p }) }));
 
-  if (args.flags.has("json")) {
+  if (flags.has("json")) {
     console.log(
       JSON.stringify(
         { rule: decision.rule, why: decision.why, band: band && { min: band.min, max: band.max, unit: bandUnit },

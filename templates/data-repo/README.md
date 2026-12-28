@@ -18,7 +18,7 @@ its root: clone this repo there, or make `data` a symlink to it.
 | `CV_Base.html` | the base resume with the `[Position placeholder]`, `[Summary placeholder]` and `[skills placeholder]` placeholders |
 | `resume-config.json` | `resumeFileName`, the file name a recruiter sees |
 | `out/` | generated resumes, one folder per vacancy, sorted by status by `organize-by-status` |
-| `profile.json` | structured facts about me plus the `qa[]` bank of form answers (`profile-interview`, `profile-qa.mjs`) |
+| `profile.json` | structured facts about me plus the `qa[]` bank of form answers (`profile-interview`, `profile-qa.mts`) |
 | `apply-config.json` | the resume to send and the vocabulary of the languages my applications are written in |
 | `stories.json` | STAR stories and about-me texts that free-text fields are grounded in (`import-stories`) |
 | `credentials.json` | employer-portal logins kept by the autofill extension (optional; real passwords) |

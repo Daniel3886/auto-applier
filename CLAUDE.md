@@ -9,7 +9,7 @@ one pipeline: `job-triage` (with `applications-check`) → `resume-blocks` → `
 
 The agent filling out an application form **never invents a fact**. If the exact answer isn't
 in `profile.json` (neither in the structured fields nor in `qa[]` with enough confidence) —
-stop, ask the user, record the answer via `profile-qa.mjs add`, and only then continue.
+stop, ask the user, record the answer via `profile-qa.mts add`, and only then continue.
 Details in `.claude/skills/apply-to-jobs/SKILL.md`.
 
 **Where answers live:** `qa[]` holds facts, standing policies and short answers; every story
@@ -33,7 +33,7 @@ in a separate, private data repo at `data/` (a clone or a symlink, git-ignored).
   why that repo never gets a public remote.
 - Only the user edits `skills.csv`, `CV_Base.html` and `resume-config.json`; skills only read them.
 - Skills name data files by literal path (`data/profile.json`); scripts reach it through
-  `lib/data-dir.mjs` / `lib/data-dir.mts`. Search it with an explicit `data/`:
+  `lib/data-dir.mts`. Search it with an explicit `data/`:
   `grep -r X .` does not follow the symlink.
 
 ## Skills are modules

@@ -55,7 +55,7 @@
       "note": "Recheck the FX rate whenever it is older than a few days. Keep worked examples so a reviewer can see how a number on a submitted form was reached."
     },
     "strategy": {
-      "note": "Numbers salary-quote.mjs computes from. The rules are in apply-to-jobs SKILL.md § Money and in the script; edit numbers here, rules there.",
+      "note": "Numbers salary-quote.mts computes from. The rules are in apply-to-jobs SKILL.md § Money and in the script; edit numbers here, rules there.",
       "basis": "b2b-net PLN/month",
       "baseline": 25000,
       "floor": 21000,

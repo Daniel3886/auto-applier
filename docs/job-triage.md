@@ -65,7 +65,7 @@ LinkedIn search from the OneTap saved search. After that:
 Without an agent, create the data repo yourself and fill `criteria.md` by hand:
 
 ```sh
-node lib/init-data-repo.mjs [--dir=PATH]
+node lib/init-data-repo.mts [--dir=PATH]
 ```
 
 ## Requirements

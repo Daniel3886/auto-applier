@@ -5,10 +5,10 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, symlinkSyn
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_DATA_DIR, REPO_ROOT, dataLocation, findDataDir, requireDataDir } from "../data-dir.mjs";
+import { DEFAULT_DATA_DIR, REPO_ROOT, location, findDataDir, requireDataDir } from "../data-dir.mts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const INIT = resolve(HERE, "../init-data-repo.mjs");
+const INIT = resolve(HERE, "../init-data-repo.mts");
 const saved = process.env.APPLIER_DATA_DIR;
 afterEach(() => {
   if (saved === undefined) delete process.env.APPLIER_DATA_DIR;
@@ -19,7 +19,7 @@ describe("data-dir", () => {
   it("is data/ at the repo root", () => {
     delete process.env.APPLIER_DATA_DIR;
     assert.equal(DEFAULT_DATA_DIR, join(REPO_ROOT, "data"));
-    assert.equal(dataLocation(), DEFAULT_DATA_DIR);
+    assert.equal(location(), DEFAULT_DATA_DIR);
   });
 
   it("follows a symlinked data", () => {
@@ -43,7 +43,7 @@ describe("data-dir", () => {
 });
 
 describe("init-data-repo", () => {
-  const run = (...args) => spawnSync(process.execPath, [INIT, ...args], { encoding: "utf8" });
+  const run = (...args: string[]) => spawnSync(process.execPath, [INIT, ...args], { encoding: "utf8" });
 
   it("refuses a folder inside the code repo other than data/", () => {
     const r = run(`--dir=${join(REPO_ROOT, "would-be-data")}`, "--no-git", "--no-link");

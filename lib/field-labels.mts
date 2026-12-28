@@ -1,4 +1,4 @@
-// Vocabulary layer for resolve-fields.mjs.
+// Vocabulary layer for resolve-fields.mts.
 //
 // Application forms are written in whatever language the employer hires in, so
 // "what does this field label mean" is a translation problem, not a logic one.
@@ -24,7 +24,22 @@
 // letters, hence the explicit \p{L} edges below.
 
 import { readFileSync, existsSync } from "node:fs";
-import { optionalDataPath } from "./data-dir.mjs";
+import { optionalDataPath } from "./data-dir.mts";
+import type { Profile } from "./profile.mts";
+
+type Phrases = Record<string, string[]>;
+
+/** apply-config.json, the parts the scripts and the autofill server read. */
+export interface ApplyConfig {
+  paths?: { resumeRepo?: string; baseResume?: string };
+  resumeFileName?: string;
+  formVocabulary?: {
+    fields?: Phrases;
+    guards?: Phrases;
+    topics?: Phrases;
+    languageAliases?: Phrases;
+  };
+}
 
 // apply-config.json lives in the user's data repo; null when there is none (a fresh clone, CI).
 export const configPath = () => optionalDataPath("apply-config.json");
@@ -33,11 +48,11 @@ export const configPath = () => optionalDataPath("apply-config.json");
 
 // Curly apostrophes and backticks are the same character to a reader and a
 // different one to a regex, so normalise before any test.
-export const normalizeLabel = (text) => (text || "").replace(/[‘’ʼ`]/g, "'");
+export const normalizeLabel = (text: string | undefined) => (text || "").replace(/[‘’ʼ`]/g, "'");
 
-const escapeLiteral = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeLiteral = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function phraseToPattern(phrase) {
+function phraseToPattern(phrase: string) {
   const prefix = phrase.endsWith("*");
   const body = escapeLiteral(prefix ? phrase.slice(0, -1) : phrase).replace(/\s+/g, "\\s*");
   return prefix ? `${body}\\p{L}*` : body;
@@ -45,18 +60,18 @@ function phraseToPattern(phrase) {
 
 // One regex per rule rather than one per phrase: a single alternation is both
 // faster and easier to read when debugging why a label matched.
-export function phrasesToRegex(phrases) {
+export function phrasesToRegex(phrases: string[]): RegExp | null {
   const body = phrases.filter(Boolean).map(phraseToPattern).join("|");
   if (!body) return null;
   return new RegExp(`(^|[^\\p{L}])(${body})([^\\p{L}]|$)`, "iu");
 }
 
-export const matches = (re, label) => !!re && re.test(normalizeLabel(label));
+export const matches = (re: RegExp | null | undefined, label: string) => !!re && re.test(normalizeLabel(label));
 
 // ---------------------------------------------------------------- English base
 
 // Structural fields: the answer is a plain profile lookup, never a
-// country-dependent judgment. Order matters — see resolve-fields.mjs.
+// country-dependent judgment. Order matters — see resolve-fields.mts.
 export const FIELD_PHRASES = {
   fullName: [
     "full name",
@@ -128,7 +143,7 @@ export const TOPIC_PHRASES = {
 
   // Money. Deliberately NOT resolved from the profile or from qa[]: the figure
   // depends on the band THIS vacancy published, so it is computed per vacancy
-  // by lib/salary-quote.mjs (see resolve-fields.mjs). Phrases are narrow on
+  // by lib/salary-quote.mts (see resolve-fields.mts). Phrases are narrow on
   // purpose — bare "rate" and bare "pay" appear in "rate your proficiency" and
   // "pay attention", which are not salary questions.
   salary: [
@@ -145,15 +160,15 @@ export const TOPIC_PHRASES = {
 
 // ---------------------------------------------------------------- config merge
 
-const asArray = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+const asArray = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
 
-export function loadConfig() {
+export function loadConfig(): ApplyConfig {
   const path = configPath();
   if (!path || !existsSync(path)) return {};
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (err) {
-    console.error(`Ignoring unreadable ${path}: ${err.message}`);
+    console.error(`Ignoring unreadable ${path}: ${(err as Error).message}`);
     return {};
   }
 }
@@ -161,8 +176,8 @@ export function loadConfig() {
 // Merge, never replace. A locale pack adds phrasings; it can't delete the
 // English ones, so a form that mixes languages (common on Greenhouse tenants
 // hiring across borders) still resolves.
-function merged(base, extra) {
-  const out = {};
+function merged(base: Phrases, extra: Phrases | undefined): Phrases {
+  const out: Phrases = {};
   for (const [key, phrases] of Object.entries(base)) {
     out[key] = [...phrases, ...asArray(extra?.[key])];
   }
@@ -176,9 +191,9 @@ function merged(base, extra) {
 // list in this file: the languages that matter are exactly the ones the
 // candidate speaks. `languageAliases` in the config supplies how each is
 // spelled on a form in another language.
-function buildLanguageRules(profile, aliases) {
+function buildLanguageRules(profile: Profile, aliases: Phrases | undefined) {
   return (profile.languages || [])
-    .filter((entry) => entry.language)
+    .flatMap((entry) => (entry.language ? [{ ...entry, language: entry.language }] : []))
     .map((entry) => ({
       name: entry.language,
       entry,
@@ -188,13 +203,13 @@ function buildLanguageRules(profile, aliases) {
 }
 
 // The one thing every caller needs: compiled regexes for this user's locale.
-export function buildVocabulary(profile, config = loadConfig()) {
+export function buildVocabulary(profile: Profile, config = loadConfig()) {
   const vocab = config.formVocabulary || {};
   const fields = merged(FIELD_PHRASES, vocab.fields);
   const guards = merged(FIELD_GUARDS, vocab.guards);
   const topics = merged(TOPIC_PHRASES, vocab.topics);
 
-  const compile = (map) =>
+  const compile = (map: Phrases) =>
     Object.fromEntries(Object.entries(map).map(([key, phrases]) => [key, phrasesToRegex(phrases)]));
 
   return {

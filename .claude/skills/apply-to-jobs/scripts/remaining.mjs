@@ -16,7 +16,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { requireDataDir } from "../../../../lib/data-dir.mjs";
+import { requireDataDir } from "../../../../lib/data-dir.mts";
 import { blockersOf, parseVacancyDir, savedIndex } from "./parked.mjs";
 
 export function remaining(dataDir, runId, saved) {

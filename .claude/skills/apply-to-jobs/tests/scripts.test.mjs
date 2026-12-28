@@ -15,23 +15,23 @@ const FIXTURES = resolve(HERE, "../../../../fixtures/test-profile");
 const { dir: data, run } = makeDataDir();
 
 test("salary-quote: a band above the baseline is quoted", () => {
-  const r = run("salary-quote.mjs", "--min=40000", "--max=45000", "--currency=PLN", "--period=month", "--basis=b2b-net");
+  const r = run("salary-quote.mts", "--min=40000", "--max=45000", "--currency=PLN", "--period=month", "--basis=b2b-net");
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Quote\s+44,000 PLN\/month net B2B/);
 });
 
 test("salary-quote: a quote under the floor exits 3", () => {
-  const r = run("salary-quote.mjs", "--min=10000", "--max=12000", "--currency=PLN", "--period=month", "--basis=b2b-net");
+  const r = run("salary-quote.mts", "--min=10000", "--max=12000", "--currency=PLN", "--period=month", "--basis=b2b-net");
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.match(r.stdout, /BELOW FLOOR/);
 });
 
 test("salary-quote: an unknown argument fails loudly", () => {
-  assert.equal(run("salary-quote.mjs", "nope").status, 1);
+  assert.equal(run("salary-quote.mts", "nope").status, 1);
 });
 
 test("profile-qa: list reads the qa bank", () => {
-  const r = run("profile-qa.mjs", "list");
+  const r = run("profile-qa.mts", "list");
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /authorized to work/i);
 });
@@ -49,7 +49,7 @@ test("resolve-fields: a structured field resolves from the profile, an unknown o
       ],
     }),
   );
-  const r = run("resolve-fields.mjs", form, "--json");
+  const r = run("resolve-fields.mts", form, "--json");
   assert.equal(r.status, 0, r.stderr);
   const [report] = JSON.parse(r.stdout);
   const byLabel = Object.fromEntries(report.fields.map((f) => [f.label, f]));
@@ -87,12 +87,12 @@ test("preflight: flags a resumeRepo that no longer exists and a stopped server, 
 
 test("init-data-repo: --resume-file fills paths.baseResume and refuses a non-pdf", () => {
   const target = join(mkdtempSync(join(tmpdir(), "applier-init-")), "data");
-  const bad = run("init-data-repo.mjs", `--dir=${target}`, "--no-git", "--no-link", `--resume-file=${join(data, "form.json")}`);
+  const bad = run("init-data-repo.mts", `--dir=${target}`, "--no-git", "--no-link", `--resume-file=${join(data, "form.json")}`);
   assert.equal(bad.status, 1);
 
   const pdf = join(data, "me.pdf");
   writeFileSync(pdf, "%PDF-1.4");
-  const ok = run("init-data-repo.mjs", `--dir=${target}`, "--no-git", "--no-link", `--resume-file=${pdf}`);
+  const ok = run("init-data-repo.mts", `--dir=${target}`, "--no-git", "--no-link", `--resume-file=${pdf}`);
   assert.equal(ok.status, 0, ok.stderr);
   const cfg = JSON.parse(readFileSync(join(target, "apply-config.json"), "utf8"));
   assert.equal(cfg.paths.baseResume, pdf);

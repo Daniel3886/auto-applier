@@ -1,4 +1,4 @@
-// Integration: the real resolver and the real salary-quote.mjs against the FAKE test
+// Integration: the real resolver and the real salary-quote.mts against the FAKE test
 // profile (vitest.config.ts points APPLIER_PROFILE_PATH at it).
 import { describe, expect, it } from 'vitest';
 import type { FieldDescriptor } from '@applier/protocol';

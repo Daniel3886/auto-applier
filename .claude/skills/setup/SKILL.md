@@ -59,7 +59,7 @@ a logged-in session can get an account restricted. Default is no; ask it in § 4
 ## 3. Create it
 
 ```sh
-node lib/init-data-repo.mjs \
+node lib/init-data-repo.mts \
   [--dir=<path>] [--resume-repo=<path> | --resume-file=<path-to.pdf>]
 ```
 
@@ -179,7 +179,7 @@ Run the lines for the parts they use:
 node lib/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
 node .claude/skills/job-triage/triage.mts sources               # triage: lists both sources
 node .claude/skills/resume-blocks/skills.mjs list --min=4         # resumes: their strongest skills
-node lib/profile-qa.mjs list     # applying: "No matching qa entries." for a new profile
+node lib/profile-qa.mts list     # applying: "No matching qa entries." for a new profile
 node .claude/skills/apply-to-jobs/scripts/check-resume.mjs        # applying: which resume mode works
 git -C data remote -v                                             # empty, or a private remote you created
 ```

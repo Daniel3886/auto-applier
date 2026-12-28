@@ -1,13 +1,6 @@
 // A qa[] answer can end in a note to the agent; a box must never receive the note.
 import { describe, expect, it } from 'vitest';
-
-interface Typeable {
-  ok: boolean;
-  value?: string;
-}
-const { typeableAnswer } = (await import('@job-search/lib/resolve-fields.mjs' as string)) as {
-  typeableAnswer: (answer: string, kind: string) => Typeable;
-};
+import { typeableAnswer } from '@job-search/lib/resolve-fields.mts';
 
 const NOTE =
   '3-4 years (choose the 3-4 bracket where offered; where a single number is required, 3).';

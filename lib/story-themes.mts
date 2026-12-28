@@ -1,7 +1,7 @@
 // The controlled vocabulary that connects a form question to a story.
 //
 // Every story in stories.json is tagged with `themes` from this list, and
-// stories.mjs maps a question onto the same list. A behavioural question
+// stories.mts maps a question onto the same list. A behavioural question
 // ("describe a time you disagreed with a teammate") shares no words with the
 // story that answers it, but both land on the theme `conflict`.
 //
@@ -12,11 +12,11 @@
 // hit "constraint". A key ending in a space is a whole word ("ai ").
 //
 // Add a key (or a theme) here when a real question fell through, then run
-// `pnpm test` (tests/story-themes.test.mjs). stories.mjs `validate` rejects a theme
+// `pnpm test` (tests/story-themes.test.mts). stories.mts `validate` rejects a theme
 // that is not listed here. Another language is one more set of keys per theme.
 
 /** Lower-case, strip diacritics (ł has no decomposition, so it is mapped by hand). */
-export function fold(s) {
+export function fold(s: string) {
   return String(s)
     .toLowerCase()
     .replace(/ł/g, "l")
@@ -24,7 +24,12 @@ export function fold(s) {
     .replace(/[̀-ͯ]/g, "");
 }
 
-export const THEMES = {
+export interface Theme {
+  about: string;
+  keys: string[];
+}
+
+export const THEMES: Record<string, Theme> = {
   conflict: {
     about: "disagreement or friction with a person or a team",
     keys: [
@@ -190,13 +195,13 @@ const ABOUT_KEYS = [
   "o sobie", "przedstaw sie", "opowiedz o sobie", "bio w pigulce", "twoje bio", "kim jestes", "krotko o sobie", "opisz siebie", "twoj background",
 ];
 
-const padded = (s) => ` ${fold(s).replace(/[^a-z0-9+#.\- ]/g, " ").replace(/\s+/g, " ")} `;
-const hit = (text, key) => text.includes(` ${fold(key)}`);
+const padded = (s: string) => ` ${fold(s).replace(/[^a-z0-9+#.\- ]/g, " ").replace(/\s+/g, " ")} `;
+const hit = (text: string, key: string) => text.includes(` ${fold(key)}`);
 
 /** Themes a question touches, with how many keys hit each (more hits = stronger). */
-export function themesFor(question) {
+export function themesFor(question: string): Record<string, number> {
   const text = padded(question);
-  const hits = {};
+  const hits: Record<string, number> = {};
   for (const [id, { keys }] of Object.entries(THEMES)) {
     let n = 0;
     for (const k of keys) if (hit(text, k)) n++;
@@ -205,12 +210,12 @@ export function themesFor(question) {
   return hits;
 }
 
-export function looksLikeAbout(question) {
+export function looksLikeAbout(question: string) {
   const text = padded(question);
   return ABOUT_KEYS.some((k) => hit(text, k));
 }
 
 /** True when `word` (a story's stack entry) is named in the question. */
-export function mentions(question, word) {
+export function mentions(question: string, word: string) {
   return hit(padded(question), word);
 }

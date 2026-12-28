@@ -9,39 +9,11 @@ import type {
   LoginSummary,
 } from '@applier/protocol';
 
-/** lib/credentials-store.mjs — the same store the `credentials.mjs` CLI uses. */
-interface Store {
-  findMatches(file: string, origin: string): LoginSummary[];
-  reveal(file: string, origin: string, id: string): CredsRevealResponse | null;
-  saveLogin(
-    file: string,
-    entry: { origin: string; login: string; password: string; verified: boolean },
-  ): CredsSaveResponse;
-  draftAccount(
-    file: string,
-    entry: {
-      origin: string;
-      login: string;
-      length?: number | undefined;
-      alphanumeric?: boolean | undefined;
-      regenerate?: boolean | undefined;
-    },
-  ): CredsDraftResponse;
-  checkLogin(
-    file: string,
-    entry: { origin: string; login: string; password: string },
-  ): CredsCheckResponse['state'];
-  markVerified(file: string, origin: string, id: string): boolean;
-  removeEntry(file: string, origin: string, id: string): boolean;
-}
-
-const load = <T>(file: string): Promise<T> => import(`@job-search/lib/${file}`) as Promise<T>;
-
 /** Where credentials.json is. Injected in tests so they never touch a real data repo. */
 export type CredsFile = () => Promise<string>;
 
 export const dataRepoCredsFile: CredsFile = async () => {
-  const { dataPath } = await load<{ dataPath(...parts: string[]): string }>('data-dir.mjs');
+  const { dataPath } = await import('@job-search/lib/data-dir.mts');
   return dataPath('credentials.json');
 };
 
@@ -49,10 +21,8 @@ export const dataRepoCredsFile: CredsFile = async () => {
 export type LoginSource = () => Promise<string | null>;
 
 export const profileEmail: LoginSource = async () => {
-  const { loadProfile } = await load<{
-    loadProfile(): { personal?: { email?: string } } | null;
-  }>('qa-match.mjs');
-  return loadProfile()?.personal?.email ?? null;
+  const { loadProfile } = await import('@job-search/lib/qa-match.mts');
+  return loadProfile().personal?.email ?? null;
 };
 
 /**
@@ -66,7 +36,8 @@ export class CredsService {
     private readonly login: LoginSource = profileEmail,
   ) {}
 
-  private store = () => load<Store>('credentials-store.mjs');
+  /** The same store the `credentials.mjs` CLI uses. */
+  private store = () => import('@job-search/lib/credentials-store.mts');
 
   async match(origin: string): Promise<LoginSummary[]> {
     return (await this.store()).findMatches(await this.file(), origin);

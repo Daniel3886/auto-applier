@@ -19,7 +19,7 @@ graders:
   - type: tool_used
     name: validated
     tool: Bash
-    input_match: 'stories\.mjs validate'
+    input_match: 'stories\.mts validate'
   - type: regex
     name: ci-story-added
     target: { source: file, path: data/stories.json }
