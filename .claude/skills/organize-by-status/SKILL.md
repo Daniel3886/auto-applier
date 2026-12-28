@@ -7,7 +7,7 @@ description: Sort vacancy folders in data/out/ (or another folder of generated r
 
 This skill moves folders, it does not decide their status — the status always comes from the
 `onetap` MCP tools, never guessed from the folder name or CV content. Moving files is the risky
-part, so it is done by a small script (`organize.mjs`) that dry-runs by default, never overwrites,
+part, so it is done by a small script (`organize.mts`) that dry-runs by default, never overwrites,
 never deletes, and leaves anything it can't confidently classify exactly where it was.
 
 ## Folder name shapes
@@ -29,7 +29,7 @@ A vacancy folder is one of:
 2. **Run the fetch script** — it talks to the onetap API directly (see "How status-fetching
    works" below), no MCP round-trips needed:
    ```bash
-   node .claude/skills/organize-by-status/fetch-statuses.mjs --dir=data/out --out=/tmp/mapping.json
+   node .claude/skills/organize-by-status/fetch-statuses.mts --dir=data/out --out=/tmp/mapping.json
    ```
    This resolves every id-bearing folder (`<Company>_<vacancyId>-<Title>`) exactly, in seconds,
    via one direct API call per vacancy id. It also attempts the id-less folders (custom vacancies,
@@ -54,17 +54,17 @@ A vacancy folder is one of:
    }
    ```
    Every folder in `data/out/` should end up as a key in one of the two maps — if a handful genuinely
-   can't be resolved, that's fine, `organize.mjs` reports them and leaves them alone.
+   can't be resolved, that's fine, `organize.mts` reports them and leaves them alone.
 
 5. **Dry-run the mover** and show the plan before touching anything:
    ```bash
-   node .claude/skills/organize-by-status/organize.mjs --map=/path/to/mapping.json --dir=data/out
+   node .claude/skills/organize-by-status/organize.mts --map=/path/to/mapping.json --dir=data/out
    ```
    Review the per-status counts, and especially the "unmatched" and "conflicts" sections.
 
 6. **Apply**, only after the dry run looks right (or the user has confirmed it):
    ```bash
-   node .claude/skills/organize-by-status/organize.mjs --map=/path/to/mapping.json --dir=data/out --apply
+   node .claude/skills/organize-by-status/organize.mts --map=/path/to/mapping.json --dir=data/out --apply
    ```
 
 7. **Report** what moved where, and call out anything left unmatched (with a suggestion of why —
@@ -72,7 +72,7 @@ A vacancy folder is one of:
 
 ## How status-fetching works
 
-`fetch-statuses.mjs` and `onetap-client.mjs` call the onetap.work API directly
+`fetch-statuses.mts` and `onetap-client.mts` call the onetap.work API directly
 (`api.onetap.work`, per github.com/Softjey/vacancies_tracker) — the same operations as the
 `mcp__onetap__*` tools, but as plain HTTP so the whole id-based lookup runs in a couple of
 seconds instead of many manual MCP calls:

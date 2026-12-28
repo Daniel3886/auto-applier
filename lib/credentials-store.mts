@@ -1,4 +1,4 @@
-// The credential store behind both the `credentials.mjs` CLI and the autofill
+// The credential store behind both the `credentials.mts` CLI and the autofill
 // extension's password manager (via the local server). One file, one set of rules.
 //
 // The store is `credentials.json` in the private data repo — real passwords, so the
@@ -204,7 +204,7 @@ function normalize(entry: RawEntry): Entry {
     createdAt: entry.createdAt ?? today(),
     updatedAt: entry.updatedAt ?? entry.createdAt ?? today(),
     lastUsedAt: entry.lastUsedAt ?? null,
-    createdBy: entry.createdBy ?? "credentials.mjs",
+    createdBy: entry.createdBy ?? "credentials.mts",
     note: entry.note ?? null,
   };
 }
@@ -219,7 +219,7 @@ export function saveStore(file: string, data: Store) {
   data.$schemaVersion = SCHEMA_VERSION;
   data.note =
     "Employer-portal accounts, one entry per (domain, login). Written by " +
-    "credentials.mjs and by the autofill extension's " +
+    "credentials.mts and by the autofill extension's " +
     "password manager. REAL CREDENTIALS — this file is private, same no-public-remote rule " +
     "as profile.json. `verified: false` is an account the extension created that no " +
     "sign-in has confirmed yet.";

@@ -4,10 +4,10 @@
  * by the Title / Summary / Skills blocks. It decides nothing and edits no text —
  * it only inserts what it is given and makes sure no placeholder is left.
  *
- *   node render.mjs blocks.md                     — → data/out/<Position>/<resumeFileName>.html
- *   node render.mjs blocks.md --company="Acme"    — company in the vacancy folder name
- *   node render.mjs blocks.md --out=cv.html       — custom path (- = stdout)
- *   node render.mjs placeholders                  — which placeholders the base has
+ *   node render.mts blocks.md                     — → data/out/<Position>/<resumeFileName>.html
+ *   node render.mts blocks.md --company="Acme"    — company in the vacancy folder name
+ *   node render.mts blocks.md --out=cv.html       — custom path (- = stdout)
+ *   node render.mts placeholders                  — which placeholders the base has
  *
  * Flags: --base=<path to the base html>, --force (overwrite an existing file)
  */
@@ -34,7 +34,7 @@ const SECTIONS = ['title', 'summary', 'skills'];
 /** "**Title:** ...", "Title: ...", "## Skills" — each of these starts a section. */
 const HEADER = new RegExp(`^\\s*#*\\s*[*_]*\\s*(${SECTIONS.join('|')})\\s*[*_]*\\s*:?\\s*(.*)$`, 'i');
 
-const stripMd = (s) => s.replace(/[*_`]/g, '').trim();
+const stripMd = (s: string) => s.replace(/[*_`]/g, '').trim();
 
 /**
  * Reads the output of the resume-blocks skill as is:
@@ -48,15 +48,27 @@ const stripMd = (s) => s.replace(/[*_`]/g, '').trim();
  * Anything after the skills block that does not look like a "Category: items" line
  * is treated as the agent's commentary and ignored.
  */
-export function parseBlocks(text) {
-  const found = { title: [], summary: [], skills: [] };
-  let current = null;
+export interface SkillsLine {
+  category: string;
+  items: string;
+}
+export interface Blocks {
+  title: string;
+  summary: string;
+  skills: SkillsLine[];
+}
+type Section = keyof Blocks;
+type Flags = Map<string, string>;
+
+export function parseBlocks(text: string): Blocks {
+  const found: Record<Section, string[]> = { title: [], summary: [], skills: [] };
+  let current: Section | null = null;
 
   for (const raw of text.split(/\r?\n/)) {
     const header = raw.match(HEADER);
     if (header) {
-      current = header[1].toLowerCase();
-      const inline = stripMd(header[2]);
+      current = header[1]!.toLowerCase() as Section;
+      const inline = stripMd(header[2]!);
       if (inline) found[current].push(inline);
       continue;
     }
@@ -88,8 +100,8 @@ export function parseBlocks(text) {
   };
 }
 
-export function validate(blocks) {
-  const problems = [];
+export function validate(blocks: Blocks) {
+  const problems: string[] = [];
   if (!blocks.title) problems.push('no Title section');
   if (!blocks.summary) problems.push('no Summary section');
   if (blocks.skills.length === 0) problems.push('no "Category: items" line in Skills');
@@ -99,16 +111,16 @@ export function validate(blocks) {
 
 // ─────────────────────────────────────────── inserting into html
 
-export const escapeHtml = (s) => s
+export const escapeHtml = (s: string) => s
   .replace(/&/g, '&amp;')
   .replace(/</g, '&lt;')
   .replace(/>/g, '&gt;');
 
-const tokenPattern = (token) => new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-const stripTags = (html) => html.replace(/<[^>]*>/g, '');
-const plainText = (html) => stripTags(html).replace(/&nbsp;| /g, ' ').trim();
+const tokenPattern = (token: string) => new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+const stripTags = (html: string) => html.replace(/<[^>]*>/g, '');
+const plainText = (html: string) => stripTags(html).replace(/&nbsp;| /g, ' ').trim();
 
-export function locate(html, token) {
+export function locate(html: string, token: string) {
   const at = html.search(tokenPattern(token));
   if (at !== -1) return at;
   if (tokenPattern(token).test(stripTags(html))) {
@@ -120,11 +132,11 @@ export function locate(html, token) {
 const LINE_TAGS = ['p', 'li'];
 const STRUCTURE_TAGS = /<\/?(p|li|ul|ol|table|tbody|thead|tr|td|th|div|h[1-6])\b/i;
 
-export function skillsLine(html, at, token) {
+export function skillsLine(html: string, at: number, token: string) {
   const opening = [...html.slice(0, at).matchAll(/<(p|li)(?:\s[^>]*)?>/gi)].at(-1);
   const misplaced = new Error(`${token} must sit alone on its own line — a plain paragraph or a list item, not inside a table and not next to other text`);
   if (!opening) throw misplaced;
-  const tag = opening[1].toLowerCase();
+  const tag = opening[1]!.toLowerCase();
   const closing = `</${tag}>`;
   const close = html.toLowerCase().indexOf(closing, at);
   if (close === -1) throw misplaced;
@@ -136,28 +148,28 @@ export function skillsLine(html, at, token) {
   return { start, end, line };
 }
 
-export function renderSkills(skills, line, token) {
+export function renderSkills(skills: SkillsLine[], line: string, token: string) {
   return skills
     .map(({ category, items }) => line.replace(tokenPattern(token), () => `<span style="font-weight:700">${escapeHtml(category)}</span>`
       + `<span style="font-weight:400">: ${escapeHtml(items)}</span>`))
     .join('');
 }
 
-export function countTags(html) {
-  const counts = new Map();
+export function countTags(html: string) {
+  const counts = new Map<string, number>();
   for (const [, slash, name] of html.matchAll(/<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi)) {
-    const key = `${slash ? '/' : ''}${name.toLowerCase()}`;
+    const key = `${slash ? '/' : ''}${name!.toLowerCase()}`;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
 }
 
-export function checkStructure(before, line, after, lines) {
+export function checkStructure(before: string, line: string, after: string, lines: number) {
   const base = countTags(before);
   const copy = countTags(line);
   const result = countTags(after);
   const keys = new Set([...base.keys(), ...copy.keys(), ...result.keys()]);
-  const problems = [];
+  const problems: string[] = [];
   for (const key of keys) {
     const extraSpans = key === 'span' || key === '/span' ? 2 * lines : 0;
     const expected = (base.get(key) ?? 0) + (lines - 1) * (copy.get(key) ?? 0) + extraSpans;
@@ -169,10 +181,10 @@ export function checkStructure(before, line, after, lines) {
   if (problems.length) throw new Error(`the assembled resume does not match the base's structure, nothing was written: ${problems.join('; ')}`);
 }
 
-export function fill(base, blocks) {
+export function fill(base: string, blocks: Blocks) {
   let html = base;
 
-  for (const key of ['title', 'summary']) {
+  for (const key of ['title', 'summary'] as const) {
     const token = PLACEHOLDERS[key];
     locate(html, token);
     html = html.replace(tokenPattern(token), () => escapeHtml(blocks[key]));
@@ -191,7 +203,7 @@ export function fill(base, blocks) {
 
 // ─────────────────────────────────────────── file name
 
-export const slug = (s) => s
+export const slug = (s: string) => s
   .normalize('NFKD')
   .replace(/[^\w\s-]/g, '')
   .trim()
@@ -215,9 +227,9 @@ export function readCvName(configPath = CONFIG_PATH) {
 const CV_NAME = readCvName();
 
 /** data/out/<Company>-<Position>/<resumeFileName>.html — the vacancy goes in the folder, not the file name. */
-export function outputPath(blocks, flags) {
+export function outputPath(blocks: Blocks, flags: Flags) {
   if (flags.has('out')) {
-    const value = flags.get('out');
+    const value = flags.get('out')!;
     return value === '-' ? '-' : resolve(process.cwd(), value);
   }
   const company = flags.get('company');
@@ -228,10 +240,10 @@ export function outputPath(blocks, flags) {
 // ─────────────────────────────────────────── main
 
 const USAGE = `Usage:
-  node render.mjs blocks.md                    blocks from a file (or "-" / stdin)
-  node render.mjs blocks.md --company="Acme"   → data/out/Acme-<Position>/${CV_NAME}.html
-  node render.mjs blocks.md --out=cv.html      custom path; --out=- prints the html to stdout
-  node render.mjs placeholders                 show the placeholders of the base resume
+  node render.mts blocks.md                    blocks from a file (or "-" / stdin)
+  node render.mts blocks.md --company="Acme"   → data/out/Acme-<Position>/${CV_NAME}.html
+  node render.mts blocks.md --out=cv.html      custom path; --out=- prints the html to stdout
+  node render.mts placeholders                 show the placeholders of the base resume
 Flags: --base=<path> --force
 
 Blocks file format — the resume-blocks skill output as is:
@@ -240,22 +252,22 @@ Blocks file format — the resume-blocks skill output as is:
   **Skills:**
   Frontend: React, Next.js, TypeScript`;
 
-function main(argv) {
+function main(argv: string[]) {
   const args = argv.slice(2);
   const flags = new Map(args.filter((a) => a.startsWith('--')).map((a) => {
     const [k, v = 'true'] = a.slice(2).split('=');
-    return [k, v];
+    return [k!, v] as const;
   }));
   const positional = args.filter((a) => !a.startsWith('--'));
 
   if (flags.has('help')) { console.log(USAGE); return; }
 
-  const basePath = flags.has('base') ? resolve(process.cwd(), flags.get('base')) : DEFAULT_BASE;
+  const basePath = flags.has('base') ? resolve(process.cwd(), flags.get('base')!) : DEFAULT_BASE;
   const base = readFileSync(basePath, 'utf8');
 
   if (positional[0] === 'placeholders') {
     const found = base.match(/\[[^\]]*placeholder[^\]]*\]/gi) ?? [];
-    const lower = (s) => s.toLowerCase();
+    const lower = (s: string) => s.toLowerCase();
     const known = new Set(Object.values(PLACEHOLDERS).map(lower));
     const foundLower = found.map(lower);
     console.log(`${relative(ROOT, basePath)}:`);

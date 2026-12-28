@@ -8,11 +8,17 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = resolve(HERE, "../../../../fixtures/test-profile");
 const { dir: data, run } = makeDataDir();
+
+interface Field {
+  label: "Email" | "Favourite colour of your first car";
+  status: string;
+  value?: string;
+}
 
 test("salary-quote: a band above the baseline is quoted", () => {
   const r = run("salary-quote.mts", "--min=40000", "--max=45000", "--currency=PLN", "--period=month", "--basis=b2b-net");
@@ -52,21 +58,21 @@ test("resolve-fields: a structured field resolves from the profile, an unknown o
   const r = run("resolve-fields.mts", form, "--json");
   assert.equal(r.status, 0, r.stderr);
   const [report] = JSON.parse(r.stdout);
-  const byLabel = Object.fromEntries(report.fields.map((f) => [f.label, f]));
+  const byLabel = Object.fromEntries((report.fields as Field[]).map((f) => [f.label, f])) as Record<Field["label"], Field>;
   assert.equal(byLabel["Email"].status, "resolved");
   assert.equal(byLabel["Email"].value, "test.candidate@example.invalid");
   assert.notEqual(byLabel["Favourite colour of your first car"].status, "resolved");
 });
 
 test("check-resume: reports an unconfigured resume as unusable", () => {
-  const r = run("check-resume.mjs");
+  const r = run("check-resume.mts");
   assert.equal(r.status, 1);
   assert.match(r.stdout, /no resume configured/);
 });
 
 test("check-server: reports a stopped server and says how to start it", () => {
   // port 1 is never listening, so this cannot hit a real running server
-  const r = run("check-server.mjs", "--port=1");
+  const r = run("check-server.mts", "--port=1");
   assert.equal(r.status, 1);
   assert.match(r.stdout, /NOT running/);
   assert.match(r.stdout, /pnpm dev:server/);
@@ -77,7 +83,7 @@ test("preflight: flags a resumeRepo that no longer exists and a stopped server, 
   const cfg = JSON.parse(original);
   cfg.paths = { resumeRepo: "/nonexistent/old-checkout/data" };
   writeFileSync(join(data, "apply-config.json"), JSON.stringify(cfg));
-  const r = run("preflight.mjs", "--port=1", "--no-mcp");
+  const r = run("preflight.mts", "--port=1", "--no-mcp");
   writeFileSync(join(data, "apply-config.json"), original);
   assert.equal(r.status, 1);
   assert.match(r.stdout, /FAIL paths\.resumeRepo does not exist/);

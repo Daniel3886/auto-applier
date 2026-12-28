@@ -3,16 +3,16 @@
  * HTML → PDF as one long page: the paper height equals the content height,
  * so the file has exactly one page and no break in the middle of the text.
  *
- *   node topdf.mjs out/CV_Acme.html              — → out/CV_Acme.pdf
- *   node topdf.mjs cv.html --out=resume.pdf      — custom path
- *   node topdf.mjs cv.html --width=210 --pad=8   — width and bottom padding, mm
- *   node topdf.mjs browsers                      — which browser will be used
+ *   node topdf.mts out/CV_Acme.html              — → out/CV_Acme.pdf
+ *   node topdf.mts cv.html --out=resume.pdf      — custom path
+ *   node topdf.mts cv.html --width=210 --pad=8   — width and bottom padding, mm
+ *   node topdf.mts browsers                      — which browser will be used
  *
  * Drives a headless browser directly over the DevTools protocol (WebSocket is built into Node),
  * so there are no npm dependencies. Any Chromium on the system is enough.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, relative, join, basename, extname } from 'node:path';
@@ -37,9 +37,9 @@ const PX_PER_IN = 96;
 /** Candidates in order of reliability: automation browsers first, then regular ones. */
 function browserCandidates() {
   const home = homedir();
-  const list = [];
+  const list: string[] = [];
 
-  const fromCache = (root, ...tail) => {
+  const fromCache = (root: string, ...tail: string[]) => {
     if (!existsSync(root)) return;
     for (const dir of readdirSync(root)) list.push(join(root, dir, ...tail));
   };
@@ -61,7 +61,7 @@ function browserCandidates() {
   return list;
 }
 
-function findBrowser(explicit) {
+function findBrowser(explicit: string | undefined) {
   const wanted = explicit
     ?? process.env.CHROME_PATH
     ?? process.env.PUPPETEER_EXECUTABLE_PATH;
@@ -81,7 +81,7 @@ function findBrowser(explicit) {
 // ─────────────────────────────────────────── a tiny DevTools protocol client
 
 /** Starts a headless browser and returns the ws address of its DevTools. */
-function launch(binary, profileDir) {
+function launch(binary: string, profileDir: string) {
   const child = spawn(binary, [
     '--headless=new',
     '--remote-debugging-port=0',
@@ -96,7 +96,7 @@ function launch(binary, profileDir) {
     'about:blank',
   ], { stdio: ['ignore', 'ignore', 'pipe'] });
 
-  const wsUrl = new Promise((ok, fail) => {
+  const wsUrl = new Promise<string>((ok, fail) => {
     let stderr = '';
     const timer = setTimeout(() => fail(new Error(`browser did not answer within ${TIMEOUT} ms:\n${stderr.slice(-500)}`)), TIMEOUT);
     child.stderr.on('data', (chunk) => {
@@ -110,26 +110,38 @@ function launch(binary, profileDir) {
   return { child, wsUrl };
 }
 
-function stopBrowser(child) {
+function stopBrowser(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise((ok) => {
+  return new Promise<void>((ok) => {
     const timer = setTimeout(ok, EXIT_TIMEOUT);
     child.once('exit', () => { clearTimeout(timer); ok(); });
     child.kill();
   });
 }
 
+interface Pending {
+  ok: (result: any) => void;
+  fail: (error: Error) => void;
+  method: string;
+}
+interface Waiter {
+  method: string;
+  sessionId: string | undefined;
+  ok: (params: unknown) => void;
+  timer?: NodeJS.Timeout;
+}
+
 /** A WebSocket wrapper: send(method, params, sessionId) and waiting for events. */
-async function connect(url) {
+async function connect(url: string) {
   const socket = new WebSocket(url);
-  await new Promise((ok, fail) => {
+  await new Promise<unknown>((ok, fail) => {
     socket.addEventListener('open', ok, { once: true });
     socket.addEventListener('error', () => fail(new Error(`could not connect to ${url}`)), { once: true });
   });
 
   let nextId = 0;
-  const pending = new Map();
-  const waiters = [];
+  const pending = new Map<number, Pending>();
+  const waiters: Waiter[] = [];
 
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
@@ -154,7 +166,8 @@ async function connect(url) {
     pending.clear();
   });
 
-  const send = (method, params = {}, sessionId) => new Promise((ok, fail) => {
+  // `any`: each DevTools method answers with its own shape, and Node ships no types for them.
+  const send = (method: string, params: object = {}, sessionId?: string) => new Promise<any>((ok, fail) => {
     const id = (nextId += 1);
     const timer = setTimeout(() => {
       pending.delete(id);
@@ -168,8 +181,8 @@ async function connect(url) {
     socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
 
-  const once = (method, sessionId) => new Promise((ok, fail) => {
-    const waiter = { method, sessionId, ok: (params) => { clearTimeout(waiter.timer); ok(params); } };
+  const once = (method: string, sessionId?: string) => new Promise((ok, fail) => {
+    const waiter: Waiter = { method, sessionId, ok: (params) => { clearTimeout(waiter.timer); ok(params); } };
     waiter.timer = setTimeout(() => {
       if (waiters.includes(waiter)) {
         waiters.splice(waiters.indexOf(waiter), 1);
@@ -183,7 +196,7 @@ async function connect(url) {
 }
 
 /** How many page objects the finished PDF has (Chromium writes them as plain text). */
-function countPages(buffer) {
+function countPages(buffer: Buffer) {
   const matches = buffer.toString('latin1').match(/\/Type\s*\/Page[^s]/g);
   return matches ? matches.length : null;
 }
@@ -195,19 +208,28 @@ function countPages(buffer) {
  * and a max-width of 480.1pt). --side overrides them while printing without touching the file:
  * max-width is dropped, otherwise the text column would keep its old width.
  */
-const sideStyle = (sideMm) => `body{max-width:none !important;`
+const sideStyle = (sideMm: number) => `body{max-width:none !important;`
   + `padding-left:${sideMm}mm !important;padding-right:${sideMm}mm !important}`;
 
-async function renderPdf(htmlPath, { binary, widthMm, padMm, scale, sideMm }) {
+interface RenderOptions {
+  binary: string;
+  widthMm: number;
+  padMm: number;
+  scale: number;
+  sideMm: number | null;
+}
+
+async function renderPdf(htmlPath: string, { binary, widthMm, padMm, scale, sideMm }: RenderOptions) {
   const profileDir = mkdtempSync(join(tmpdir(), 'resume-pdf-'));
   const { child, wsUrl } = launch(binary, profileDir);
-  let cdp;
+  let cdp: Awaited<ReturnType<typeof connect>> | undefined;
 
   try {
     cdp = await connect(await wsUrl);
+    const session = cdp;
     const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
-    const page = (method, params) => cdp.send(method, params, sessionId);
+    const page = (method: string, params?: object) => session.send(method, params, sessionId);
 
     const widthPx = Math.round((widthMm / MM_PER_IN) * PX_PER_IN);
     await page('Page.enable');
@@ -277,19 +299,19 @@ async function renderPdf(htmlPath, { binary, widthMm, padMm, scale, sideMm }) {
 // ─────────────────────────────────────────── main
 
 const USAGE = `Usage:
-  node topdf.mjs out/CV_Acme.html             html → pdf next to it, one long page
-  node topdf.mjs cv.html --out=resume.pdf     custom path
-  node topdf.mjs cv.html --width=210 --pad=8  page width and bottom padding, mm
-  node topdf.mjs cv.html --side=14            side margins, mm (default — as in the html)
-  node topdf.mjs cv.html --scale=0.95         content scale
-  node topdf.mjs browsers                     which Chromium will be used
+  node topdf.mts out/CV_Acme.html             html → pdf next to it, one long page
+  node topdf.mts cv.html --out=resume.pdf     custom path
+  node topdf.mts cv.html --width=210 --pad=8  page width and bottom padding, mm
+  node topdf.mts cv.html --side=14            side margins, mm (default — as in the html)
+  node topdf.mts cv.html --scale=0.95         content scale
+  node topdf.mts browsers                     which Chromium will be used
 Flags: --browser=<path> (or CHROME_PATH) --force`;
 
-async function main(argv) {
+async function main(argv: string[]) {
   const args = argv.slice(2);
   const flags = new Map(args.filter((a) => a.startsWith('--')).map((a) => {
     const [k, v = 'true'] = a.slice(2).split('=');
-    return [k, v];
+    return [k!, v] as const;
   }));
   const positional = args.filter((a) => !a.startsWith('--'));
 
@@ -302,11 +324,11 @@ async function main(argv) {
     return;
   }
 
-  const htmlPath = resolve(process.cwd(), positional[0]);
+  const htmlPath = resolve(process.cwd(), positional[0]!);
   if (!existsSync(htmlPath)) { console.error(`no such file: ${positional[0]}`); process.exit(2); }
 
   const target = flags.has('out')
-    ? resolve(process.cwd(), flags.get('out'))
+    ? resolve(process.cwd(), flags.get('out')!)
     : join(dirname(htmlPath), `${basename(htmlPath, extname(htmlPath))}.pdf`);
   if (existsSync(target) && !flags.has('force')) {
     console.error(`${relative(ROOT, target)} already exists — add --force to overwrite`);

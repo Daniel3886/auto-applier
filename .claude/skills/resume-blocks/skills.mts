@@ -3,9 +3,9 @@
  * A skills.csv lookup for the agent. It decides nothing for the model:
  * it only answers what a skill is rated and whether it is in the base at all.
  *
- *   node skills.mjs rate "React" "Next.js" "Rust"   — ratings for chosen terms
- *   node skills.mjs search "state"                  — find a name in the base
- *   node skills.mjs list --min=4 --grep=test        — browse the base
+ *   node skills.mts rate "React" "Next.js" "Rust"   — ratings for chosen terms
+ *   node skills.mts search "state"                  — find a name in the base
+ *   node skills.mts list --min=4 --grep=test        — browse the base
  *
  * Common flags: --json, --csv=<path to another skills.csv>
  */
@@ -28,9 +28,28 @@ const CONFIDENT = 0.82;
 
 // ─────────────────────────────────────────── CSV
 
+export interface Skill {
+  name: string;
+  rating: number | null;
+}
+type Scored = Skill & { score: number };
+type VerdictName = keyof typeof VERDICT;
+interface Rated {
+  term: string;
+  match: string | null;
+  rating: number | null;
+  verdict: VerdictName;
+  alternatives: Skill[];
+}
+interface DraftItem {
+  term: string;
+  category: string;
+  pos: number;
+}
+
 /** Parses a CSV line, honoring quotes. */
-function parseCsvLine(line) {
-  const cells = [];
+function parseCsvLine(line: string) {
+  const cells: string[] = [];
   let cell = '';
   let quoted = false;
   for (let i = 0; i < line.length; i += 1) {
@@ -48,9 +67,9 @@ function parseCsvLine(line) {
 }
 
 /** Reads skills.csv into an array of { name, rating }, keeping the file order. */
-function readSkills(path) {
+function readSkills(path: string): Skill[] {
   const lines = readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => l.trim() !== '');
-  const header = parseCsvLine(lines[0]).map((h) => h.trim().toLowerCase());
+  const header = parseCsvLine(lines[0]!).map((h) => h.trim().toLowerCase());
   const nameIdx = header.indexOf('skill');
   const ratingIdx = header.indexOf('rating');
   if (nameIdx === -1 || ratingIdx === -1) throw new Error(`${path} has no skill/rating columns`);
@@ -65,29 +84,29 @@ function readSkills(path) {
 // ─────────────────────────────────────────── name similarity
 
 /** "Next.js / NextJS" → "next js"; a common form for comparing spellings. */
-const normalize = (s) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim();
-const compact = (s) => normalize(s).replace(/ /g, '');
+const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim();
+const compact = (s: string) => normalize(s).replace(/ /g, '');
 
-function levenshtein(a, b) {
+function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
   const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {
-    let diag = prev[0];
+    let diag = prev[0]!;
     prev[0] = i;
     for (let j = 1; j <= b.length; j += 1) {
-      const tmp = prev[j];
-      prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+      const tmp = prev[j]!;
+      prev[j] = Math.min(tmp + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
       diag = tmp;
     }
   }
-  return prev[b.length];
+  return prev[b.length]!;
 }
 
 /** Technical "noise" at the end of a name: Node ≈ Node.js, REST ≈ REST API. */
 const TAIL_NOISE = /(js|css|sql|db|api|apis|ui|framework|library)$/;
 
 /** 0..1: how similar a query is to a skill name. No synonyms — spelling only. */
-function similarity(query, name) {
+function similarity(query: string, name: string): number {
   const q = normalize(query);
   const n = normalize(name);
   if (q === n) return 1;
@@ -114,7 +133,7 @@ function similarity(query, name) {
     // the same words in a different order are often a different skill:
     // "design system" ≠ "System Design", so confidence is lowered
     const sameOrder = shared.every((t, i, arr) => i === 0
-      || qTokens.indexOf(t) > qTokens.indexOf(arr[i - 1]) === nTokens.indexOf(t) > nTokens.indexOf(arr[i - 1]));
+      || qTokens.indexOf(t) > qTokens.indexOf(arr[i - 1]!) === nTokens.indexOf(t) > nTokens.indexOf(arr[i - 1]!));
     score = Math.max(score, (0.55 + 0.4 * jaccard) * (sameOrder ? 1 : 0.85));
   }
   if (nc.includes(qc) || qc.includes(nc)) {
@@ -128,7 +147,7 @@ function similarity(query, name) {
 }
 
 /** Top candidates for a term, best first. */
-function candidates(query, skills, limit = 4) {
+function candidates(query: string, skills: Skill[], limit = 4): Scored[] {
   return skills
     .map((s) => ({ ...s, score: similarity(query, s.name) }))
     .filter((s) => s.score >= 0.6)
@@ -148,7 +167,7 @@ const VERDICT = {
   unsure: 'ambiguous — pick the right row yourself, then re-check',
 };
 
-function verdictFor(rating) {
+function verdictFor(rating: number | null): VerdictName {
   if (rating === null) return 'unrated';
   if (rating >= CORE_RATING) return 'core';
   if (rating >= MIN_RATING) return 'support';
@@ -156,8 +175,8 @@ function verdictFor(rating) {
   return 'weak';
 }
 
-function rate(terms, skills) {
-  return terms.map((term) => {
+function rate(terms: string[], skills: Skill[]) {
+  return terms.map((term): Rated => {
     const found = candidates(term, skills, 5);
     const best = found[0];
     if (!best) return { term, match: null, rating: null, verdict: 'missing', alternatives: [] };
@@ -184,16 +203,16 @@ function rate(terms, skills) {
  * A slash splits items ("React / Vue") only when the whole chunk
  * is not a known skill — otherwise "CI/CD" would fall apart into "CI" and "CD".
  */
-function parseDraft(text, isKnown) {
-  const items = [];
-  const seen = new Set();
+function parseDraft(text: string, isKnown: (term: string) => boolean) {
+  const items: DraftItem[] = [];
+  const seen = new Set<string>();
 
   for (const line of text.split(/\r?\n/)) {
     const colon = line.indexOf(':');
     if (colon === -1) continue;
     const category = line.slice(0, colon).replace(/[*_`]/g, '').trim();
     let pos = 0;
-    const add = (term) => {
+    const add = (term: string) => {
       const clean = term.replace(/[*_`]/g, '').trim();
       if (clean === '' || clean.split(/\s+/).length > 5 || seen.has(clean)) return;
       seen.add(clean);
@@ -215,21 +234,21 @@ function parseDraft(text, isKnown) {
  * Checks a draft block against the vacancy requirements: which required items were forgotten,
  * what forbidden items leaked in, and whether weak skills (rating 2) sit outside the tail of a line.
  */
-function check(draftText, vacancyTerms, skills) {
-  const resolve = (term) => {
+function check(draftText: string, vacancyTerms: string[], skills: Skill[]) {
+  const resolve = (term: string) => {
     const best = candidates(term, skills, 1)[0];
     return best && best.score >= CONFIDENT ? best : null;
   };
 
   const draftRows = parseDraft(draftText, (term) => resolve(term) !== null)
     .map((item) => ({ ...item, hit: resolve(item.term) }));
-  const covered = new Set(draftRows.filter((r) => r.hit).map((r) => r.hit.name));
+  const covered = new Set(draftRows.filter((r) => r.hit).map((r) => r.hit!.name));
 
   // vacancy requirements: ≥3 required, 2 allowed at the tail of a line
-  const required = [];
-  const optional = [];
-  const askedFor = new Set();
-  const unresolved = [];
+  const required: Scored[] = [];
+  const optional: Scored[] = [];
+  const askedFor = new Set<string>();
+  const unresolved: string[] = [];
   for (const term of vacancyTerms) {
     const hit = resolve(term);
     if (!hit) { unresolved.push(term); continue; }
@@ -239,8 +258,8 @@ function check(draftText, vacancyTerms, skills) {
     else if (hit.rating === TAIL_RATING) optional.push(hit);
   }
 
-  const absent = (list) => {
-    const seen = new Set();
+  const absent = (list: Scored[]) => {
+    const seen = new Set<string>();
     return list.filter((s) => {
       if (covered.has(s.name) || seen.has(s.name)) return false;
       seen.add(s.name);
@@ -249,7 +268,7 @@ function check(draftText, vacancyTerms, skills) {
   };
 
   // in every line a weak skill must come after all strong ones
-  const lastStrongInLine = new Map();
+  const lastStrongInLine = new Map<string, number>();
   for (const r of draftRows) {
     if (r.hit && r.hit.rating !== null && r.hit.rating >= MIN_RATING) {
       lastStrongInLine.set(r.category, Math.max(lastStrongInLine.get(r.category) ?? 0, r.pos));
@@ -264,12 +283,12 @@ function check(draftText, vacancyTerms, skills) {
     optionalMissing: absent(optional),
     forbidden: draftRows
       .filter((r) => r.hit && (r.hit.rating === null || r.hit.rating < TAIL_RATING))
-      .map((r) => ({ term: r.term, name: r.hit.name, rating: r.hit.rating, category: r.category })),
+      .map((r) => ({ term: r.term, name: r.hit!.name, rating: r.hit!.rating, category: r.category })),
     weakNotRequired: weakRows
-      .filter((r) => !askedFor.has(r.hit.name))
-      .map((r) => ({ term: r.term, name: r.hit.name, category: r.category })),
+      .filter((r) => !askedFor.has(r.hit!.name))
+      .map((r) => ({ term: r.term, name: r.hit!.name, category: r.category })),
     misplaced: weakRows
-      .filter((r) => askedFor.has(r.hit.name) && r.pos < (lastStrongInLine.get(r.category) ?? 0))
+      .filter((r) => askedFor.has(r.hit!.name) && r.pos < (lastStrongInLine.get(r.category) ?? 0))
       .map((r) => ({ term: r.term, category: r.category })),
     unknown: draftRows.filter((r) => !r.hit).map((r) => r.term),
     unresolvedVacancyTerms: unresolved,
@@ -278,9 +297,9 @@ function check(draftText, vacancyTerms, skills) {
 
 // ─────────────────────────────────────────── output
 
-const ratingCell = (r) => (r === null ? '—' : String(r));
+const ratingCell = (r: number | null) => (r === null ? '—' : String(r));
 
-function renderRate(rows) {
+function renderRate(rows: Rated[]) {
   const out = ['| term from vacancy | skills.csv | rating | verdict |', '| --- | --- | --- | --- |'];
   for (const r of rows) {
     out.push(`| ${r.term} | ${r.match ?? '—'} | ${ratingCell(r.rating)} | ${VERDICT[r.verdict]} |`);
@@ -297,7 +316,7 @@ function renderRate(rows) {
   return `${out.join('\n')}\n`;
 }
 
-function renderCheck(r) {
+function renderCheck(r: ReturnType<typeof check>) {
   const out = [`Items in the block: ${r.total} · vacancy requirements rated ≥${MIN_RATING}: ${r.requiredCount}`];
 
   out.push('', '## MISSING — vacancy requirements rated ≥3 that are not in the block (must add)');
@@ -334,7 +353,7 @@ function renderCheck(r) {
   return `${out.join('\n')}\n`;
 }
 
-function renderList(rows) {
+function renderList(rows: Skill[]) {
   const out = ['| skill | rating |', '| --- | --- |'];
   for (const s of rows) out.push(`| ${s.name} | ${ratingCell(s.rating)} |`);
   out.push('', `${rows.length} skills`);
@@ -344,17 +363,17 @@ function renderList(rows) {
 // ─────────────────────────────────────────── main
 
 const USAGE = `Usage:
-  node skills.mjs rate "React" "Next.js" "Rust"    ratings for the terms you picked from the vacancy
-  node skills.mjs search "state management"        how a skill is named in the base
-  node skills.mjs list --min=4 --grep=test         browse the base
-  node skills.mjs check draft.txt "React" "Kafka"  a skills block draft against the vacancy requirements
+  node skills.mts rate "React" "Next.js" "Rust"    ratings for the terms you picked from the vacancy
+  node skills.mts search "state management"        how a skill is named in the base
+  node skills.mts list --min=4 --grep=test         browse the base
+  node skills.mts check draft.txt "React" "Kafka"  a skills block draft against the vacancy requirements
 Flags: --json --csv=<path> --limit=<n> --min=<n> --max=<n> --grep=<text>`;
 
-function main(argv) {
+function main(argv: string[]) {
   const args = argv.slice(2);
   const flags = new Map(args.filter((a) => a.startsWith('--')).map((a) => {
     const [k, v = 'true'] = a.slice(2).split('=');
-    return [k, v];
+    return [k!, v] as const;
   }));
   const positional = args.filter((a) => !a.startsWith('--'));
   const command = positional[0];
@@ -362,7 +381,7 @@ function main(argv) {
 
   if (!command || flags.has('help')) { console.log(USAGE); process.exit(command ? 0 : 2); }
 
-  const skills = readSkills(flags.has('csv') ? resolve(process.cwd(), flags.get('csv')) : DEFAULT_CSV);
+  const skills = readSkills(flags.has('csv') ? resolve(process.cwd(), flags.get('csv')!) : DEFAULT_CSV);
   const asJson = flags.has('json');
   const limit = Number(flags.get('limit') ?? 12);
 

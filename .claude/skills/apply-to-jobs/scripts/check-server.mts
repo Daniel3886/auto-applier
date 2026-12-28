@@ -3,7 +3,7 @@
 // the password manager behind it — with it down there is no CV to pick, no "Save password?"
 // after a sign-in, and a small round "!" where the panel should be.
 //
-//   check-server.mjs [--port=7357]
+//   check-server.mts [--port=7357]
 //
 // The server answers only the extension (a plain request gets 403), so ANY HTTP answer means
 // it is up; "connection refused" or a timeout means it is down.

@@ -22,10 +22,10 @@ itself are the user's.
 ## The tool
 
 ```bash
-node .claude/skills/resume-render/render.mjs blocks.md                   # → data/out/<Position>/…
-node .claude/skills/resume-render/render.mjs blocks.md --company="Acme"  # → data/out/Acme-<Position>/…
-node .claude/skills/resume-render/render.mjs blocks.md --out=cv.html     # explicit path; "-" = stdout
-node .claude/skills/resume-render/render.mjs placeholders                # what the base declares
+node .claude/skills/resume-render/render.mts blocks.md                   # → data/out/<Position>/…
+node .claude/skills/resume-render/render.mts blocks.md --company="Acme"  # → data/out/Acme-<Position>/…
+node .claude/skills/resume-render/render.mts blocks.md --out=cv.html     # explicit path; "-" = stdout
+node .claude/skills/resume-render/render.mts placeholders                # what the base declares
 ```
 
 Flags: `--base=<path>`, `--out=<path>`, `--company=<name>`, `--force` (overwrite an existing file).
@@ -88,4 +88,4 @@ Regenerating an existing file needs `--force`.
 The script knows three placeholders: `[Position placeholder]`, `[Summary placeholder]`,
 `[skills placeholder]`. If the user reworks `CV_Base.html` and the run fails, `placeholders`
 shows what the base declares now versus what the script fills. Fixing that means editing the
-constants in `render.mjs`, not editing the user's resume to fit the script.
+constants in `render.mts`, not editing the user's resume to fit the script.

@@ -9,17 +9,17 @@ You read the vacancy and decide what matters — that judgement is yours, not th
 The user's files live in `data/` at the repo root: `data/skills.csv`, `data/CV_Base.html`,
 `data/resume-config.json`.
 
-`skills.mjs` is only a fact-checker over `skills.csv`: it answers "how strong is this skill,
+`skills.mts` is only a fact-checker over `skills.csv`: it answers "how strong is this skill,
 and is it in the base at all". Never let it pick skills for you, and never claim a skill
 it does not back.
 
 ## The tool
 
 ```bash
-node .claude/skills/resume-blocks/skills.mjs rate "React" "Next.js" "Rust"   # ratings for terms you chose
-node .claude/skills/resume-blocks/skills.mjs search "state management"       # how the base names something
-node .claude/skills/resume-blocks/skills.mjs list --min=4 --grep=test        # browse the base
-node .claude/skills/resume-blocks/skills.mjs check draft.txt "React" "Kafka" # skills draft vs vacancy terms
+node .claude/skills/resume-blocks/skills.mts rate "React" "Next.js" "Rust"   # ratings for terms you chose
+node .claude/skills/resume-blocks/skills.mts search "state management"       # how the base names something
+node .claude/skills/resume-blocks/skills.mts list --min=4 --grep=test        # browse the base
+node .claude/skills/resume-blocks/skills.mts check draft.txt "React" "Kafka" # skills draft vs vacancy terms
 ```
 
 Flags: `--json`, `--limit=<n>`, `--min/--max=<n>`, `--grep=<text>`, `--csv=<path>`.

@@ -148,7 +148,7 @@ and write down in `data/apply-config.json`:
 3. **`resumeFileName`** — the name the PDF should carry when it is uploaded
    (`data/apply-config.json`).
 
-Then run `node .claude/skills/apply-to-jobs/scripts/check-resume.mjs`; it must say
+Then run `node .claude/skills/apply-to-jobs/scripts/check-resume.mts`; it must say
 `mode: tailored` and, once one is built, find a PDF in `out/SAVED/`. Any other paths in
 `data/apply-config.json` (render scripts, base HTML) are the user's own notes for the agent,
 not read by the code — record only what you actually need.
@@ -178,9 +178,9 @@ Run the lines for the parts they use:
 ```sh
 node lib/linkedin.mts ledger      # triage: {"total": 0, ...} for a new repo
 node .claude/skills/job-triage/triage.mts sources               # triage: lists both sources
-node .claude/skills/resume-blocks/skills.mjs list --min=4         # resumes: their strongest skills
+node .claude/skills/resume-blocks/skills.mts list --min=4         # resumes: their strongest skills
 node lib/profile-qa.mts list     # applying: "No matching qa entries." for a new profile
-node .claude/skills/apply-to-jobs/scripts/check-resume.mjs        # applying: which resume mode works
+node .claude/skills/apply-to-jobs/scripts/check-resume.mts        # applying: which resume mode works
 git -C data remote -v                                             # empty, or a private remote you created
 ```
 

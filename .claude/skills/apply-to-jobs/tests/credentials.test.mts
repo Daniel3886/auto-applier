@@ -1,18 +1,18 @@
 import { afterEach, beforeEach, describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
 
-let data;
+let data: ReturnType<typeof makeDataDir>;
 beforeEach(() => {
   data = makeDataDir();
 });
 afterEach(() => data.cleanup());
 
-const cred = (...args) => data.run("credentials.mjs", ...args);
+const cred = (...args: string[]) => data.run("credentials.mts", ...args);
 const HOST = "jobs.example.invalid";
 
-describe("credentials.mjs", () => {
+describe("credentials.mts", () => {
   it("status on an unknown host exits 2 without creating a store", () => {
     const r = cred("status", `--domain=${HOST}`);
     assert.equal(r.status, 2);
@@ -39,7 +39,7 @@ describe("credentials.mjs", () => {
 
   it("list --secrets and get do show the password", () => {
     cred("add", `--domain=${HOST}`, "--company=Example", "--login=test@example.invalid");
-    const password = /"password":"([^"]+)"/.exec(JSON.stringify(data.read("credentials.json")))[1];
+    const password = /"password":"([^"]+)"/.exec(JSON.stringify(data.read("credentials.json")))![1]!;
     assert.ok(cred("list", "--secrets").stdout.includes(password));
     assert.ok(cred("get", `--domain=${HOST}`).stdout.includes(password));
   });

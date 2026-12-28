@@ -2,17 +2,17 @@ import { afterAll, beforeAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
 
 const RUN = "2026-12-08-saved";
-const put = (rel, text) => {
+const put = (rel: string, text: string) => {
   mkdirSync(dirname(data.path(rel)), { recursive: true });
   writeFileSync(data.path(rel), text);
 };
-const app = (vacancyId, title) => ({
+const app = (vacancyId: string, title: string) => ({
   status: "SAVED",
   vacancyId,
   vacancy: { title, companyName: `Co ${vacancyId}`, link: `https://onetap.work/job/${vacancyId}/` },
@@ -28,9 +28,9 @@ beforeAll(() => {
   put("saved.json", JSON.stringify({ total: 2, applications: [app("cmvac2", "Engineer"), app("cmvac3", "Developer")] }));
 });
 
-const run = (...args) => data.run("remaining.mjs", "--run", RUN, "--saved", data.path("saved.json"), ...args);
+const run = (...args: string[]) => data.run("remaining.mts", "--run", RUN, "--saved", data.path("saved.json"), ...args);
 
-describe("remaining.mjs", () => {
+describe("remaining.mts", () => {
   it("lists what the run did not apply to, with the parked one's questions, and counts the rest", () => {
     const r = run();
     assert.equal(r.status, 0, r.stderr);
@@ -50,11 +50,11 @@ describe("remaining.mjs", () => {
   });
 
   it("refuses an unknown run and an incomplete SAVED queue", () => {
-    const unknown = data.run("remaining.mjs", "--run", "2026-01-01-none", "--saved", data.path("saved.json"));
+    const unknown = data.run("remaining.mts", "--run", "2026-01-01-none", "--saved", data.path("saved.json"));
     assert.equal(unknown.status, 1);
     assert.match(unknown.stderr, /no run folder/);
     put("short.json", JSON.stringify({ total: 3, applications: [app("cmvac2", "Engineer")] }));
-    const short = data.run("remaining.mjs", "--run", RUN, "--saved", data.path("short.json"));
+    const short = data.run("remaining.mts", "--run", RUN, "--saved", data.path("short.json"));
     assert.equal(short.status, 1);
     assert.match(short.stderr, /incomplete SAVED queue/);
   });

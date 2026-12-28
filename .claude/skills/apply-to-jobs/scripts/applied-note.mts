@@ -2,7 +2,7 @@
 // Prints the note for update_application_status(APPLIED): the five lines SKILL.md (Phase 4
 // step 9) asks for, built from the run folder, so it is the same shape on every vacancy.
 //
-//   applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats "<ATS>" --signal "<success text>"
+//   applied-note.mts --dir runs/<run-id>/<Company>_<vacancyId> --ats "<ATS>" --signal "<success text>"
 //                    --resume "<out-folder name>" [--salary "<line>"]
 //                    [--caveat "<one line>"] [--date YYYY-MM-DD] [--json]
 //
@@ -21,11 +21,14 @@ import { requireDataDir } from "../../../../lib/data-dir.mts";
 
 export const NOTE_CAP = 1000;
 const EVIDENCE = ["answers.md", "filled-form.gif", "submitted.gif"];
-const sentence = (s) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
-const pad = (n) => String(n).padStart(2, "0");
+const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+const pad = (n: number) => String(n).padStart(2, "0");
 export const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-export function buildNote(dataDir, opts) {
+type Flag = "dir" | "ats" | "signal" | "resume" | "salary" | "caveat" | "date";
+export type NoteOptions = Record<"dir" | "ats" | "signal" | "resume", string> & Partial<Record<"salary" | "caveat" | "date", string>>;
+
+export function buildNote(dataDir: string, opts: NoteOptions) {
   const dir = opts.dir.replace(/\/+$/, "");
   if (!/^runs\/[^/]+\/[^/]+_[^/]+$/.test(dir)) throw new Error(`--dir must be runs/<run-id>/<Company>_<vacancyId>, got: ${opts.dir}`);
   const abs = join(dataDir, dir);
@@ -48,7 +51,7 @@ export function buildNote(dataDir, opts) {
   const lines = [
     `Applied ${date} via ${opts.ats} — "${opts.signal.trim()}".`,
     `Resume: ${sentence(opts.resume)}`,
-    sentence(salary),
+    sentence(salary!), // either passed or read from the quote above
     `Details: ${dir}/ — ${described.join(", ")}.`,
   ];
   if (opts.caveat) lines.push(sentence(opts.caveat));
@@ -59,36 +62,36 @@ export function buildNote(dataDir, opts) {
   return { note, length: note.length, missing: EVIDENCE.filter((f) => !evidence.includes(f)) };
 }
 
-const FLAGS = ["dir", "ats", "signal", "resume", "salary", "caveat", "date"];
+const FLAGS: string[] = ["dir", "ats", "signal", "resume", "salary", "caveat", "date"];
 
-function main(argv) {
-  const opts = {};
+function main(argv: string[]) {
+  const opts: Partial<Record<Flag, string>> = {};
   let json = false;
   for (let i = 0; i < argv.length; i++) {
-    const key = argv[i].replace(/^--/, "");
+    const key = argv[i]!.replace(/^--/, "");
     if (key === "json") json = true;
-    else if (FLAGS.includes(key) && argv[i + 1] !== undefined) opts[key] = argv[++i];
+    else if (FLAGS.includes(key) && argv[i + 1] !== undefined) opts[key as Flag] = argv[++i]!;
     else return usage(`unknown argument: ${argv[i]}`);
   }
-  const missing = ["dir", "ats", "signal", "resume"].filter((k) => !opts[k]);
+  const missing = (["dir", "ats", "signal", "resume"] as const).filter((k) => !opts[k]);
   if (missing.length) return usage(`missing --${missing.join(", --")}`);
   try {
-    const result = buildNote(requireDataDir(), opts);
+    const result = buildNote(requireDataDir(), opts as NoteOptions); // the required ones were checked above
     console.log(json ? JSON.stringify(result, null, 2) : result.note);
     if (result.missing.length) console.error(`note: not in the folder: ${result.missing.join(", ")}`);
     return 0;
   } catch (err) {
-    console.error(err.message);
+    console.error((err as Error).message);
     return 1;
   }
 }
 
-function usage(msg) {
+function usage(msg: string) {
   console.error(
-    `${msg}\nusage: applied-note.mjs --dir runs/<run-id>/<Company>_<vacancyId> --ats <ATS> --signal <text> ` +
+    `${msg}\nusage: applied-note.mts --dir runs/<run-id>/<Company>_<vacancyId> --ats <ATS> --signal <text> ` +
       `--resume <out-folder> [--salary <line>] [--caveat <line>] [--date YYYY-MM-DD] [--json]`,
   );
   return 1;
 }
 
-if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) process.exit(main(process.argv.slice(2)));
+if (import.meta.url === pathToFileURL(resolve(process.argv[1]!)).href) process.exit(main(process.argv.slice(2)));

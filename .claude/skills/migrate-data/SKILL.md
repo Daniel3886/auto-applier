@@ -141,17 +141,17 @@ The connected MCP servers (OneTap.Work, applier-autofill) stay as they are.
 
 ```sh
 node lib/profile-qa.mts list
-node .claude/skills/apply-to-jobs/scripts/check-resume.mjs
+node .claude/skills/apply-to-jobs/scripts/check-resume.mts
 node .claude/skills/job-triage/triage.mts sources
-node .claude/skills/resume-blocks/skills.mjs list --min=4
+node .claude/skills/resume-blocks/skills.mts list --min=4
 git -C data log --oneline | tail -5
 git -C data remote -v
 ```
 
 - `profile-qa.mts list` shows the user's `qa[]`.
-- `check-resume.mjs` says `mode: tailored` or `base resume`.
+- `check-resume.mts` says `mode: tailored` or `base resume`.
 - `triage.mts sources` lists both sources.
-- `skills.mjs list` shows their strongest skills.
+- `skills.mts list` shows their strongest skills.
 - The log reaches back to the first commits of the old repos.
 - The remote is private, or there is none.
 

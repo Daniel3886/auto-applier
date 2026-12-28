@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { SCRIPTS, makeDataDir } from "./helpers.mjs";
-import { localDate } from "../scripts/applied-note.mjs";
+import { SCRIPTS, makeDataDir } from "./helpers.mts";
+import { localDate } from "../scripts/applied-note.mts";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
@@ -13,7 +13,7 @@ const DIR = "runs/2026-12-08-saved/Acme_cmvac1";
 const LOW = "runs/2026-12-08-saved/Low_cmvac3";
 const NOQUOTE = "runs/2026-12-08-saved/Gamma_cmvac4";
 const base = ["--dir", DIR, "--ats", "Greenhouse", "--signal", "Thank you for applying!", "--resume", "Acme_cmvac1-Frontend-Engineer", "--date", "2026-12-08"];
-const note = (...args) => data.run("applied-note.mjs", ...base, ...args);
+const note = (...args: string[]) => data.run("applied-note.mts", ...base, ...args);
 
 beforeAll(() => {
   for (const d of [DIR, LOW, NOQUOTE]) {
@@ -28,7 +28,7 @@ beforeAll(() => {
   writeFileSync(data.path(`${LOW}/quote.json`), JSON.stringify({ note: "Desired salary: NOT SUBMITTED", belowFloor: true }));
 });
 
-describe("applied-note.mjs", () => {
+describe("applied-note.mts", () => {
   it("writes the five lines in order, with the salary line from the folder's quote.json", () => {
     const r = note();
     assert.equal(r.status, 0, r.stderr);
@@ -36,7 +36,7 @@ describe("applied-note.mjs", () => {
     assert.equal(lines.length, 4, "four lines without a caveat");
     assert.equal(lines[0], 'Applied 2026-12-08 via Greenhouse — "Thank you for applying!".');
     assert.equal(lines[1], "Resume: Acme_cmvac1-Frontend-Engineer.");
-    assert.match(lines[2], /^Desired salary: [\d,]+ PLN\/month net B2B \(band-above-baseline; band: 28,000-32,000 .*source: vacancy salary field\)\.$/);
+    assert.match(lines[2]!, /^Desired salary: [\d,]+ PLN\/month net B2B \(band-above-baseline; band: 28,000-32,000 .*source: vacancy salary field\)\.$/);
     assert.equal(lines[3], `Details: ${DIR}/ — answers.md (every question and answer), submitted.gif.`);
   });
 
@@ -54,13 +54,13 @@ describe("applied-note.mjs", () => {
 
   it("refuses without answers.md, since the note points at it", () => {
     mkdirSync(data.path("runs/2026-12-08-saved/Beta_cmvac2"), { recursive: true });
-    const r = data.run("applied-note.mjs", ...base.slice(2), "--dir", "runs/2026-12-08-saved/Beta_cmvac2", "--salary", "x");
+    const r = data.run("applied-note.mts", ...base.slice(2), "--dir", "runs/2026-12-08-saved/Beta_cmvac2", "--salary", "x");
     assert.equal(r.status, 1);
     assert.match(r.stderr, /no answers\.md/);
   });
 
   it("refuses a below-floor quote: that figure is the user's to approve", () => {
-    const r = data.run("applied-note.mjs", ...base.slice(2), "--dir", LOW);
+    const r = data.run("applied-note.mts", ...base.slice(2), "--dir", LOW);
     assert.equal(r.status, 1);
     assert.match(r.stderr, /below the floor/);
   });
@@ -72,13 +72,13 @@ describe("applied-note.mjs", () => {
   });
 
   it("refuses without quote.json or --salary, naming the folder it looked in", () => {
-    const r = data.run("applied-note.mjs", ...base.slice(2), "--dir", NOQUOTE);
+    const r = data.run("applied-note.mts", ...base.slice(2), "--dir", NOQUOTE);
     assert.equal(r.status, 1);
     assert.match(r.stderr, new RegExp(`no quote\\.json in ${NOQUOTE}`));
   });
 
   it("finds quote.json whichever folder it runs from", () => {
-    const r = spawnSync(process.execPath, [join(SCRIPTS, "applied-note.mjs"), ...base], {
+    const r = spawnSync(process.execPath, [join(SCRIPTS, "applied-note.mts"), ...base], {
       cwd: "/",
       env: { ...process.env, APPLIER_DATA_DIR: data.dir },
       encoding: "utf8",

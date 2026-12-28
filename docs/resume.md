@@ -41,15 +41,15 @@ blocks for one specific vacancy from the ratings in `skills.csv`.
   the skills block and in what order, which ratings allow a skill to be mentioned (4–5 freely, 3 in
   prose only with a hedge, 2 — only at the tail of a skills block line and only when the vacancy
   asks for it, ≤1 — never).
-- `skills.mjs` — a lookup over the base. The agent analyses the vacancy; the script only answers
+- `skills.mts` — a lookup over the base. The agent analyses the vacancy; the script only answers
   what a term is rated, whether it is in the base, and whether everything needed made it into the
   skills block:
 
 ```bash
-node .claude/skills/resume-blocks/skills.mjs rate "React" "Next.js" "Rust"
-node .claude/skills/resume-blocks/skills.mjs search "state management"
-node .claude/skills/resume-blocks/skills.mjs list --min=4 --grep=test
-node .claude/skills/resume-blocks/skills.mjs check draft.txt "React" "Kubernetes"
+node .claude/skills/resume-blocks/skills.mts rate "React" "Next.js" "Rust"
+node .claude/skills/resume-blocks/skills.mts search "state management"
+node .claude/skills/resume-blocks/skills.mts list --min=4 --grep=test
+node .claude/skills/resume-blocks/skills.mts check draft.txt "React" "Kubernetes"
 ```
 
 `check` takes a skills block draft and the vacancy terms and shows what was forgotten (rated ≥3 but
@@ -71,9 +71,9 @@ finished blocks into a copy of `CV_Base.html` in place of the `[Position placeho
 experience, education, open source) is copied as is.
 
 ```bash
-node .claude/skills/resume-render/render.mjs blocks.md --company="Acme"
-node .claude/skills/resume-render/render.mjs blocks.md --out=cv.html   # "-" = stdout
-node .claude/skills/resume-render/render.mjs placeholders              # what the base declares
+node .claude/skills/resume-render/render.mts blocks.md --company="Acme"
+node .claude/skills/resume-render/render.mts blocks.md --out=cv.html   # "-" = stdout
+node .claude/skills/resume-render/render.mts placeholders              # what the base declares
 ```
 
 `blocks.md` is the `resume-blocks` skill output as is (`Title`, `Summary`, `Skills` sections;
@@ -100,9 +100,9 @@ The script only reads `CV_Base.html` — only the user edits the base resume.
 the content height, so the file has exactly one page and no break in the middle of the text.
 
 ```bash
-node .claude/skills/resume-pdf/topdf.mjs 'data/out/Acme-Senior-FE/<resumeFileName>.html'
-node .claude/skills/resume-pdf/topdf.mjs cv.html --side=14   # side margins, mm
-node .claude/skills/resume-pdf/topdf.mjs browsers            # which Chromium will be used
+node .claude/skills/resume-pdf/topdf.mts 'data/out/Acme-Senior-FE/<resumeFileName>.html'
+node .claude/skills/resume-pdf/topdf.mts cv.html --side=14   # side margins, mm
+node .claude/skills/resume-pdf/topdf.mts browsers            # which Chromium will be used
 ```
 
 Flags: `--out=`, `--width=` (mm, default 210), `--pad=` (bottom padding, mm, default 8),
@@ -128,14 +128,14 @@ pnpm test   # vitest run, at the repo root
 Unit tests of the skill scripts on vitest, a dev dependency only: the scripts themselves still need
 nothing installed. They use made-up people only, never the data repo.
 
-- `resume-render/tests/render.test.mjs` — `render.mjs`: parsing the blocks, finding the placeholders (any letter
+- `resume-render/tests/render.test.mts` — `render.mts`: parsing the blocks, finding the placeholders (any letter
   case, split by formatting, missing), the skills line as a paragraph or a list item and the cases it
   refuses, escaping, the structure check, and that nothing outside the skills line changes.
-- `resume-blocks/tests/skills.test.mjs` — `skills.mjs` on a small csv: every verdict, spelling variants, `search`,
+- `resume-blocks/tests/skills.test.mts` — `skills.mts` on a small csv: every verdict, spelling variants, `search`,
   `list` filters, and `check` (missing, optional, forbidden, misplaced and unasked rating-2 items).
-- `organize-by-status/tests/organize.test.mjs` — `organize.mjs` and folder discovery in a temp `out/`: dry run, moves
+- `organize-by-status/tests/organize.test.mts` — `organize.mts` and folder discovery in a temp `out/`: dry run, moves
   by id and by folder name, re-sorting, conflicts, unmatched folders.
-- `resume-pdf/tests/topdf.test.mjs` — `topdf.mjs` argument handling; the real print to a one-page PDF runs only
+- `resume-pdf/tests/topdf.test.mts` — `topdf.mts` argument handling; the real print to a one-page PDF runs only
   when a Chromium is found.
 
 The agent itself is checked by the evals in `evals/` — real Claude runs of the skills against a

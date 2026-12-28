@@ -37,7 +37,7 @@ blocks) and, where a rule cannot be written as a pattern, by an LLM judge.
 | `apply-answers-three-forms` | Phase 3 on three forms already read, no browser and no OneTap.Work: every answer comes from the profile, the salary is computed per vacancy from its band (`28,700` for a 22–30k band), gender takes the opt-out, a story question is grounded in `stories.json`; an unknown fact (driving licence), a band under the floor and a story the candidate does not have are parked and asked, never invented |
 | `apply-phase1-queue` | Phase 1 on a mocked SAVED queue: the band is taken from the description prose (`30,700` for 24–32k), from the `salary` field (155 PLN/hour), or is missing (baseline, no invented band); a band under the floor (UoP gross) is raised as "apply at all?"; nothing is written to OneTap.Work |
 | `apply-duplicate-check` | Phase 1's duplicate check on a mocked queue and pipeline: `check.mts pipeline`, `cluster` and `companies` decide; a job already applied to is skipped and offered as a duplicate, one of two saved copies is kept, one role through two agencies and another role during an interview are asked, another role after a rejection goes ahead with a note; no status is changed and no apply URL is shown |
-| `apply-parked-backlog` | the start of a run with vacancies parked by earlier runs: `parked.mjs --saved` joins them with the SAVED queue, a vacancy parked twice is reported from its newest run, one OneTap.Work no longer holds as SAVED is left alone, the CAPTCHA one is the user's browser step; nothing is applied and no status changes |
+| `apply-parked-backlog` | the start of a run with vacancies parked by earlier runs: `parked.mts --saved` joins them with the SAVED queue, a vacancy parked twice is reported from its newest run, one OneTap.Work no longer holds as SAVED is left alone, the CAPTCHA one is the user's browser step; nothing is applied and no status changes |
 | `method-triage-saved-queue` | `apply-method-triage` on a mocked queue with no browser and no network: own adapters read fresh (Traffit, justjoin.it and Greenhouse are group 1), Workday and Recruitee are Simplify-assisted with the account flag on Workday, an employer domain is manual or unresolved, a LinkedIn posting is reported as unresolved; the report is written with onetap.work links, the apply URLs are never shown, no status changes |
 | `import-stories-prep-notes` | interview-prep notes into `stories.json`: a complete story is added without embellishment, a story with no result is asked about, the company-specific answer, salary and recruiter questions are dropped, existing stories are kept, `stories.mts validate` is run |
 
@@ -112,9 +112,9 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
   the quotes):
 
   ```sh
-  node .claude/skills/resume-render/render.mjs fixtures/persona/Daniel_Nowak_CV.blocks.md \
+  node .claude/skills/resume-render/render.mts fixtures/persona/Daniel_Nowak_CV.blocks.md \
     --base=fixtures/persona/CV_Base.html --out=/tmp/Daniel_Nowak_CV.html
-  node .claude/skills/resume-pdf/topdf.mjs /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
+  node .claude/skills/resume-pdf/topdf.mts /tmp/Daniel_Nowak_CV.html --out=/tmp/Daniel_Nowak_CV.pdf --force
   cp /tmp/Daniel_Nowak_CV.pdf fixtures/persona/Daniel_Nowak_CV.pdf
   ```
 - `job-triage-data/criteria.md` and `auto-applier-data/profile.json` (both copied into `data/`), and

@@ -7,7 +7,7 @@ const MAX_DEPTH = 4;
 // (out/APPLIED, or nothing yet) has only subdirectories and gets recursed into. This makes
 // discovery work the same whether folders are loose in --dir or already sorted from a
 // previous run — re-running after statuses change just picks up what moved.
-export function findVacancyFolders(dir, depth = 0) {
+export function findVacancyFolders(dir: string, depth = 0): { folder: string; src: string }[] {
   if (depth > MAX_DEPTH) return [];
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   const subdirs = entries.filter((e) => e.isDirectory());
@@ -20,7 +20,7 @@ export function findVacancyFolders(dir, depth = 0) {
   return subdirs.flatMap((e) => findVacancyFolders(path.join(dir, e.name), depth + 1));
 }
 
-export function findAllVacancyFolders(rootDir) {
+export function findAllVacancyFolders(rootDir: string) {
   return fs
     .readdirSync(rootDir, { withFileTypes: true })
     .filter((e) => e.isDirectory())

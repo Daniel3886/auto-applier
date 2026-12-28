@@ -4,7 +4,7 @@
 // (resumeRepo path, MCP registration, extension build, plan server started from the old folder),
 // each found only when a call failed.
 //
-//   preflight.mjs [--port=7357] [--no-mcp]
+//   preflight.mts [--port=7357] [--no-mcp]
 //
 // Exit 0: every check is green (yellow lines are notes). Exit 1: at least one red line — stop
 // there and fix it before the run starts. `--no-mcp` skips the `claude mcp list` check (tests).
@@ -25,14 +25,14 @@ const skipMcp = args.includes("--no-mcp");
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 let red = 0;
-const ok = (msg) => console.log(`  ok   ${msg}`);
-const note = (msg) => console.log(`  note ${msg}`);
-const bad = (msg, ...fix) => {
+const ok = (msg: string) => console.log(`  ok   ${msg}`);
+const note = (msg: string) => console.log(`  note ${msg}`);
+const bad = (msg: string, ...fix: string[]) => {
   red += 1;
   console.log(`  FAIL ${msg}`);
   for (const f of fix) console.log(`         -> ${f}`);
 };
-const real = (p) => {
+const real = (p: string) => {
   try {
     return realpathSync(p);
   } catch {
@@ -49,7 +49,7 @@ if (!dataDir) {
 } else {
   ok(`data repo: ${dataDir}`);
   const cfgPath = join(dataDir, "apply-config.json");
-  let cfg = {};
+  let cfg: { paths?: { resumeRepo?: string } } = {};
   try {
     cfg = JSON.parse(readFileSync(cfgPath, "utf8"));
   } catch {
@@ -64,7 +64,7 @@ if (!dataDir) {
   } else if (resumeRepo && real(resumeRepo) !== real(dataDir)) {
     note(`paths.resumeRepo (${resumeRepo}) is not this repo's data/ — fine only if resumes really live there`);
   }
-  const r = spawnSync(process.execPath, [join(HERE, "check-resume.mjs")], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [join(HERE, "check-resume.mts")], { encoding: "utf8" });
   if (r.status === 0) ok(`resume: ${(r.stdout.split("\n")[0] || "").trim()}`);
   else if (!(resumeRepo && !existsSync(resumeRepo))) bad(`resume setup: ${r.stdout.trim().split("\n")[0]}`, "run the setup skill (resume step)");
 }
@@ -87,7 +87,7 @@ if (serverUp) {
       const out = execFileSync("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"], { encoding: "utf8" });
       const cwd = out.split("\n").find((l) => l.startsWith("n"))?.slice(1);
       if (!cwd) continue;
-      if (existsSync(cwd) && real(cwd)?.startsWith(real(REPO_ROOT))) ok(`plan server runs from this repo (pid ${pid})`);
+      if (existsSync(cwd) && real(cwd)?.startsWith(real(REPO_ROOT)!)) ok(`plan server runs from this repo (pid ${pid})`);
       else
         bad(
           `plan server (pid ${pid}) runs from ${cwd}, not from ${REPO_ROOT} — it reads the wrong profile and CVs and may answer 500`,

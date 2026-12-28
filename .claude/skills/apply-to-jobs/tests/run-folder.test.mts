@@ -1,7 +1,7 @@
 import { afterAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { makeDataDir } from "./helpers.mjs";
+import { makeDataDir } from "./helpers.mts";
 
 const data = makeDataDir();
 afterAll(() => data.cleanup());
@@ -14,9 +14,9 @@ const other = data.path("out/other.pdf");
 writeFileSync(tailored, "%PDF-1.4 tailored for cmvac1");
 writeFileSync(other, "%PDF-1.4 another resume");
 
-const prepare = (...args) => data.run("run-folder.mjs", "--run", "2026-12-08-saved", ...args, "--json");
+const prepare = (...args: string[]) => data.run("run-folder.mts", "--run", "2026-12-08-saved", ...args, "--json");
 
-describe("run-folder.mjs", () => {
+describe("run-folder.mts", () => {
   it("without --cv makes the folder a later step fills, and names it the same way", () => {
     const r = prepare("--company", "Acme Labs", "--vacancy", "cmvac1");
     assert.equal(r.status, 0, r.stderr);
@@ -69,7 +69,7 @@ describe("run-folder.mjs", () => {
     const notPdf = prepare("--company", "Gamma", "--vacancy", "cmvac4", "--cv", data.path("notes.txt"));
     assert.equal(notPdf.status, 1);
     assert.match(notPdf.stderr, /not an existing \.pdf/);
-    const badRun = data.run("run-folder.mjs", "--run", "saved", "--company", "Gamma", "--vacancy", "cmvac4", "--cv", tailored);
+    const badRun = data.run("run-folder.mts", "--run", "saved", "--company", "Gamma", "--vacancy", "cmvac4", "--cv", tailored);
     assert.equal(badRun.status, 1);
     assert.match(badRun.stderr, /--run must be/);
     const badId = prepare("--company", "Gamma", "--vacancy", "../x", "--cv", tailored);

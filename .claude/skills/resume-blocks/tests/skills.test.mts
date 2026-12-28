@@ -7,7 +7,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-const SCRIPT = join(ROOT, '.claude/skills/resume-blocks/skills.mjs');
+const SCRIPT = join(ROOT, '.claude/skills/resume-blocks/skills.mts');
+
+type Row = { name: string; term: string; verdict: string };
 
 const CSV = [
   'section,skill,rating,already_seen',
@@ -29,15 +31,16 @@ const CSV = [
   'Practices,System Design,3,',
 ].join('\n');
 
-let dir;
-let csvPath;
+let dir: string;
+let csvPath: string;
 
-const cli = (args, input) => spawnSync(process.execPath, [SCRIPT, ...args, `--csv=${csvPath}`], { encoding: 'utf8', input, cwd: dir });
-const json = (args, input) => {
+const cli = (args: string[], input?: string) => spawnSync(process.execPath, [SCRIPT, ...args, `--csv=${csvPath}`], { encoding: 'utf8', input, cwd: dir });
+const json = (args: string[], input?: string) => {
   const r = cli([...args, '--json'], input);
-  return { code: r.status, body: JSON.parse(r.stdout), stderr: r.stderr };
+  // `any`: each command prints its own shape, and the assertions are what check it.
+  return { code: r.status, body: JSON.parse(r.stdout) as any, stderr: r.stderr };
 };
-const rateOne = (term) => json(['rate', term]).body[0];
+const rateOne = (term: string) => json(['rate', term]).body[0];
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'skills-'));
@@ -48,7 +51,7 @@ beforeAll(() => {
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('rate verdicts', () => {
-  const cases = [
+  const cases: [string, string, number | null, string][] = [
     ['React', 'React', 5, 'core'],
     ['Vue.js', 'Vue.js', 3, 'support'],
     ['Angular', 'Angular', 2, 'tail'],
@@ -84,27 +87,27 @@ describe('rate verdicts', () => {
 
   it('reads terms from stdin when none are given as arguments', () => {
     const r = json(['rate'], 'React\nAzure\n');
-    assert.deepEqual(r.body.map((x) => x.verdict), ['core', 'weak']);
+    assert.deepEqual(r.body.map((x: Row) => x.verdict), ['core', 'weak']);
   });
 });
 
 describe('search and list', () => {
   it('search finds how the base names a skill', () => {
-    assert.ok(json(['search', 'react query']).body.some((s) => s.name === 'TanStack Query / React Query'));
+    assert.ok(json(['search', 'react query']).body.some((s: Row) => s.name === 'TanStack Query / React Query'));
   });
 
   it('list filters by rating and text', () => {
-    assert.deepEqual(json(['list', '--min=5', '--grep=script']).body.map((s) => s.name), ['JavaScript', 'TypeScript']);
-    assert.deepEqual(json(['list', '--max=1']).body.map((s) => s.name), ['Azure', 'Kubernetes']);
+    assert.deepEqual(json(['list', '--min=5', '--grep=script']).body.map((s: Row) => s.name), ['JavaScript', 'TypeScript']);
+    assert.deepEqual(json(['list', '--max=1']).body.map((s: Row) => s.name), ['Azure', 'Kubernetes']);
   });
 
   it('list skips unrated rows when a rating bound is set', () => {
-    assert.ok(!json(['list', '--max=5']).body.some((s) => s.name === 'Remix'));
+    assert.ok(!json(['list', '--max=5']).body.some((s: Row) => s.name === 'Remix'));
   });
 });
 
 describe('check', () => {
-  const draft = (text) => {
+  const draft = (text: string) => {
     const p = join(dir, `draft-${Math.random().toString(36).slice(2)}.txt`);
     writeFileSync(p, text);
     return p;
@@ -121,29 +124,29 @@ describe('check', () => {
     const p = draft('Frontend: React, Next.js');
     const r = json(['check', p, 'React', 'Vue.js']);
     assert.equal(r.code, 1);
-    assert.deepEqual(r.body.missing.map((s) => s.name), ['Vue.js']);
+    assert.deepEqual(r.body.missing.map((s: Row) => s.name), ['Vue.js']);
   });
 
   it('a rating-2 requirement is optional, not missing', () => {
     const r = json(['check', draft('Frontend: React, Next.js'), 'React', 'Angular']);
     assert.equal(r.code, 0);
-    assert.deepEqual(r.body.optionalMissing.map((s) => s.name), ['Angular']);
+    assert.deepEqual(r.body.optionalMissing.map((s: Row) => s.name), ['Angular']);
   });
 
   it('flags skills rated below 2 or unrated as forbidden', () => {
     const r = json(['check', draft('Cloud: GCP, Azure\nFrontend: React, Remix'), 'GCP']);
     assert.equal(r.code, 1);
-    assert.deepEqual(r.body.forbidden.map((s) => s.name).sort(), ['Azure', 'Remix']);
+    assert.deepEqual(r.body.forbidden.map((s: Row) => s.name).sort(), ['Azure', 'Remix']);
   });
 
   it('flags a rating-2 skill placed before a stronger one on its line', () => {
     const r = json(['check', draft('Frontend: Angular, React, Next.js'), 'React', 'Angular']);
-    assert.deepEqual(r.body.misplaced.map((s) => s.term), ['Angular']);
+    assert.deepEqual(r.body.misplaced.map((s: Row) => s.term), ['Angular']);
   });
 
   it('flags a rating-2 skill the vacancy did not ask for', () => {
     const r = json(['check', draft('Frontend: React, Next.js, Angular'), 'React']);
-    assert.deepEqual(r.body.weakNotRequired.map((s) => s.name), ['Angular']);
+    assert.deepEqual(r.body.weakNotRequired.map((s: Row) => s.name), ['Angular']);
   });
 
   it('keeps CI/CD whole and splits an unknown slash pair', () => {
