@@ -16,7 +16,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdtempSync, rmSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, relative, join, basename, extname } from 'node:path';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -47,6 +47,9 @@ function browserCandidates() {
   fromCache(join(home, 'Library/Caches/ms-playwright'), 'chrome-mac-arm64', 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
   fromCache(join(home, 'Library/Caches/ms-playwright'), 'chrome-mac', 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
   fromCache(join(home, '.cache/puppeteer/chrome'), 'chrome-mac-arm64', 'Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing');
+  fromCache(join(home, '.cache/ms-playwright'), 'chrome-linux64', 'chrome');
+  fromCache(join(home, '.cache/ms-playwright'), 'chrome-linux', 'chrome');
+  fromCache(join(home, '.cache/puppeteer/chrome'), 'chrome-linux64', 'chrome');
 
   list.push(
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -57,6 +60,8 @@ function browserCandidates() {
     '/usr/bin/google-chrome',
     '/usr/bin/chromium',
     '/usr/bin/chromium-browser',
+    '/usr/bin/microsoft-edge',
+    '/usr/bin/brave-browser',
   );
   return list;
 }
@@ -228,11 +233,19 @@ interface RenderOptions {
   sideMm: number | null;
 }
 
+/** Inside the repo, so a run leaves nothing elsewhere; an installed plugin's folder may be read-only. */
+function makeProfile() {
+  const local = join(ROOT, '.tmp');
+  try {
+    mkdirSync(local, { recursive: true });
+    return mkdtempSync(join(local, 'resume-pdf-'));
+  } catch {
+    return mkdtempSync(join(tmpdir(), 'resume-pdf-'));
+  }
+}
+
 async function renderPdf(htmlPath: string, { binary, widthMm, padMm, scale, sideMm }: RenderOptions) {
-  // inside the repo, so a run leaves no profile elsewhere on the machine
-  const tmpRoot = join(ROOT, '.tmp');
-  mkdirSync(tmpRoot, { recursive: true });
-  const profileDir = mkdtempSync(join(tmpRoot, 'resume-pdf-'));
+  const profileDir = makeProfile();
   const { child, wsUrl } = launch(binary, profileDir);
   let cdp: Awaited<ReturnType<typeof connect>> | undefined;
 
