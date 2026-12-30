@@ -220,7 +220,7 @@ describe('build gates', () => {
     // PDF needs a browser, so only the HTML step is asserted here
     build();
     assert.match(readFileSync(out, 'utf8'), /Senior Engineer/);
-  });
+  }, 30_000); // the build also starts a browser for the PDF, which is slow on a cold CI runner
 
   it('rejects a Summary phrase copied from the posting, without echoing the posting', () => {
     writeFileSync(file('posting.md'), 'We expect careful delivery of features from first idea to production.\nSecret line.\n');
