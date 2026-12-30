@@ -30,7 +30,7 @@ node lib/render.mts placeholders                # what the base declares
 ```
 
 Flags: `--base=<path>`, `--out=<path>`, `--company=<name>`, `--vacancy=<id>` (folder `<Company>_<id>-<Position>`,
-which autofill looks up; pass it when the ID is known), `--force` (overwrite an existing file).
+which autofill looks up; pass it when the ID is known. A folder that already has the ID is reused, whatever its position), `--force` (overwrite an existing file).
 The blocks file may also arrive on stdin. The script refuses to overwrite without `--force`, and
 fails loudly if any placeholder is still in the output.
 

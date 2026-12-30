@@ -13,14 +13,15 @@
  * Flags: --base=<path to the base html>, --force (overwrite an existing file)
  */
 
-import { readFileSync, writeFileSync, mkdirSync, existsSync, realpathSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, relative } from 'node:path';
+import { dirname, join, resolve, relative } from 'node:path';
+import { resolve as inData } from './data-dir.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
-const DEFAULT_BASE = resolve(ROOT, 'data/CV_Base.html');
-const DEFAULT_OUT_DIR = resolve(ROOT, 'data/out');
+const DEFAULT_BASE = inData('CV_Base.html');
+const DEFAULT_OUT_DIR = inData('out');
 
 /** Placeholders of the base resume. Key — block section, value — the bracketed text. */
 export const PLACEHOLDERS = {
@@ -242,7 +243,7 @@ export function vacancyProblem(flags: Flags) {
  * The file always has the same name — it is what a recruiter sees in their downloads.
  * A leading "!" keeps it at the top of a Finder listing.
  */
-const CONFIG_PATH = resolve(ROOT, 'data/resume-config.json');
+const CONFIG_PATH = inData('resume-config.json');
 const DEFAULT_CV_NAME = 'CV';
 
 export function readCvName(configPath = CONFIG_PATH) {
@@ -253,14 +254,29 @@ export function readCvName(configPath = CONFIG_PATH) {
 
 const CV_NAME = readCvName();
 
+/**
+ * The folder a vacancy already has, loose or sorted into SAVED: a revision lands there whatever its
+ * title is now, so one vacancy never has two resumes. Other statuses hold resumes already sent.
+ */
+export function existingFolder(outDir: string, vacancy: string): string | null {
+  const found = [outDir, join(outDir, 'SAVED')].flatMap((parent) => (existsSync(parent)
+    ? readdirSync(parent, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && `${entry.name}-`.includes(`_${vacancy}-`))
+      .map((entry) => join(parent, entry.name))
+    : []));
+  const changed = (dir: string) => Math.max(...[dir, ...readdirSync(dir).map((name) => join(dir, name))].map((path) => statSync(path).mtimeMs));
+  return found.sort((a, b) => changed(b) - changed(a))[0] ?? null;
+}
+
 /** data/out/<Company>_<vacancyId>-<Position>/<resumeFileName>.html — the vacancy goes in the folder, not the file name. */
-export function outputPath(blocks: Blocks, flags: Flags) {
+export function outputPath(blocks: Blocks, flags: Flags, outDir = DEFAULT_OUT_DIR) {
   if (flags.has('out')) {
     const value = flags.get('out')!;
     return value === '-' ? '-' : resolve(process.cwd(), value);
   }
-  const folder = [vacancyFolder(flags.get('company'), flags.get('vacancy')), slug(blocks.title)].filter(Boolean).join('-');
-  return resolve(DEFAULT_OUT_DIR, folder, `${CV_NAME}.html`);
+  const vacancy = flags.get('vacancy');
+  const folder = [vacancyFolder(flags.get('company'), vacancy), slug(blocks.title)].filter(Boolean).join('-');
+  return resolve((vacancy && existingFolder(outDir, vacancy)) || join(outDir, folder), `${CV_NAME}.html`);
 }
 
 // ─────────────────────────────────────────── main

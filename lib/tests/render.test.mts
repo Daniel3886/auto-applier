@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -318,6 +318,24 @@ describe('the folder autofill looks a resume up by', () => {
     assert.equal(await folder([['company', `Acme_${id}`], ['vacancy', id]]), `Acme_${id}-Dev`);
     assert.equal(await folder([['vacancy', id]]), `_${id}-Dev`);
     assert.equal(await folder([['company', 'AI_Яндекс'], ['vacancy', id]]), `AI-Яндекс_${id}-Dev`);
+  });
+
+  it('is the one the vacancy already has, loose or in SAVED, whatever the title is now', () => {
+    const out = tempDir();
+    const place = (flags: [string, string][]) => dirname(outputPath({ ...BLOCKS, title: 'Lead Dev' }, new Map(flags), out));
+    const known: [string, string][] = [['company', 'Acme'], ['vacancy', id]];
+    try {
+      mkdirSync(join(out, 'APPLIED', `Acme_${id}-Dev`), { recursive: true });
+      assert.equal(place(known), join(out, `Acme_${id}-Lead-Dev`), 'a sent resume is history');
+      mkdirSync(join(out, 'SAVED', `Acme_${id}-Dev`), { recursive: true });
+      assert.equal(place(known), join(out, 'SAVED', `Acme_${id}-Dev`));
+      mkdirSync(join(out, `Acme_${id}-Senior-Dev`));
+      utimesSync(join(out, 'SAVED', `Acme_${id}-Dev`), new Date(0), new Date(0));
+      assert.equal(place(known), join(out, `Acme_${id}-Senior-Dev`), 'the later of two');
+      assert.equal(place([['company', 'Acme']]), join(out, 'Acme-Lead-Dev'));
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 
   it('shortens a long company and never the id', async () => {

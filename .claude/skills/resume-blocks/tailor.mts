@@ -3,20 +3,20 @@
  * One call per step of tailoring, so a resume costs the agent as few turns as possible.
  *
  *   node tailor.mts brief [vacancy.md]   — the rated base, the CV's dated entries, the vacancy
- *   node tailor.mts build --terms="React,Kafka" [--company=Acme] <<'EOF' … EOF
+ *   node tailor.mts build --terms="React,Kafka" --core="React" --vacancy=<id>|none <<'EOF' … EOF
  *                                        — gate the blocks, then write the HTML and the PDF
  *
  * Flags of build: --blocks-only (gate, write nothing), --force (overwrite)
  *
  * No flag names a file to read the base from or to write to: the skill runs this without asking,
- * so a path flag would let a draft bring its own skills.csv or overwrite any file. Tests point
- * TAILOR_DATA at another data folder.
+ * so a path flag would let a draft bring its own skills.csv or overwrite any file.
  */
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolve as inData } from '../../../lib/data-dir.mts';
 import { outputPath, parseBlocks, vacancyProblem, validate, type Blocks } from '../../../lib/render.mts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -24,8 +24,6 @@ const ROOT = resolve(HERE, '../../..');
 const SKILLS = resolve(HERE, 'skills.mts');
 const RENDER = resolve(ROOT, 'lib/render.mts');
 const TOPDF = resolve(ROOT, 'lib/topdf.mts');
-const OTHER_DATA = process.env.TAILOR_DATA;
-const DATA = OTHER_DATA ? resolve(OTHER_DATA) : resolve(ROOT, 'data');
 
 interface Skill { name: string; rating: number | null }
 interface Rated { name: string; rating: number | null }
@@ -51,7 +49,7 @@ function fail(message: string): never {
 }
 
 function dataFile(name: string): string {
-  const path = resolve(DATA, name);
+  const path = inData(name);
   if (!existsSync(path)) fail(`No data repo found or ${name} is missing (${path}) — run the setup skill.`);
   return path;
 }
@@ -71,7 +69,6 @@ function askedRows(terms: string[]): Asked {
 
 /** Only ever names spans of the writer's own Summary, so the posting's file is not echoed back. */
 function copiedProblems(summary: string, posting: string): string[] {
-  if (!existsSync(posting)) fail(`Nothing written. --posting file not found: ${posting}`);
   const r = run(SKILLS, ['overlap', '-', posting, '--json', `--csv=${dataFile('skills.csv')}`], summary);
   if (!r.stdout) fail(r.stderr);
   const spans = JSON.parse(r.stdout) as string[];
@@ -102,7 +99,28 @@ export function datedEntries(html: string): string[] {
   });
 }
 
-export function brief(skills: Skill[], baseHtml: string, year: number): string {
+/**
+ * The year the user says their commercial software work began. It settles what the dated entries
+ * cannot: a job title that does not read as software.
+ */
+export function softwareSince(config: string, year: number): number | null {
+  const { softwareSince: since } = JSON.parse(config) as { softwareSince?: unknown };
+  if (since === undefined || since === null) return null;
+  if (typeof since === 'number' && Number.isInteger(since) && since >= 1950 && since <= year) return since;
+  throw new Error(`softwareSince in data/resume-config.json must be a year such as 2019, not ${JSON.stringify(since)}`);
+}
+
+function readSince(year: number): number | null {
+  const path = inData('resume-config.json');
+  if (!existsSync(path)) return null;
+  try {
+    return softwareSince(readFileSync(path, 'utf8'), year);
+  } catch (error) {
+    return fail(`Nothing written. ${(error as Error).message}`);
+  }
+}
+
+export function brief(skills: Skill[], baseHtml: string, year: number, since: number | null = null): string {
   const line = (rating: number) => skills.filter((s) => s.rating === rating).map((s) => s.name).join('; ');
   const dated = datedEntries(baseHtml);
   return [
@@ -113,7 +131,8 @@ export function brief(skills: Skill[], baseHtml: string, year: number): string {
     `2: ${line(2)}`,
     '',
     `## Dated entries of the CV (current year ${year})`,
-    ...(dated.length ? dated : ['none found — ask the user which year to count experience from']),
+    ...(dated.length || since !== null ? dated : ['none found — ask the user which year to count experience from']),
+    ...(since === null ? [] : [`The user counts commercial software experience from ${since}: use that year, not the entries.`]),
     '',
   ].join('\n');
 }
@@ -257,16 +276,21 @@ const isSoftwareWork = (line: string) => (SOFTWARE_ROLE.test(line) || softwareTi
   && (!NOT_CODING.test(line) || /\b(developer|software engineer)\b/i.test(line));
 
 /** The CV's software entries bound any "N+ years": which one counts is still the writer's call. */
-export function yearsProblem(text: string, dated: string[], year: number): string | null {
+export function yearsProblem(text: string, dated: string[], year: number, since: number | null = null): string | null {
   if (/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|dozen)\b[A-Za-z\s-]{0,25}\b(years?|yrs?)\b|\bdecades?\b/i.test(text)) {
     return 'Write years of experience as "N+ years", in digits';
   }
   const starts = dated.filter((l) => isSoftwareWork(l))
     .flatMap((l) => [...l.matchAll(new RegExp(DATED, 'giu'))].map((m) => Number(m[1])));
-  const most = starts.length ? year - Math.min(...starts) : 0;
+  const first = since ?? (starts.length ? Math.min(...starts) : year);
+  const most = year - first;
   const claimed = [...text.matchAll(/(\d+)\s*\+?[\s-]*(?:[A-Za-z]+[\s-]+){0,2}?(?:years?|yrs?)\b/gi)].map((m) => Number(m[1]));
   const over = claimed.find((n) => n > most);
-  return over === undefined ? null : `Title, Summary or a category claims ${over} years, more than the CV's software entries cover (${most})`;
+  if (over === undefined) return null;
+  return since === null
+    ? `Title, Summary or a category claims ${over} years, more than the CV's software entries cover (${most}). `
+      + 'If an entry is software work under an unusual title, drop the years and tell the user to set softwareSince in data/resume-config.json'
+    : `Title, Summary or a category claims ${over} years, more than softwareSince in data/resume-config.json gives (${most})`;
 }
 
 /** Ordinary words that are still a skill when the vacancy names them. */
@@ -369,8 +393,6 @@ export function mentions(text: string, skills: Skill[]): Skill[] {
 }
 
 const NAME_LIKE = /[A-Z#]|[a-z]\d|\d[a-z]|[a-z]\.[a-z]|\+\+/;
-/** A heading is in Title Case, so only what is unmistakably a technology's spelling counts there. */
-const TECH_SPELLING = /[#]|\+\+|[a-z]\d|\d[a-z]|[a-z]\.[a-z]|\.[A-Z]|[a-z][A-Z]|^[A-Z]{2,}/;
 
 /**
  * A closed vocabulary: a word that looks like a name must come from a claimable row or be ordinary.
@@ -389,16 +411,48 @@ export function unbacked(text: string, skills: Skill[], minRating: number, looks
   ))];
 }
 
+/**
+ * Words a heading is made of. A heading is in Title Case, so there a name ("Flink") looks like any
+ * other word, and only a closed list tells them apart. English, like the rest of the vocabulary.
+ * Generic words only: a domain or a field ("Payments", "AI") is a claim and needs a row.
+ */
+const HEADING_WORDS = new Set(`access additional agile analysis analytics animation animations areas assurance asynchronous auth
+  authentication authorization automated automation browser browsers build bundling caches caching
+  client code collaborative communication compliance component components compute concepts
+  concurrency configuration containerization containers content control core cross debugging
+  deployment desktop dev development distributed documentation domain domains driven dynamic
+  ecosystem editor editors end environment environments error estimation event events
+  experimentation expertise external feature features fetching formatting forms foundations
+  frontends functional fundamentals general graphics handling high hosting identity industry
+  infrastructure interaction interactions interface interfaces internal internationalization job
+  jobs key knowledge layout level libraries linting localization logging low management manual maps
+  markup measurement mentoring mentorship messaging methodologies methodology methods micro
+  microservices migration misc miscellaneous modeling modelling monitoring monorepo monorepos native
+  navigation networking non object optimization orchestration oriented other ownership package
+  packaging paradigms party patterns persistence pipelines planning platform principles problem
+  process processes product production profiling programming project prototyping query querying
+  queues relational release reliability rendering reporting research responsibilities responsive
+  reviews rich routing runtime runtimes scalability scripting search server serverless side soft
+  solving source stack stakeholder state static storage streaming styling technologies technology
+  text third to toolchain toolchains types typing unit user validation version virtualization
+  visualization ways workflow workflows`.split(/\s+/));
+
+/** Words of the category names that neither a claimable row nor the heading vocabulary explains. */
+export const headingProblems = (blocks: Blocks, skills: Skill[]): string[] => {
+  const words = unbacked(blocks.skills.map((s) => s.category).join(', '), skills, 3, /\p{L}{2}|[#\d]/u)
+    .filter((w) => !w.toLowerCase().split('-').every((part) => HEADING_WORDS.has(part) || ORDINARY.has(part)));
+  return words.length ? [`A category name has words no rated row backs (use a plain heading): ${words.join(', ')}`] : [];
+};
+
 export function vocabularyProblems(blocks: Blocks, skills: Skill[]): string[] {
-  const places: [string, string, number, RegExp][] = [
-    ['Title', blocks.title, 3, NAME_LIKE],
-    ['Summary', blocks.summary, 3, NAME_LIKE],
-    ['A category name', blocks.skills.map((s) => s.category).join(', '), 3, TECH_SPELLING],
+  const places: [string, string][] = [['Title', blocks.title], ['Summary', blocks.summary]];
+  return [
+    ...places.flatMap(([where, text]) => {
+      const words = unbacked(text, skills, 3);
+      return words.length ? [`${where} has words no rated row backs (reword or drop): ${words.join(', ')}`] : [];
+    }),
+    ...headingProblems(blocks, skills),
   ];
-  return places.flatMap(([where, text, min, looks]) => {
-    const words = unbacked(text, skills, min, looks);
-    return words.length ? [`${where} has words no rated row backs (reword or drop): ${words.join(', ')}`] : [];
-  });
 }
 
 const HEDGE = /hands-on|working knowledge|exposure|familiar/i;
@@ -493,9 +547,39 @@ export function droppedLines(text: string, kept: number): string[] {
     : [];
 }
 
+/**
+ * The warning the reply opens with when the base lacks the core stack, or null. "," joins
+ * requirements that all hold ("React,Go"); "|", "/" or "or" the alternatives of one ("Java|Node.js").
+ */
+export function coreWarning(core: string, skills: Skill[]): string | null {
+  // "AWS" is the row "AWS (Lambda, S3)"
+  const listed = (name: string) => (rowOf(name, skills)?.rating ?? 0) >= 2
+    || skills.some((s) => (s.rating ?? 0) >= 2 && key(s.name.split(' (')[0]!) === key(name));
+  const lacking = core.split(/[,;](?![^()]*\))/)
+    .map((one) => (rowOf(one, skills) ? [one] : one.split(/[|/]|\sor\s/i)).map((name) => name.trim()).filter(Boolean))
+    .filter((names) => names.length && !names.some((name) => PLAIN_WORDS.test(name) || listed(name)));
+  return lacking.length
+    ? `**Warning, core stack missing:** ${lacking.map((names) => names.join(' or ')).join(', ')}. The base does not have it and the resume does not claim it.`
+    : null;
+}
+
+/** The ID in the posting's own onetap.work link; null when it links to none or to several jobs. */
+export function postingVacancy(posting: string): string | null {
+  const ids = new Set([...posting.matchAll(/onetap\.work\/job\/(?:[\w%-]*-)?([a-z0-9]{20,30})(?![\w-])/g)].map((m) => m[1]!));
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
 // ─────────────────────────────────────────── build
 
 async function build(flags: Map<string, string>): Promise<void> {
+  const posting = flags.get('posting');
+  if (posting !== undefined && !existsSync(posting)) fail(`Nothing written. --posting file not found: ${posting}`);
+  const linked = posting === undefined ? null : postingVacancy(readFileSync(posting, 'utf8'));
+  if (linked && (flags.get('vacancy') ?? 'none') === 'none') flags.set('vacancy', linked);
+  if (!flags.has('vacancy') && !flags.has('blocks-only')) {
+    fail('Nothing written. Pass --vacancy="<id>", which autofill finds the resume by, or --vacancy=none when the request names no ID');
+  }
+  if (flags.get('vacancy') === 'none') flags.delete('vacancy');
   const badId = vacancyProblem(flags);
   if (badId) fail(`Nothing written. ${badId}`);
   const text = readFileSync(0, 'utf8');
@@ -504,6 +588,9 @@ async function build(flags: Map<string, string>): Promise<void> {
   if (incomplete.length) fail(`Nothing written. ${incomplete.join('; ')}`);
 
   if (!flags.get('terms')?.trim()) fail('Nothing written. Pass --terms="<every skill the vacancy names>"');
+  if (!flags.get('core')?.trim()) {
+    fail('Nothing written. Pass --core="<the language or framework the role is built on>", or --core=none when it names none');
+  }
 
   const base = readBase();
   const terms = splitList(flags.get('terms')!, base).map((t) => t.trim()).filter(Boolean);
@@ -513,7 +600,7 @@ async function build(flags: Map<string, string>): Promise<void> {
 
   const year = new Date().getFullYear();
   const cv = readFileSync(dataFile('CV_Base.html'), 'utf8');
-  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year);
+  const years = yearsProblem([blocks.title, blocks.summary, ...blocks.skills.map((s) => s.category)].join('. '), datedEntries(cv), year, readSince(year));
   const problems = [
     ...proseProblems(blocks, base),
     ...(years === null ? [] : [years]),
@@ -523,7 +610,7 @@ async function build(flags: Map<string, string>): Promise<void> {
     ...skillsShapeProblems(blocks, base),
     ...coverageProblems(report),
     ...droppedLines(text, blocks.skills.length),
-    ...(flags.has('posting') ? copiedProblems(blocks.summary, flags.get('posting')!) : []),
+    ...(posting === undefined ? [] : copiedProblems(blocks.summary, posting)),
   ];
   if (problems.length) fail(`Nothing written. Fix these and run build again:\n${problems.map((p) => `- ${p}`).join('\n')}`);
 
@@ -533,10 +620,12 @@ async function build(flags: Map<string, string>): Promise<void> {
     ...(asked.unresolvedVacancyTerms.length ? [`Vacancy terms with no clear row: ${asked.unresolvedVacancyTerms.join(', ')}`] : []),
     ...(report.optionalMissing.length ? [`Rated 2, not in the block: ${report.optionalMissing.map((s) => s.name).join(', ')}`] : []),
   ];
-  if (flags.has('blocks-only')) return console.log(['Blocks pass.', ...notes].join('\n'));
+  const core = flags.get('core')!.trim();
+  const warning = core === 'none' ? null : coreWarning(core, base);
+  const opening = warning ? [`Open your reply with this line, in the user's language:\n${warning}`] : [];
+  if (flags.has('blocks-only')) return console.log([...opening, 'Blocks pass.', ...notes].join('\n'));
 
-  const out = OTHER_DATA ? resolve(DATA, 'out/cv.html') : undefined;
-  const planned = outputPath(blocks, new Map([...flags, ...(out ? [['out', out] as const] : [])]));
+  const planned = outputPath(blocks, flags);
   const pdfOf = (html: string) => html.replace(/\.html$/i, '.pdf');
   // a PDF with no HTML beside it is not ours to replace
   if (!flags.has('force') && existsSync(pdfOf(planned)) && !existsSync(planned)) {
@@ -545,8 +634,7 @@ async function build(flags: Map<string, string>): Promise<void> {
 
   const force = flags.has('force') ? ['--force'] : [];
   const names = ['company', 'vacancy'].flatMap((n) => flags.has(n) ? [`--${n}=${flags.get(n)}`] : []);
-  const elsewhere = out ? [`--out=${out}`] : [];
-  const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...names, ...elsewhere, ...force], text);
+  const rendered = run(RENDER, ['-', `--base=${dataFile('CV_Base.html')}`, ...names, ...force], text);
   if (rendered.status !== 0) fail(rendered.stderr);
   const html = resolve(ROOT, rendered.stdout.split('\n')[0] ?? '');
   const target = pdfOf(html);
@@ -558,16 +646,16 @@ async function build(flags: Map<string, string>): Promise<void> {
     const pdf = run(TOPDF, [html, ...force]);
     if (pdf.status !== 0) fail(`HTML written to ${html}, PDF failed:\n${pdf.stderr}`);
   }
-  console.log([`PDF: ${target}`, ...notes].join('\n'));
+  console.log([...opening, `PDF: ${target}`, ...notes].join('\n'));
 }
 
 // ─────────────────────────────────────────── main
 
 const USAGE = `Usage:
   node tailor.mts brief [vacancy.md]
-  node tailor.mts build --terms="A,B" [--company=Acme] [--vacancy=<id>] [--posting=<file>] [--blocks-only] [--force]  < blocks`;
+  node tailor.mts build --terms="A,B" --core="A"|none --vacancy=<id>|none [--company=Acme] [--posting=<file>] [--blocks-only] [--force]  < blocks`;
 
-const VALUE_FLAGS = ['terms', 'company', 'vacancy', 'posting'];
+const VALUE_FLAGS = ['terms', 'core', 'company', 'vacancy', 'posting'];
 const SWITCHES = ['blocks-only', 'force'];
 
 async function main(argv: string[]): Promise<void> {
@@ -586,13 +674,14 @@ async function main(argv: string[]): Promise<void> {
   if (stray.length) fail(`Nothing written. Unknown flag: --${stray.join(', --')}`);
 
   if (command === 'brief') {
-    const missing = ['skills.csv', 'CV_Base.html'].map((n) => resolve(DATA, n)).filter((path) => !existsSync(path));
+    const missing = ['skills.csv', 'CV_Base.html'].map((n) => inData(n)).filter((path) => !existsSync(path));
     if (missing.length) {
       console.log(`No data repo found, missing: ${missing.join(', ')}. Write no resume; reply that the setup skill has to run.`);
       return;
     }
     const base = readFileSync(dataFile('CV_Base.html'), 'utf8');
-    process.stdout.write(brief(readBase(), base, new Date().getFullYear()));
+    const year = new Date().getFullYear();
+    process.stdout.write(brief(readBase(), base, year, readSince(year)));
     if (file) process.stdout.write(`\n## Vacancy\n${readFileSync(file, 'utf8')}`);
     return;
   }
@@ -601,6 +690,6 @@ async function main(argv: string[]): Promise<void> {
   process.exit(2);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] !== undefined && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   await main(process.argv);
 }

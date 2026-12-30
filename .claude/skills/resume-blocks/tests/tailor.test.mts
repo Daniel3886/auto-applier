@@ -1,7 +1,7 @@
 import { describe, it, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, symlinkSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,11 +44,17 @@ const blocks = ({ title = 'Senior Engineer', summary = SUMMARY, skills = 'Fronte
 let dir: string;
 const file = (name: string) => join(dir, name);
 
-const tailor = (args: string[], input?: string, data = dir) => spawnSync(
+const run = (args: string[], input?: string, data = dir, script = SCRIPT) => spawnSync(
   process.execPath,
-  [SCRIPT, ...args],
-  { encoding: 'utf8', input, cwd: dir, env: { ...process.env, TAILOR_DATA: data } },
+  [script, ...args],
+  { encoding: 'utf8', input, cwd: dir, env: { ...process.env, JOB_TRIAGE_DATA_DIR: data } },
 );
+/** Fills in the flags every build must decide on, so a test names only the one it is about. */
+const tailor = (args: string[], input?: string, data = dir) => run([
+  ...args,
+  ...(args[0] === 'build' ? ['--core=React', '--vacancy=none'] : []).filter((d) => !args.some((a) => a.startsWith(d.split('=')[0]!))),
+], input, data);
+const OUT = 'out/Senior-Engineer/CV';
 const gate = (parts?: Parts, extra: string[] = []) => tailor(['build', '--terms=React', '--blocks-only', ...extra], blocks(parts));
 
 beforeAll(() => {
@@ -213,7 +219,7 @@ describe('build gates', () => {
   });
 
   it('writes nothing when a gate fails, and the file when all pass', () => {
-    const out = file('out/cv.html');
+    const out = file(`${OUT}.html`);
     const build = (parts?: Parts) => tailor(['build', '--terms=React'], blocks(parts));
     build({ title: 'Senior Java Engineer' });
     assert.equal(existsSync(out), false);
@@ -367,20 +373,20 @@ describe('round 3 regressions', () => {
   it('never replaces a PDF unless told to', () => {
     const data = mkdtempSync(join(tmpdir(), 'tailor-pdf-'));
     for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
-    mkdirSync(join(data, 'out'));
-    writeFileSync(join(data, 'out/cv.pdf'), 'mine');
+    mkdirSync(join(data, 'out/Senior-Engineer'), { recursive: true });
+    writeFileSync(join(data, `${OUT}.pdf`), 'mine');
     const alone = tailor(['build', '--terms=React'], blocks(), data);
     assert.match(alone.stderr, /already exists/);
-    assert.equal(existsSync(join(data, 'out/cv.html')), false);
+    assert.equal(existsSync(join(data, `${OUT}.html`)), false);
 
-    rmSync(join(data, 'out/cv.pdf'));
+    rmSync(join(data, `${OUT}.pdf`));
     tailor(['build', '--terms=React'], blocks(), data); // writes the HTML, with or without a browser
-    writeFileSync(join(data, 'out/cv.pdf'), 'mine');
-    utimesSync(join(data, 'out/cv.pdf'), new Date(0), new Date(0));
+    writeFileSync(join(data, `${OUT}.pdf`), 'mine');
+    utimesSync(join(data, `${OUT}.pdf`), new Date(0), new Date(0));
     const again = tailor(['build', '--terms=React'], blocks(), data);
     assert.equal(again.status, 0, again.stderr);
     assert.match(again.stdout, /was kept/);
-    assert.equal(readFileSync(join(data, 'out/cv.pdf'), 'utf8'), 'mine');
+    assert.equal(readFileSync(join(data, `${OUT}.pdf`), 'utf8'), 'mine');
     rmSync(data, { recursive: true, force: true });
   });
 });
@@ -463,14 +469,16 @@ describe('remaining risks', () => {
   it('overwrites changed HTML only with --force', () => {
     const data = mkdtempSync(join(tmpdir(), 'tailor-force-'));
     for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
-    const html = join(data, 'out/cv.html');
-    const build = (parts?: Parts, extra: string[] = []) => tailor(['build', '--terms=React', ...extra], blocks(parts), data);
+    const id = 'cmtgy8k2j0001abcd1234efgh';
+    const html = join(data, `out/Acme_${id}-Senior-Engineer/CV.html`);
+    const build = (parts?: Parts, extra: string[] = []) => tailor(['build', '--terms=React', '--company=Acme', `--vacancy=${id}`, ...extra], blocks(parts), data);
     build();
     const first = readFileSync(html, 'utf8');
     assert.match(build({ title: 'Lead Engineer' }).stderr, /already exists/);
     assert.equal(readFileSync(html, 'utf8'), first);
     build({ title: 'Lead Engineer' }, ['--force']);
     assert.match(readFileSync(html, 'utf8'), /Lead Engineer/);
+    assert.deepEqual(readdirSync(join(data, 'out')), [`Acme_${id}-Senior-Engineer`], 'a new title is not a new folder');
     rmSync(data, { recursive: true, force: true });
   });
 });
@@ -537,5 +545,100 @@ describe('acceptance review 4', () => {
     for (const role of ['Solution Architect', 'Solutions Engineer', 'Solution Engineer', 'Technical Lead, Civil Works', 'Technical Lead Mechanical']) {
       assert.match(yearsProblem('10+ years', datedEntries(`<p>Acme · ${role} · 2010 – 2019</p>`), 2026) ?? '', /cover \(0\)/, role);
     }
+  });
+});
+
+describe('the core stack', () => {
+  const skills = [{ name: 'React', rating: 5 }, { name: 'Node.js', rating: 5 }, { name: 'Angular', rating: 2 }, { name: 'Java', rating: 1 },
+    { name: 'AWS (Lambda, S3)', rating: 4 }];
+
+  it('is warned about by the build, whatever the writer thinks of it', async () => {
+    const { coreWarning } = await import('../tailor.mts');
+    for (const [core, missing] of [['Ruby on Rails', 'Ruby on Rails'], ['React,Go', 'Go'], ['Java', 'Java'], ['Java|Kotlin', 'Java or Kotlin'],
+      ['React Native', 'React Native'], ['C#/.NET', 'C# or .NET']] as const) {
+      assert.match(coreWarning(core, skills) ?? '', new RegExp(`core stack missing:\\*\\* ${missing.replace(/[.#]/g, '\\$&')}\\.`), core);
+    }
+    for (const core of ['React', 'React.js', 'Java|Node.js', 'Java or Node.js', 'React, Node', 'Angular', 'AWS', 'Full Stack']) {
+      assert.equal(coreWarning(core, skills), null, core);
+    }
+  });
+
+  it('opens the output with the warning, and must be named', () => {
+    const r = gate(undefined, ['--core=Ruby']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^Open your reply with this line.*\n\*\*Warning, core stack missing:\*\* Ruby\./);
+    assert.doesNotMatch(gate(undefined, ['--core=none']).stdout, /Warning/);
+    assert.match(run(['build', '--terms=React', '--vacancy=none'], blocks()).stderr, /Pass --core/);
+  });
+});
+
+describe('the vacancy id', () => {
+  const id = 'cmtgy8k2j0001abcd1234efgh';
+
+  it('must be given or refused when a file is written', () => {
+    assert.match(run(['build', '--terms=React', '--core=React'], blocks()).stderr, /Pass --vacancy/);
+    assert.equal(run(['build', '--terms=React', '--core=React', '--blocks-only'], blocks()).status, 0);
+  });
+
+  it('is read from the one onetap.work link of the posting', async () => {
+    const { postingVacancy } = await import('../tailor.mts');
+    const link = (job: string) => `https://onetap.work/job/senior-engineer-${job}/`;
+    assert.equal(postingVacancy(`See ${link(id)} and ${link(id)}`), id);
+    assert.equal(postingVacancy(`https://onetap.work/job/${id}`), id);
+    assert.equal(postingVacancy(`${link(id)} ${link('cmtgy8k2j0002abcd1234efgh')}`), null);
+    assert.equal(postingVacancy('https://example.com/job/senior-engineer'), null);
+  });
+
+  it('names the folder when only the posting has it', () => {
+    const data = mkdtempSync(join(tmpdir(), 'tailor-id-'));
+    for (const name of ['skills.csv', 'CV_Base.html']) writeFileSync(join(data, name), readFileSync(file(name)));
+    writeFileSync(join(data, 'job.md'), `https://onetap.work/job/senior-engineer-${id}/`);
+    tailor(['build', '--terms=React', '--company=Acme', `--posting=${join(data, 'job.md')}`], blocks(), data);
+    assert.deepEqual(readdirSync(join(data, 'out')), [`Acme_${id}-Senior-Engineer`]);
+    rmSync(data, { recursive: true, force: true });
+  }, 30_000);
+});
+
+describe('category names', () => {
+  it('rejects a technology no list knows, unless it is backed', () => {
+    for (const category of ['Effect-TS', 'Apache Flink', 'Temporal Workflows', 'Streaming & Flink', 'S3 Storage', 'Payments']) {
+      assert.match(gate({ skills: `${category}: React` }).stderr, /category name has words no rated row backs/, category);
+    }
+  });
+
+  it('accepts the headings resumes use', async () => {
+    const { headingProblems } = await import('../tailor.mts');
+    for (const category of ['Programming Languages', 'Frontend & UI', 'Backend & Data', 'State Management & Data Fetching', 'Styling & Design Systems',
+      'Cloud, Containers & Delivery', 'Testing & Code Quality', 'Architecture & System Design', 'Messaging & Event-Driven Systems',
+      'Build Tools & Performance', 'APIs & Integrations', 'Ways of Working', 'Databases & Storage', 'Real-Time & Streaming', 'Security & Authentication',
+      'React Ecosystem', 'Collaboration & Leadership', 'Developer Experience', 'Monitoring & Observability', 'Core Technologies']) {
+      assert.deepEqual(headingProblems({ title: '', summary: '', skills: [{ category, items: 'React' }] }, [{ name: 'React', rating: 5 }]), []);
+    }
+  });
+});
+
+describe("the user's own starting year", () => {
+  it('replaces what the job titles say, both ways', async () => {
+    const { brief, yearsProblem } = await import('../tailor.mts');
+    const dated = ['Acme · Wizard of Light Bulb Moments · 2015 – 2020'];
+    assert.match(yearsProblem('8+ years', dated, 2026) ?? '', /set softwareSince/);
+    assert.equal(yearsProblem('8+ years', dated, 2026, 2015), null);
+    assert.match(yearsProblem('12+ years', dated, 2026, 2015) ?? '', /more than softwareSince.*\(11\)/);
+    assert.match(brief([], '', 2026, 2015), /experience from 2015/);
+  });
+
+  it('must be a year', async () => {
+    const { softwareSince } = await import('../tailor.mts');
+    assert.equal(softwareSince('{"softwareSince":2015}', 2026), 2015);
+    assert.equal(softwareSince('{"resumeFileName":"CV.pdf"}', 2026), null);
+    for (const bad of ['"2015"', '2015.5', '3000', '15']) assert.throws(() => softwareSince(`{"softwareSince":${bad}}`, 2026), /must be a year/);
+  });
+});
+
+describe('an installed copy', () => {
+  it('runs through a symlinked skill folder', () => {
+    const link = file('linked-skill');
+    symlinkSync(dirname(SCRIPT), link);
+    assert.match(run(['brief'], undefined, dir, join(link, 'tailor.mts')).stdout, /Rated base/);
   });
 });

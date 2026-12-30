@@ -63,7 +63,8 @@ from the vacancy). Exit code 1 if there is anything to fix.
 
 Years of experience are not hardcoded anywhere: the agent reads the `EXPERIENCE` section of
 `CV_Base.html` and takes the start year of the earliest role that really is commercial
-development.
+development. `tailor.mts` recognises such a role by its title; when yours is unusual, set
+`"softwareSince": 2019` in `resume-config.json` and that year is used instead.
 
 The skill never changes `skills.csv` or `CV_Base.html` — it only reads them.
 
@@ -85,7 +86,8 @@ node lib/render.mts placeholders              # what the base declares
 comments after the skills block are ignored). Overwriting an existing file needs `--force`.
 
 One vacancy — one folder `data/out/<Company>_<vacancyId>-<Position>/` (`<Company>-<Position>` when there
-is no vacancy ID), and the file inside always has the same name. Autofill and `organize-by-status` find
+is no vacancy ID), and the file inside always has the same name. A vacancy ID that already has a
+folder in `out/` or `out/SAVED/` keeps it, also when the position changed. Autofill and `organize-by-status` find
 the folder by that ID:
 
 ```text
@@ -122,7 +124,7 @@ the height is measured after the override, so one page is still guaranteed.
 
 No dependencies: the script drives headless Chromium over the DevTools protocol through Node's
 built-in `WebSocket`. It finds a browser by itself — the Playwright/Puppeteer cache, then Chrome,
-Chromium, Edge, Brave, Arc. After printing it counts the pages in the finished PDF and fails if
+Chromium, Edge, Brave, Arc (macOS). After printing it counts the pages in the finished PDF and fails if
 there is more than one.
 
 ## Tests
