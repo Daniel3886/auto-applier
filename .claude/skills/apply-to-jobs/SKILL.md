@@ -536,7 +536,7 @@ press the form's own Submit in that tab with the browser capability (Phase 4 ste
 Phase 1 is unchanged (liveness, band, tailored resume). Then per vacancy:
 
 1. `autofill_open_and_fill({url: vacancy.link, cv: "<vacancyId>", band})` — `cv` is part of
-   the tailored CV's folder name under `out/SAVED/` (the vacancy id is unique); `band` is the
+   the tailored CV's folder name under `out/` or `out/SAVED/` (the vacancy id is unique); `band` is the
    published salary band, omitted when there is none. It opens a background tab, presses the
    offer's Apply (retrying a swallowed click), fills from `data/profile.json`/`qa[]`, attaches the
    CV and answers with `filled`, `manual`, `failed`, `choices`, `belowFloor`, `left`, `token`.

@@ -17,7 +17,7 @@ page ── content script ──▶ background worker ──▶ localhost serve
 - `packages/server` — Hono on `127.0.0.1:7357`. Delegates every decision to
   `lib/resolve-fields.mts`, so the agent and the
   extension never answer the same question differently. Also serves the tailored
-  CVs from `<resumeRepo>/out/SAVED/`.
+  CVs from `<resumeRepo>/out/` and `out/SAVED/`, the newest one of each vacancy.
 - Your `profile.json` and `apply-config.json` are not in this repo: they live in your
   private data repo, `data/` at the repo root (see the root `README.md`).
 - `packages/extension` — WXT + React (panel in a Shadow DOM). `src/core` is

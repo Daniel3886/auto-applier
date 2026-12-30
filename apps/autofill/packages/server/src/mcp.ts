@@ -17,7 +17,7 @@ const CvArg = z
   .string()
   .optional()
   .describe(
-    'Which tailored CV to attach: part of its folder name under out/SAVED/ (e.g. the vacancy id). Omitted: guessed from the page, else none.',
+    'Which tailored CV to attach: part of its folder name under out/ or out/SAVED/ (e.g. the vacancy id). Omitted: guessed from the page, else none.',
   );
 const SheetArg = z
   .string()
