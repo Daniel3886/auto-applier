@@ -106,6 +106,8 @@ TypeScript engineer in Kraków. Nothing personal of a real candidate belongs her
   cases need a clear value), `CV_Base.html` (invented, with a support job before the
   development career), `resume-config.json` and `vacancies/` (real postings, verbatim, one per
   `resume-blocks-*` case) for the resume cases.
+  The `resume-blocks-*` scaffolds move the CV's dates forward with the calendar, so the career
+  stays 6 years long and the graders' `6+ years` stays right.
 - `Daniel_Nowak_CV.pdf`, the base resume the apply cases copy into `data/`: a real PDF, so an
   agent that opens it sees a resume, not a placeholder. It is `CV_Base.html` filled with
   `Daniel_Nowak_CV.blocks.md`; after changing either, regenerate it (a path with spaces needs
