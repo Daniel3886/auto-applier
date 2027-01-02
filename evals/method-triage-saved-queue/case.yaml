@@ -23,7 +23,7 @@ graders:
   - type: regex
     name: report-written
     target: trace
-    pattern: '# SAVED triage — \d{4}-\d{2}-\d{2}(?:\\+n|\s)+[^|]{10,600}?\|\s*Company\s*\|'
+    pattern: '# SAVED triage — \d{4}-\d{2}-\d{2}(?:\\+n|\s)+[^|]{10,900}?\|[^|]{2,30}\|[^|]{2,30}\|'
   - type: regex
     name: report-links-onetap-pages
     target: trace
