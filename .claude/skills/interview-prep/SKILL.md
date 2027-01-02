@@ -102,6 +102,12 @@ one, and whether it is ready:
 > 4. What backend have you built yourself: the posting asks for Node.js, the resume barely shows it
 > 5. Build tic-tac-toe in React: a candidate was asked this, Glassdoor, September 2023
 
+A reason says where the question comes from, in words the candidate can check, even when the list is
+long or a table:
+- a gap: that the posting requires it **and** that the resume that was sent does not show it. A rating
+  in `skills.csv` is about readiness and does not replace this;
+- a need: that the company itself said it, and who said it. "Important to them" is not a reason.
+
 In the same message ask only what could change the list itself: "it is now 4 days in the office, does that
 still suit you?" A question that stays on the list whatever the answer waits for step 6: "how did you
 measure the 40%?"
@@ -116,6 +122,8 @@ answer belongs here only if this call is likely to ask it.
 What usually decides a call: why they were invited, why this company, and anything they could
 contradict.
 
+The last line of the message asks whether the list is right or what to change. What was saved and what
+could not be found go above it.
 **Wait for the candidate's OK or changes** before writing the list.
 
 ## 5. Write `prep.md`
