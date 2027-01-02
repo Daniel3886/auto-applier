@@ -164,6 +164,9 @@ Lead sentence 1 with it **only when the posting's minimum is at or below** what 
 (`Software Engineer with N+ years of experience specializing in …`). It is the cheapest way to
 clear an ATS year-filter and a recruiter's first scan.
 
+Always write the plus, also when the count equals the posting's minimum: `6+ years`, never
+`6 years`. The count is whole calendar years, and postings and filters use the same `N+` form.
+
 When the posting asks for **more** years than the count, say nothing about the number at all — do not
 hedge it, do not round up, do not write `several years`. Silence is correct there; the dates in
 EXPERIENCE let the reader do the arithmetic. Report the gap to the user instead, so they know
